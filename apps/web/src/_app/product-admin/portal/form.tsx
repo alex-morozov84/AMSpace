@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useRef, useState, useTransition } from 'react'
 import { useTranslations } from 'next-intl'
 import {
   createInvitationOperationId,
@@ -33,7 +33,9 @@ export function PortalAccessForm({
   const translateError = useApiError()
   const router = useRouteProgressRouter()
   const operation = useRef<{ input: string; id: string } | undefined>(undefined)
-  const [pending, setPending] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [refreshing, startRefresh] = useTransition()
+  const pending = submitting || refreshing
   const [message, setMessage] = useState<{ text: string; error: boolean }>()
   const [apps, setApps] = useState<PortalApp[]>(member?.apps ?? [])
 
@@ -42,7 +44,7 @@ export function PortalAccessForm({
     if (pending) return
     const form = event.currentTarget
     const email = String(new FormData(form).get('email') ?? '')
-    setPending(true)
+    setSubmitting(true)
     setMessage(undefined)
     try {
       const headers: Record<string, string> = { 'X-AMCore-Context-Session': binding }
@@ -70,11 +72,11 @@ export function PortalAccessForm({
         setApps([])
       }
       setMessage({ text: t(member ? 'saved' : 'inviteRecorded'), error: false })
-      router.refresh()
+      startRefresh(() => router.refresh())
     } catch (error) {
       setMessage({ text: translateError(error).message, error: true })
     } finally {
-      setPending(false)
+      setSubmitting(false)
     }
   }
 
