@@ -11,7 +11,7 @@ export { injectWebhookSecrets } from './webhook-secrets.js'
 export function crossFieldRules(env: EnvResolved, ctx: RefinementCtx): void {
   providerRules(env, ctx)
   resourceRules(env, ctx)
-  if (env.AMSPACE_ORGANIZATION_SLUG && env.AUTH_PUBLIC_SIGNUP_ENABLED)
+  if (env.AMSPACE_PORTAL_ENABLED && env.AUTH_PUBLIC_SIGNUP_ENABLED)
     ctx.addIssue({
       code: 'custom',
       path: ['AUTH_PUBLIC_SIGNUP_ENABLED'],

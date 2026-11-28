@@ -69,7 +69,9 @@ function assertConfiguredTransport(m, settings) {
 
 export function assertPreserveRequest(policy, fixture, topology, choices) {
   if (!['preserve', 'variant'].includes(policy)) throw new Error('Invalid settings policy')
-  if (policy === 'preserve' && (fixture || (topology && topology !== choices.topology)))
+  // AMSpace's local fixture prepares data and mail with the product's build settings.
+  const variant = fixture && fixture !== 'amspace-t001'
+  if (policy === 'preserve' && (variant || (topology && topology !== choices.topology)))
     throw new Error('Preserved settings cannot use a topology variant or fixture')
 }
 

@@ -9,6 +9,8 @@ import { EnvService } from '../../env/env.service.js'
 import type { Prisma } from '../../generated/prisma/client.js'
 import { PrismaService } from '../../prisma/index.js'
 
+import { INITIAL_ORGANIZATION_KEY } from './establishment-result.js'
+
 type PortalRole = PortalApp | 'owner'
 
 export function portalRoleId(organizationId: string, role: PortalRole): string {
@@ -50,18 +52,23 @@ export class PortalAccessService {
   ) {}
 
   async read(userId: string): Promise<PortalAccess> {
-    const slug = this.env.get('AMSPACE_ORGANIZATION_SLUG')
-    const organization =
-      slug &&
-      (await this.prisma.organization.findUnique({
-        where: { slug },
-        select: { id: true },
-      }))
-    const access = organization
-      ? await readPortalAccess(this.prisma, organization.id, userId)
+    const enabled = this.env.get('AMSPACE_PORTAL_ENABLED')
+    const organizationId = enabled ? await readPortalOrganizationId(this.prisma) : undefined
+    const access = organizationId
+      ? await readPortalAccess(this.prisma, organizationId, userId)
       : { owner: false, apps: [] }
-    return { ...access, administrationAllowed: !slug || access.owner }
+    return { ...access, administrationAllowed: !enabled || access.owner }
   }
+}
+
+export async function readPortalOrganizationId(
+  db: Pick<Prisma.TransactionClient, 'organizationBootstrapResult'>
+): Promise<string | undefined> {
+  const result = await db.organizationBootstrapResult.findUnique({
+    where: { key: INITIAL_ORGANIZATION_KEY },
+    select: { organizationId: true },
+  })
+  return result?.organizationId
 }
 
 export function isPortalAppRole(organizationId: string, id: string): boolean {

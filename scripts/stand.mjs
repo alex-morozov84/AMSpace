@@ -204,7 +204,9 @@ async function execute() {
         action === 'e2e' && lane === 'mocked',
         action === 'preview'
           ? value('--profile', 'default')
-          : (fixture ??
+          : watch
+            ? 'amspace-t001'
+            : (fixture ??
               (lane === 'product-admin-real-stack' ? 'product-admin-three-host' : undefined)),
         (allocated) => {
           m = allocated
@@ -243,8 +245,11 @@ async function execute() {
     } else if (action === 'preview') {
       const { preview } = await import('./stand/preview.mjs')
       await preview(m, value('--profile', 'default'))
-    } else if (watch) console.log(localSummary(m))
-    else console.log(`Stand ${id}: ${m.origins.product}`)
+    } else if (watch) {
+      const { previewAmspace } = await import('./stand/amspace-preview.mjs')
+      await previewAmspace(m)
+      console.log(localSummary(m))
+    } else console.log(`Stand ${id}: ${m.origins.product}`)
     if (watch) await watchStand(m)
   } finally {
     await stopChildren()

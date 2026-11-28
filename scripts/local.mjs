@@ -77,7 +77,9 @@ async function productStands() {
 
 async function configuredId(stands) {
   const settings = await sourceSettings(root)
-  const hash = createHash('sha256').update(canonicalStringify(settings)).digest('hex')
+  const hash = createHash('sha256')
+    .update(canonicalStringify({ settings, profile: 'amspace-t001' }))
+    .digest('hex')
   const base = `local-${hash.slice(0, 24)}`
   const retired = new Set(stands.filter(({ state }) => state === 'purged').map(({ id }) => id))
   let id = base

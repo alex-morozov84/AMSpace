@@ -34,7 +34,7 @@ function extractLink(mail, origin, paths) {
 export async function printPreviewMailLink(m, email) {
   assertPreview(m)
   if (
-    m.state !== 'preview-verified' ||
+    (m.state !== 'preview-verified' && !(m.watchExpected && m.state === 'app-ready')) ||
     email === ownerEmail ||
     !/^[a-z0-9._+-]{1,100}@e2e\.amcore\.test$/i.test(email ?? '')
   )
@@ -114,7 +114,7 @@ export async function previewAmspace(m) {
     const administration = `${m.origins.staff}${m.localePrefix}/organizations/${ids.organizationId}`
     await page.goto(administration)
     await page.getByRole('heading', { name: copy.portal.administration, exact: true }).waitFor()
-    m.state = 'preview-verified'
+    if (!m.watchExpected) m.state = 'preview-verified'
     await save(m)
     console.log(
       `AMSpace preview: ${m.id}\nPortal: ${m.origins.product}${m.localePrefix}\nAdministration: ${administration}\nOwner: ${ownerEmail}\nDemo password: ${ownerPassword}`

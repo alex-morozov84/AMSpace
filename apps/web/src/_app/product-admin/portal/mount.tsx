@@ -15,13 +15,13 @@ export async function PortalAdministration({ organizationId }: { organizationId:
     <section className="mb-6 space-y-5 rounded-xl border border-line-soft bg-card p-4 sm:p-6">
       <h2 className="text-xl font-semibold">{t('administration')}</h2>
       <ClientMessages namespaces={['portal']}>
-        <PortalAccessForm path={`${base}/invitations`} binding={binding} />
+        <PortalAccessForm key={binding} path={`${base}/invitations`} binding={binding} />
         {data.members.length > 0 && (
           <div className="space-y-3 border-t border-line-soft pt-4">
             <h3 className="font-semibold">{t('members')}</h3>
             {data.members.map((member) => (
               <PortalAccessForm
-                key={`${member.id}:${data.aclVersion}`}
+                key={`${binding}:${member.id}`}
                 path={`${base}/members/${member.userId}`}
                 binding={binding}
                 member={{ ...member, aclVersion: data.aclVersion }}

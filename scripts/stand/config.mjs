@@ -63,7 +63,7 @@ export async function configuration(m) {
     // The browser-facing API origin of this stand, so a public avatar URL resolves.
     ...(m.origins.api && { STORAGE_PUBLIC_BASE_URL: `${m.origins.api}/api/v1/storage/public` }),
     EMAIL_PROVIDER: 'mock',
-    ...(m.fixtureProfile === 'amspace-t001' ? { AMSPACE_ORGANIZATION_SLUG: 'amspace' } : {}),
+    ...(m.fixtureProfile === 'amspace-t001' ? { AMSPACE_PORTAL_ENABLED: 'true' } : {}),
     AUTH_PUBLIC_SIGNUP_ENABLED:
       isOrganizationMailFixture(m) || m.fixtureProfile === closedSignupOAuthProfile
         ? 'false'

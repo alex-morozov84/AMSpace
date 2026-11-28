@@ -1,8 +1,11 @@
+import { randomUUID } from 'node:crypto'
+
 import { expect, type Page, test } from '@playwright/test'
 
+import { directApi } from '../real-stack/credential-containment.helpers'
 import { postBrowserCredentials, probeRefusalEvidence } from '../real-stack/helpers'
 import { isProductHome, messages, messagesForLocale, productPath } from '../shared/product-settings'
-import { activeTarget } from '../support/managed-target.mjs'
+import { activeTarget, guardedSql } from '../support/managed-target.mjs'
 import { resetBrowserProbeDomainBudget } from '../support/mfa-domain-fixture.mjs'
 import {
   consumeSetupMail,
@@ -35,6 +38,69 @@ function mailLink(email: string, origin: string, path: string, button?: string):
   return link
 }
 
+function portalSetupState(org: string) {
+  return JSON.parse(
+    guardedSql(
+      `SELECT json_build_object('version', "aclVersion", 'audits', (
+       SELECT count(*) FROM core.audit_log
+       WHERE "organizationId" = :'org' AND action = 'org.member_roles_changed'
+        AND "actorType" = 'SYSTEM' AND metadata->>'source' = 'portal-setup'))
+     FROM core.organizations WHERE id = :'org';`,
+      { org }
+    )
+  ) as { version: number; audits: number }
+}
+
+async function renamePortal(org: string, email: string) {
+  const { accessToken } = await directApi('auth/login', { email, password: SETUP_PASSWORD })
+  const response = await fetch(
+    `http://127.0.0.1:${activeTarget().ports.api}/api/v1/organizations/${org}`,
+    {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ slug: 'amspace-renamed' }),
+    }
+  )
+  expect(response.status).toBe(200)
+  expect((await response.json()).slug).toBe('amspace-renamed')
+}
+
+async function inviteWithLostResponse(owner: Page, email: string) {
+  const routePattern = '**/api/product-admin/portal/*/invitations'
+  const ids: string[] = []
+  let firstStatus: number | undefined
+  await owner.route(routePattern, async (route) => {
+    ids.push(route.request().headers()['x-invitation-operation-id'])
+    const response = await route.fetch()
+    if (ids.length === 1) {
+      firstStatus = response.status()
+      await route.abort('failed')
+    } else await route.fulfill({ response })
+  })
+  const form = owner.locator('form').filter({
+    has: owner.getByRole('textbox', { name: messages.portal.email }),
+  })
+  async function send() {
+    await form.getByRole('textbox', { name: messages.portal.email }).fill(email)
+    await form.getByRole('checkbox', { name: messages.portal.finance }).check()
+    await form.getByRole('button', { name: messages.portal.sendInvite }).click()
+  }
+  await send()
+  await expect(form.getByRole('alert')).toBeVisible()
+  expect(firstStatus).toBe(202)
+  await owner.reload()
+  await send()
+  await expect(
+    owner
+      .locator('[data-slot=toast]')
+      .filter({ hasText: messages.portal.inviteRecorded })
+      .getByText(messages.portal.inviteNextStep)
+  ).toBeVisible()
+  expect(ids[0]).toBeTruthy()
+  expect(ids).toEqual([ids[0], ids[0]])
+  await owner.unroute(routePattern)
+}
+
 test('owner invites on staff, guest accepts on site, live grants change in the same session', async ({
   browser,
 }) => {
@@ -61,15 +127,21 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
     )
     expect(publicSignup.status()).toBe(403)
     const account = setupCommand('prepare-account', { email: ownerEmail })
+    const secondEmail = 'amspace-draft@e2e.amcore.test'
+    const second = setupCommand('prepare-account', { email: secondEmail })
     await proveSetupMailbox(owner, ownerEmail)
     const { ids } = setupCommand('bootstrap', {
       name: 'AMSpace',
       slug: 'amspace',
       adminUserId: account.userId,
     })
-    expect(
-      setupCommand('portal-roles', { organizationId: ids.organizationId, userId: account.userId })
-    ).toMatchObject({ status: 'configured' })
+    const setup = { organizationId: ids.organizationId, userId: account.userId }
+    const before = portalSetupState(setup.organizationId)
+    expect(setupCommand('portal-roles', setup)).toMatchObject({ status: 'configured' })
+    const after = portalSetupState(setup.organizationId)
+    expect(after).toEqual({ version: before.version + 1, audits: before.audits + 1 })
+    expect(setupCommand('portal-roles', setup)).toMatchObject({ status: 'configured' })
+    expect(portalSetupState(setup.organizationId)).toEqual(after)
     await signIn(owner, product, ownerEmail)
     await expect(
       owner.getByRole('link', { name: messages.portal.finance, exact: true })
@@ -81,16 +153,16 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
     await signIn(owner, staff, ownerEmail)
     await owner.goto(staff + productPath(`/organizations/${ids.organizationId}`))
     await expect(owner.getByRole('heading', { name: messages.portal.administration })).toBeVisible()
-    const invite = owner
-      .locator('form')
-      .filter({ has: owner.getByRole('textbox', { name: messages.portal.email }) })
-    await invite.getByRole('textbox', { name: messages.portal.email }).fill(guestEmail)
-    await invite.getByRole('checkbox', { name: messages.portal.finance }).check()
-    await invite.getByRole('button', { name: messages.portal.sendInvite }).click()
-    const notice = owner
-      .locator('[data-slot=toast]')
-      .filter({ hasText: messages.portal.inviteRecorded })
-    await expect(notice.getByText(messages.portal.inviteNextStep)).toBeVisible()
+    await renamePortal(ids.organizationId, ownerEmail)
+    const portalPage = await ownerContext.newPage()
+    await portalPage.goto(product + productPath())
+    for (const name of [messages.portal.finance, messages.portal.numismatics])
+      await expect(portalPage.getByRole('link', { name, exact: true })).toBeVisible()
+    await portalPage.close()
+    await owner.reload()
+    await expect(owner.getByRole('heading', { name: messages.portal.administration })).toBeVisible()
+    resetBrowserProbeDomainBudget()
+    await inviteWithLostResponse(owner, guestEmail)
     await expect(owner.getByText(messages.portal.pending, { exact: true })).toBeVisible()
     await guest.goto(mailLink(guestEmail, product, '/invite/accept').href)
     await guest.getByRole('tab', { name: messages.auth.register, exact: true }).click()
@@ -136,7 +208,17 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
     await guest.getByRole('link', { name: messages.portal.applications, exact: true }).click()
     expect((await guest.goto(product + productPath('/apps/numismatics')))?.status()).toBe(404)
 
+    // The second member is fixture data for a separate unsaved form.
+    guardedSql(
+      `INSERT INTO core.org_members (id, "userId", "organizationId")
+       VALUES (:'member', :'user', :'org');`,
+      { member: randomUUID(), user: second.userId, org: ids.organizationId }
+    )
+    resetBrowserProbeDomainBudget()
     await owner.reload()
+    const secondMember = owner.locator('form').filter({ hasText: secondEmail })
+    const secondDraft = secondMember.getByRole('checkbox', { name: messages.portal.finance })
+    await secondDraft.check()
     const member = owner.locator('form').filter({ hasText: guestEmail })
     await member.getByRole('checkbox', { name: messages.portal.numismatics }).check()
     await member.getByRole('button', { name: messages.portal.saveAccess }).click()
@@ -145,6 +227,14 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
       .getByText(messages.portal.saved, { exact: true })
     await expect(saved).toBeVisible()
     expect((await guest.goto(product + productPath('/apps/numismatics')))?.status()).toBe(200)
+    await expect(secondDraft).toBeChecked()
+    const secondSave = owner.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        response.url().endsWith(`/members/${second.userId}`)
+    )
+    await secondMember.getByRole('button', { name: messages.portal.saveAccess }).click()
+    expect((await secondSave).status()).toBe(200)
     await member.getByRole('checkbox', { name: messages.portal.finance }).uncheck()
     const revoke = owner.waitForResponse(
       (response) =>

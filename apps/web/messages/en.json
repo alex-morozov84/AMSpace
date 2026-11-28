@@ -16,6 +16,8 @@
     "saved": "Access saved.",
     "inviteRecorded": "Invitation recorded.",
     "inviteNextStep": "The recipient can accept the invitation using the link in the email.",
+    "accessChanged": "This member’s access changed. Load the current access before editing it.",
+    "reloadAccess": "Load current access",
     "saveAccess": "Save access",
     "sendInvite": "Send invitation"
   },

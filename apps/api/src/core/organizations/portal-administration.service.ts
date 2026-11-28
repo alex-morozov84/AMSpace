@@ -14,7 +14,12 @@ import { EnvService } from '../../env/env.service.js'
 import { PrismaService } from '../../prisma/index.js'
 
 import { MemberRoleSetService } from './member-role-set.service.js'
-import { assertPortalOwner, isPortalAppRole, portalRoleId } from './portal-access.service.js'
+import {
+  assertPortalOwner,
+  isPortalAppRole,
+  portalRoleId,
+  readPortalOrganizationId,
+} from './portal-access.service.js'
 
 function appsFor(orgId: string, ids: string[]): PortalApp[] {
   return portalAppSchema.options.filter((app) => ids.includes(portalRoleId(orgId, app)))
@@ -29,13 +34,9 @@ export class PortalAdministrationService {
   ) {}
 
   async authorize(orgId: string, principal: RequestPrincipal): Promise<void> {
-    const slug = this.env.get('AMSPACE_ORGANIZATION_SLUG')
-    if (principal.type !== 'jwt' || !slug) throw new ForbiddenException()
-    const organization = await this.prisma.organization.findUnique({
-      where: { slug },
-      select: { id: true },
-    })
-    if (organization?.id !== orgId) throw new ForbiddenException()
+    if (principal.type !== 'jwt' || !this.env.get('AMSPACE_PORTAL_ENABLED'))
+      throw new ForbiddenException()
+    if ((await readPortalOrganizationId(this.prisma)) !== orgId) throw new ForbiddenException()
     await assertPortalOwner(this.prisma, orgId, principal.sub)
   }
 

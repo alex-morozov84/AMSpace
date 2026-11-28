@@ -357,7 +357,7 @@ const specs: Record<AuditAction, MetadataSpec> = {
     memberId: boundedString(128, /^[A-Za-z0-9_-]+$/),
     addedCount: memberRoleCount,
     removedCount: memberRoleCount,
-    source: boundedString(7, /^(replace|assign|remove)$/),
+    source: boundedString(12, /^(replace|assign|remove|portal-setup)$/),
   },
   // Role-definition events carry counts and ids only: never names, descriptions, conditions or emails.
   'org.role_created': roleDefinitionAuditMetadata,

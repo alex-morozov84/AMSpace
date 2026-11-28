@@ -34,6 +34,8 @@ const config = defineConfig({
 
 if (activeTarget().fixtureProfile === 'amspace-t001') {
   config.testMatch = '**/amspace-t001.spec.ts'
+  // Initial organization setup is single-use for this database.
+  config.retries = 0
 }
 
 if (['support-mail-path', 'support-mail-host'].includes(activeTarget().fixtureProfile ?? '')) {

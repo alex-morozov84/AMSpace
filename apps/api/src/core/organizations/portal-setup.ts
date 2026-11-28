@@ -8,7 +8,7 @@ import {
   establishmentTransaction,
 } from './establishment-transaction.js'
 import { lockOrganizationMembers } from './organization-mutation-lock.js'
-import { portalRoleId } from './portal-access.service.js'
+import { portalRoleId, readPortalOrganizationId } from './portal-access.service.js'
 
 const names = {
   owner: 'AMSpace Owner',
@@ -22,6 +22,8 @@ export function setupPortalRoles(
   userId: string
 ): Promise<{ status: 'configured'; organizationId: string }> {
   return establishmentTransaction(db, async (tx) => {
+    if ((await readPortalOrganizationId(tx)) !== orgId)
+      throw new ForbiddenException('AMSpace requires the initial organization')
     await lockOrganizationMembers(tx, orgId)
     const admin = await canonicalAdmin(tx)
     const member = await tx.orgMember.findFirst({
@@ -49,11 +51,26 @@ export function setupPortalRoles(
       if (!role.isSystem || role.organizationId !== orgId || role.name !== names[kind])
         throw new ForbiddenException('AMSpace role configuration does not match')
     }
-    await tx.memberRole.upsert({
-      where: { memberId_roleId: { memberId: member.id, roleId: ownerRoleId } },
-      update: {},
-      create: { memberId: member.id, roleId: ownerRoleId },
+    const grant = await tx.memberRole.createMany({
+      data: { memberId: member.id, roleId: ownerRoleId },
+      skipDuplicates: true,
     })
+    if (grant.count) {
+      await tx.organization.update({
+        where: { id: orgId },
+        data: { aclVersion: { increment: 1 } },
+      })
+      await tx.auditLog.create({
+        data: {
+          action: 'org.member_roles_changed',
+          actorType: 'SYSTEM',
+          targetType: 'USER',
+          targetId: userId,
+          organizationId: orgId,
+          metadata: { memberId: member.id, addedCount: 1, removedCount: 0, source: 'portal-setup' },
+        },
+      })
+    }
     return { status: 'configured', organizationId: orgId }
   })
 }
