@@ -10,7 +10,7 @@ import { loginViaUi, registerViaUi, signOutViaUi, uniqueEmail } from './helpers'
  * Deliberately registers with no `name` — `registerSchema`'s `name` is
  * optional. Successful registration and login confirm the field can be omitted.
  */
-test('register creates an account, lands on the portal, logs out and authenticates the same account again', async ({
+test('register creates an account, lands on the dashboard, logs out and authenticates the same account again', async ({
   page,
 }) => {
   const email = uniqueEmail('register-logout')

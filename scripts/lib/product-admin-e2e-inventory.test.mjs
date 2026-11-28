@@ -7,7 +7,7 @@ import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 
 import { productAdminCiLanes, productAdminE2ePlans } from '../product-admin-e2e-plan.mjs'
-import { ciLanes, specFiles } from '../e2e-ci-plan.mjs'
+import { ciLanes, requireBrowserTestOwner, specFiles } from '../e2e-ci-plan.mjs'
 
 function profileConfig(plan) {
   const filename = `apps/web/playwright.${plan.lane}.config.ts`
@@ -75,6 +75,18 @@ test('required staff CI plans cover every spec with only declared cross-profile 
   }
   for (const lane of productAdminCiLanes(process.cwd()))
     assert.ok(ciLanes(process.cwd()).includes(lane))
+})
+
+test('the AMSpace scenario has an owner in configured downstream CI', () => {
+  const root = process.cwd()
+  assert.ok(ciLanes(root, { configured: true }).includes('amspace-t001'))
+  assert.doesNotThrow(() =>
+    requireBrowserTestOwner(
+      root,
+      ['apps/web/e2e/product-admin-real-stack/amspace-t001.spec.ts'],
+      'downstream-product'
+    )
+  )
 })
 
 test('path OAuth is assigned to its explicit signed-provider fixture, outside ordinary groups', () => {

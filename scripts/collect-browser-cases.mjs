@@ -58,7 +58,7 @@ const choices = await projectChoices(worktree)
 const inventories = {}
 const fixed = {}
 for (const lane of lanes) {
-  await collectLane(lane)
+  await collectLane(lane, fixedBrowserProfile(lane), true)
 }
 if (process.env.AMCORE_CI_ROLE === 'upstream-starter') {
   const { productAdminE2ePlans } = await import(
@@ -80,7 +80,7 @@ await writeFile(
   { flag: 'wx' }
 )
 
-async function collectLane(lane, profile) {
+async function collectLane(lane, profile, configured = false) {
   await mkdir(directory, { recursive: true })
   const project =
     profile?.lane ??
@@ -98,17 +98,20 @@ async function collectLane(lane, profile) {
       ...choices,
       settingsPolicy: 'preserve',
       lane: project,
-      ...(profile ? fixedTarget(profile) : {}),
-      origins: profile
-        ? fixedOrigins(profile)
-        : {
-            product:
-              choices.topology === 'host'
-                ? 'https://product.invalid:20000'
-                : 'http://127.0.0.1:20000',
-            ...(choices.consoleTopology === 'host' ? { console: 'https://ops.invalid:20000' } : {}),
-            ...(choices.productAdminHost ? { staff: 'https://staff.invalid:20000' } : {}),
-          },
+      ...(profile ? (configured ? { fixtureProfile: profile.fixture } : fixedTarget(profile)) : {}),
+      origins:
+        profile && !configured
+          ? fixedOrigins(profile)
+          : {
+              product:
+                choices.topology === 'host'
+                  ? 'https://product.invalid:20000'
+                  : 'http://127.0.0.1:20000',
+              ...(choices.consoleTopology === 'host'
+                ? { console: 'https://ops.invalid:20000' }
+                : {}),
+              ...(choices.productAdminHost ? { staff: 'https://staff.invalid:20000' } : {}),
+            },
       ports: { web: 20000 },
       relay: 'http://127.0.0.1:20001',
       controlSocket: await allocateControlSocket(),
@@ -125,12 +128,15 @@ async function collectLane(lane, profile) {
         env: {
           ...process.env,
           CI: 'true',
-          AMCORE_CONFIGURED_CASES: profile ? '' : '1',
+          AMCORE_CONFIGURED_CASES: configured ? '1' : '',
           AMCORE_STAND_MANIFEST: manifestPath,
           AMCORE_STAND_TOKEN: token,
         },
       }
-      if (profile) {
+      if (profile && configured) {
+        inventories[lane] = await collect(options, profile.files ?? [], project)
+        assert.ok(inventories[lane].length, `Empty configured browser group: ${lane}`)
+      } else if (profile) {
         const cases = await collect(options, profile.files ?? [], project)
         fixed[lane] =
           profile.fixture === 'organization-setup'

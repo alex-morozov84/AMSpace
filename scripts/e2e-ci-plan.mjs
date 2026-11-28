@@ -1,5 +1,5 @@
 import { readAdminConsoleSettings } from './lib/settings-files.mjs'
-import { productAdminCiLanes } from './product-admin-e2e-plan.mjs'
+import { productAdminCiLanes, productAdminE2ePlans } from './product-admin-e2e-plan.mjs'
 import { existsSync, readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
@@ -61,6 +61,13 @@ export function requireBrowserTestOwner(root, files, role) {
     const folder = file.split('/')[3]
     if (folder === 'real-stack' && !file.endsWith('/product-admin-oauth-path.spec.ts')) continue
     if (['mocked', 'server-mocked'].includes(folder)) continue
+    if (
+      Object.values(productAdminE2ePlans).some(
+        ({ configured, lane, files }) =>
+          configured && files.some((spec) => file === `apps/web/e2e/${lane}/${spec}`)
+      )
+    )
+      continue
     if (folder === 'console-real-stack' && readAdminConsoleSettings(root).mode === 'host') continue
     throw new Error(`No configured browser executor for changed spec: ${file}`)
   }
@@ -75,6 +82,12 @@ export function configuredLanes(root) {
   if (selectedFiles(root, 'disruptive').length) lanes.push('configured-disruptive')
   if (readAdminConsoleSettings(root).mode === 'host') lanes.push('configured-console')
   lanes.push('configured-mocked')
+  for (const [name, plan] of Object.entries(productAdminE2ePlans))
+    if (
+      plan.configured &&
+      plan.files.every((file) => existsSync(join(root, 'apps/web/e2e', plan.lane, file)))
+    )
+      lanes.push(name)
   return lanes
 }
 

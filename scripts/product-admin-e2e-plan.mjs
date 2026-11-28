@@ -24,6 +24,7 @@ export const productAdminE2ePlans = {
     files: ['product-admin-console-path.spec.ts'],
   },
   'amspace-t001': {
+    configured: true,
     lane: 'product-admin-real-stack',
     fixture: 'amspace-t001',
     files: ['amspace-t001.spec.ts'],
