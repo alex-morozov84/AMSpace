@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useRef, useState, useTransition } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { inviteResponseSchema, type PortalApp, portalAppSchema } from '@amcore/shared'
 import { z } from 'zod'
@@ -8,12 +8,12 @@ import { z } from 'zod'
 import { parseContextResponse } from '@/shared/api/context-response'
 import { apiClient } from '@/shared/api/http-client'
 import { useApiError } from '@/shared/api/use-api-error'
-import { useRouteProgressRouter } from '@/shared/lib/route-progress/use-route-progress-router'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
 import { Input } from '@/shared/ui/input'
 import { toast } from '@/shared/ui/toast'
 
+import { usePortalFormMutation } from './form-mutation'
 import { invitationOperation } from './invitation-operation'
 
 type Member = { id: string; email: string; apps: PortalApp[]; aclVersion: number }
@@ -30,12 +30,10 @@ export function PortalAccessForm({
 }) {
   const t = useTranslations('portal')
   const translateError = useApiError()
-  const router = useRouteProgressRouter()
+  const mutation = usePortalFormMutation()
+  const { pending } = mutation
   const checkboxId = useId()
   const operation = useRef<Awaited<ReturnType<typeof invitationOperation>> | undefined>(undefined)
-  const [submitting, setSubmitting] = useState(false)
-  const [refreshing, startRefresh] = useTransition()
-  const pending = submitting || refreshing
   const [errorMessage, setErrorMessage] = useState<string>()
   const [draft, setDraft] = useState<{ apps: PortalApp[]; original: string }>()
   const original = member?.apps.join(',') ?? ''
@@ -47,7 +45,7 @@ export function PortalAccessForm({
     if (pending || outdated) return
     const form = event.currentTarget
     const email = String(new FormData(form).get('email') ?? '')
-    setSubmitting(true)
+    mutation.begin()
     setErrorMessage(undefined)
     try {
       const headers: Record<string, string> = { 'X-AMCore-Context-Session': binding }
@@ -83,11 +81,11 @@ export function PortalAccessForm({
         title: t(member ? 'saved' : 'inviteRecorded'),
         description: member ? undefined : t('inviteNextStep'),
       })
-      startRefresh(() => router.refresh())
+      mutation.refresh()
     } catch (error) {
       setErrorMessage(translateError(error).message)
     } finally {
-      setSubmitting(false)
+      mutation.end()
     }
   }
 
