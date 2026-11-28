@@ -4,13 +4,16 @@ import { guardedSql } from '../../apps/web/e2e/support/managed-target.mjs'
 import { invariant, scenarioUrl } from '../lib/lighthouse-plan.mjs'
 
 /** Credentials stay in this process and never enter its result file or console. */
-export async function prepareFixture(context, m, scenario, alias) {
+export async function prepareFixture(context, m, scenario, alias, step = () => {}) {
+  step('fixture-browser-page')
   const page = await context.newPage()
   page.setDefaultTimeout(15_000)
   if (scenario.id === 'login')
     return { page, fixture: { secrets: [] }, url: scenarioUrl(scenario, m) }
   const email = `audit-${randomUUID()}@e2e.amcore.test`
+  step('fixture-register')
   await registerViaUi(page, email)
+  step('fixture-user-lookup')
   const subject = guardedSql('SELECT id FROM core.users WHERE "emailCanonical" = :\'email\';', {
     email,
   }).trim()
@@ -18,6 +21,7 @@ export async function prepareFixture(context, m, scenario, alias) {
   let organization
   if (scenario.id === 'members') {
     const api = `${m.origins.api}/api/v1`
+    step('fixture-api-login')
     const response = await context.request.post(`${api}/auth/login`, {
       data: { email, password: TEST_PASSWORD },
     })
@@ -25,6 +29,7 @@ export async function prepareFixture(context, m, scenario, alias) {
     const login = await response.json()
     invariant(login.user.id === subject, 'fixture-api-subject-mismatch')
     try {
+      step('fixture-create-organization')
       const created = await context.request.post(`${api}/organizations`, {
         headers: { authorization: `Bearer ${login.accessToken}` },
         data: { name: `Audit organization ${randomUUID()}` },
@@ -33,6 +38,7 @@ export async function prepareFixture(context, m, scenario, alias) {
       organization = await created.json()
     } finally {
       // This real API cookie jar can revoke its temporary refresh session; 204 has no JSON.
+      step('fixture-api-logout')
       const logout = await context.request.post(`${api}/auth/logout`, { data: {} })
       invariant(logout.status() === 204, 'fixture-api-logout-refused')
     }
@@ -58,6 +64,7 @@ export async function prepareFixture(context, m, scenario, alias) {
     )
   }
   if (scenario.scope === 'console') {
+    step('fixture-promote-console-user')
     const { setSystemRole } = await import('../../apps/web/e2e/real-stack/admin-helpers.ts')
     setSystemRole(email, 'SUPER_ADMIN')
   }
@@ -75,6 +82,7 @@ export async function prepareFixture(context, m, scenario, alias) {
   }
   const url = scenarioUrl(scenario, m, { alias, id: organization?.id })
   // Fresh audience context proves actual password/MFA admission, without copying cookies.
+  step('fixture-new-audience-context')
   const session = await context.browser().newContext({
     baseURL: new URL(url).origin,
     proxy: { server: m.relay },
@@ -83,11 +91,13 @@ export async function prepareFixture(context, m, scenario, alias) {
   })
   const measured = await session.newPage()
   measured.setDefaultTimeout(15_000)
+  step('fixture-audience-login')
   await loginViaUi(
     measured,
     email,
     fixture.consoleHost ? { mfa: 'required', surface: 'console' } : undefined
   )
+  step('fixture-close-registration-context')
   await context.close()
   return {
     page: measured,

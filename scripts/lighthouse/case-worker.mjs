@@ -56,7 +56,9 @@ try {
         scenario,
         await import('../../apps/web/e2e/real-stack/helpers.ts')
       )
-    : await prepareFixture(context, m, scenario, choices.productAdmin.alias)
+    : await prepareFixture(context, m, scenario, choices.productAdmin.alias, (step) => {
+        stage = step
+      })
   if (prepared.acceptedRefusal) {
     await writeFile(resultFile, JSON.stringify({ control, acceptedRefusal: true }), {
       flag: 'wx',
