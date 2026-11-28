@@ -85,6 +85,7 @@ export async function prepareFixture(context, m, scenario, alias, step = () => {
   step('fixture-new-audience-context')
   const session = await context.browser().newContext({
     baseURL: new URL(url).origin,
+    locale: m.baseLocale,
     proxy: { server: m.relay },
     ignoreHTTPSErrors: m.topology === 'host',
     serviceWorkers: 'block',
