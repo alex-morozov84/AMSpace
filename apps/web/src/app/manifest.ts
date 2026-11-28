@@ -7,9 +7,9 @@ import type { MetadataRoute } from 'next'
 // palette changes — there's no way to derive one from the other.
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'AMCore',
-    short_name: 'AMCore',
-    description: 'Production-oriented application starter for secure, modular products.',
+    name: 'AMSpace',
+    short_name: 'AMSpace',
+    description: 'Personal portal',
     start_url: '/',
     display: 'standalone',
     background_color: '#fafafa',

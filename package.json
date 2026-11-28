@@ -1,9 +1,9 @@
 {
-  "name": "amcore",
+  "name": "amspace",
   "version": "0.12.1",
   "private": true,
   "type": "module",
-  "description": "Production-oriented NestJS application starter",
+  "description": "Personal portal",
   "author": "Alexander Morozov <mail@alex-morozov.com>",
   "license": "MIT",
   "repository": {

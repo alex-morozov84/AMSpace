@@ -6,16 +6,17 @@ separate product from the starter.
 
 ## Identity
 
-- **Mode:** `upstream-starter`
-- **Product:** AMCore
-- **Purpose:** Continue development of AMCore and its reusable, production-oriented NestJS API starter.
+- **Mode:** `downstream-product`
+- **Product:** AMSpace
+- **Purpose:** Personal portal
 - **Canonical upstream:** https://github.com/alex-morozov84/AMCore
-- **Upstream sync policy:** N/A — this checkout is the canonical upstream.
-- **Workflow mode:** `strict` (protected `main`, PR-only, squash-only, required CI).
+- **Upstream sync policy:** Review AMCore releases before updating.
+- **Workflow mode:** `flexible` — see "Workflow Modes" below.
+- **Team process:** amcore
 - **Public workflow:** See `AGENTS.md` and `CONTRIBUTING.md`.
 - **Current maintainer status:** In confirmed AMCore maintainer context, if `ai/` exists, read `ai/STATUS.md`.
 - **theme_persistence:** local-storage
-- **initialized_from_amcore_version:** N/A — this checkout is AMCore itself.
+- **initialized_from_amcore_version:** v0.12.1
 
 One field per line, machine-editable by `pnpm init:product` — do not fold multiple
 fields back into a single prose bullet.
