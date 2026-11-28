@@ -38,6 +38,7 @@ import {
 import { invitationPostCommit } from './invitation-post-commit.js'
 import { invitationTransaction } from './invitation-transaction.js'
 import { InviteRateLimiterService } from './invite-rate-limiter.service.js'
+import { assertPortalOwner, isPortalAppRole, portalRoleId } from './portal-access.service.js'
 
 const ack: InviteResponse = { status: 'invited' }
 type Mail = Omit<InvitationMailSnapshot, 'orgName' | 'inviterName' | 'inviterEmail'> & {
@@ -162,6 +163,7 @@ export class InvitationCommandService {
       dto.roleIds ?? [(await invitationDefaultRole(tx)).id],
       orgId
     )
+    await this.assertPortalIntent(tx, orgId, actor.principal.sub, frontend, roles)
     await this.limiter.consume(orgId, canonical, actor.principal.sub)
     const target = await tx.user.findUnique({
       where: { emailCanonical: canonical },
@@ -256,9 +258,10 @@ export class InvitationCommandService {
       throw invitationConflict(InviteErrorCode.INVITE_ROLE_INTENT_INVALID)
     if (invite.generation === 2_147_483_647)
       throw invitationConflict(InviteErrorCode.INVITE_GENERATION_CONFLICT)
-    await this.limiter.consume(orgId, invite.emailCanonical, actor.principal.sub)
     const frontend =
       invite.frontendDestination === 'site' && invite.placementFingerprint ? 'site' : 'admin'
+    await this.assertPortalIntent(tx, orgId, actor.principal.sub, frontend, roles)
+    await this.limiter.consume(orgId, invite.emailCanonical, actor.principal.sub)
     const { token } = await issueInvitation(tx, {
       frontend: this.email.destination(frontend),
       organizationId: orgId,
@@ -290,6 +293,24 @@ export class InvitationCommandService {
       locale: target?.locale ?? null,
       hasAccount: !!target,
     }
+  }
+
+  private async assertPortalIntent(
+    tx: Prisma.TransactionClient,
+    orgId: string,
+    actorId: string,
+    frontend: FrontendDestination,
+    roles: { id: string }[]
+  ): Promise<void> {
+    const appRoles = roles.filter(({ id }) => isPortalAppRole(orgId, id))
+    if (roles.some(({ id }) => id === portalRoleId(orgId, 'owner')))
+      throw new ForbiddenException('AMSpace ownership requires trusted setup')
+    if (frontend === 'site' && appRoles.length > 0) {
+      await assertPortalOwner(tx, orgId, actorId)
+      if (appRoles.length === roles.length) return
+    }
+    if (appRoles.length > 0)
+      throw new ForbiddenException('Select only AMSpace applications for a portal invitation')
   }
 
   private async record(

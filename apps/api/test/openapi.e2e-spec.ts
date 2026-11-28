@@ -251,6 +251,10 @@ const EXPECTED: Record<string, Expected> = {
     kind: 'none',
   },
   // invites
+  'get /organizations/{orgId}/portal': { status: '200', kind: 'json' },
+  'post /organizations/{orgId}/portal/invitations': { status: '202', kind: 'json' },
+  'patch /organizations/{orgId}/portal/members/{userId}': { status: '204', kind: 'none' },
+  'get /portal/access': { status: '200', kind: 'json' },
   'get /organizations/{orgId}/invites': { status: '200', kind: 'json' },
   'delete /organizations/{orgId}/invites/{inviteId}': { status: '204', kind: 'none' },
   // notifications (Arc A.6 — feed/preferences/master-toggle)

@@ -3,6 +3,7 @@ import { join } from 'node:path'
 
 const mailFixtures = new Map([
   ['organization-setup', 'mock'],
+  ['amspace-t001', 'mock'],
   ['organization-provisioning', 'resend'],
   ['product-admin-closed-signup', 'mock'],
   ['support-mail-path', 'resend'],

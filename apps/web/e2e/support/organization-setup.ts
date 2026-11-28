@@ -15,16 +15,21 @@ import { activeTarget, guardedSql } from './managed-target.mjs'
 
 export const SETUP_PASSWORD = 'SetupPassword123'
 export function setupCommand(
-  command: 'status' | 'prepare-account' | 'bootstrap' | 'diagnostics',
-  input?: OrganizationPrepareAccount | OrganizationBootstrap
+  command: 'status' | 'prepare-account' | 'bootstrap' | 'diagnostics' | 'portal-roles',
+  input?:
+    OrganizationPrepareAccount | OrganizationBootstrap | { organizationId: string; userId: string }
 ) {
   return invoke('setup-command', { command, ...(input ? { input } : {}) })
+}
+export function consumeSetupMail(email: string): { text: string; html: string } {
+  return invoke('setup-mail-consume', { to: email })
 }
 function invoke(script: string, input: unknown) {
   const m = activeTarget()
   if (
     ![
       'organization-setup',
+      'amspace-t001',
       'organization-provisioning',
       'product-admin-closed-signup',
       'support-mail-path',
@@ -93,7 +98,7 @@ export async function proveSetupMailbox(page: Page, email: string) {
   await page.getByRole('textbox', { name: base.email, exact: true }).fill(email)
   await page.getByRole('button', { name: base.sendResetLink, exact: true }).click()
   await expect(page.getByText(base.forgotPasswordSuccess, { exact: true })).toBeVisible()
-  const mail = invoke('setup-mail-consume', { to: email })
+  const mail = consumeSetupMail(email)
   try {
     const candidate = `${mail.text}\n${mail.html}`.match(
       /https?:\/\/[^\s<>"']+?\/reset-password\?token=[a-f0-9]{64}/

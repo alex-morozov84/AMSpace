@@ -1,4 +1,23 @@
 {
+  "portal": {
+    "applications": "Приложения",
+    "finance": "Финансы",
+    "numismatics": "Нумизматика",
+    "empty": "У вас пока нет доступа к приложениям.",
+    "placeholder": "Это приложение ещё готовится.",
+    "administration": "Пользователи и приглашения",
+    "email": "Электронная почта",
+    "members": "Пользователи",
+    "invitations": "Приглашения",
+    "pending": "Ожидает принятия",
+    "accepted": "Принято",
+    "expired": "Истекло",
+    "revoked": "Отозвано",
+    "saved": "Доступ сохранён.",
+    "inviteRecorded": "Приглашение сохранено.",
+    "saveAccess": "Сохранить доступ",
+    "sendInvite": "Отправить приглашение"
+  },
   "productAdmin": {
     "visitSite": "Перейти на сайт",
     "unavailableTitle": "Страница недоступна",

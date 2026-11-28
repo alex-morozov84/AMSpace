@@ -19,6 +19,7 @@ import { AuditLogService } from '../audit/index.js'
 import { recordMemberRoles } from './member-role-audit.js'
 import { lockOrganizationMembers } from './organization-mutation-lock.js'
 import { OrganizationsService } from './organizations.service.js'
+import { assertPortalRoleChanges } from './portal-access.service.js'
 import { assignableRolesWhere } from './role-assignability-policy.js'
 import { getSystemRoleId } from './system-role.js'
 
@@ -94,6 +95,7 @@ export class MemberRoleSetService {
     const desired = new Set(dto.roleIds)
     const added = dto.roleIds.filter((id) => !old.has(id))
     const removed = [...old].filter((id) => !desired.has(id))
+    await assertPortalRoleChanges(tx, orgId, principal.sub, [...added, ...removed])
     await this.assertAdmin(tx, orgId, removed)
     const changed = added.length + removed.length > 0
     if (changed) {

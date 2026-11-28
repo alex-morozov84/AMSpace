@@ -1,3 +1,5 @@
+export { portalAdministrationHandlers } from './portal/handlers'
+export { PortalAdministration } from './portal/mount'
 export { requireProductAdmin } from './server/admission'
 export { productAdminAuthHandlers } from './server/auth-handlers'
 export { ProductAdminDeniedPage, ProductAdminRecovery } from './server/denied-page'

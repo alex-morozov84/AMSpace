@@ -91,6 +91,7 @@ x-app-env: &app-env
   REDIS_URL: ${COMPOSE_REDIS_URL:-redis://redis:6379}
   # Dev-only secret; production requires a real value >= 32 chars (ADR-029/040).
   AUTH_PUBLIC_SIGNUP_ENABLED: ${AUTH_PUBLIC_SIGNUP_ENABLED:-true}
+  AMSPACE_ORGANIZATION_SLUG: ${AMSPACE_ORGANIZATION_SLUG:-}
   ORG_SELF_SERVICE_CREATION_ENABLED: ${ORG_SELF_SERVICE_CREATION_ENABLED:-true}
   # Secret-bearing invitations use direct email; all backend roles need matching mail/link settings.
   EMAIL_PROVIDER: ${EMAIL_PROVIDER:-mock}

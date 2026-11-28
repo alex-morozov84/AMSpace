@@ -60,6 +60,15 @@ export async function executeSetupCommand(m, input) {
       '--admin-user-id',
       data.adminUserId,
     ]
+  } else if (input.command === 'portal-roles' && m.fixtureProfile === 'amspace-t001') {
+    const { organizationId, userId } = input.input ?? {}
+    if (
+      ![organizationId, userId].every(
+        (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id)
+      )
+    )
+      throw new Error('Invalid portal fixture identities')
+    args = ['portal-roles', '--organization-id', organizationId, '--user-id', userId]
   } else throw new Error('Unsupported setup fixture command')
   const candidates = []
   for (const id of m.resources.container) {

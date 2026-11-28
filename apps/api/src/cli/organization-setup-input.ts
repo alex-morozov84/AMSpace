@@ -15,6 +15,7 @@ import { runtimeEnv } from '../env/schema/runtime.env.js'
 
 type SetupCommand =
   | { command: 'status' }
+  | { command: 'portal-roles'; organizationId: string; userId: string }
   | { command: 'account-status'; userId: string }
   | { command: 'prepare-account'; input: OrganizationPrepareAccount }
   | { command: 'bootstrap'; input: OrganizationBootstrap }
@@ -22,19 +23,21 @@ type SetupCommand =
 export function parseOrganizationSetupArgs(args: string[]): SetupCommand {
   const [command, ...rest] = args[0] === '--' ? args.slice(1) : args
   const options =
-    command === 'prepare-account'
-      ? { email: { type: 'string' }, locale: { type: 'string' } }
-      : command === 'bootstrap'
-        ? {
-            name: { type: 'string' },
-            slug: { type: 'string' },
-            'admin-user-id': { type: 'string' },
-          }
-        : command === 'account-status'
-          ? { 'user-id': { type: 'string' } }
-          : command === 'status'
-            ? {}
-            : undefined
+    command === 'portal-roles'
+      ? { 'organization-id': { type: 'string' }, 'user-id': { type: 'string' } }
+      : command === 'prepare-account'
+        ? { email: { type: 'string' }, locale: { type: 'string' } }
+        : command === 'bootstrap'
+          ? {
+              name: { type: 'string' },
+              slug: { type: 'string' },
+              'admin-user-id': { type: 'string' },
+            }
+          : command === 'account-status'
+            ? { 'user-id': { type: 'string' } }
+            : command === 'status'
+              ? {}
+              : undefined
   if (!options) throw new Error('invalid_input')
   // Reject duplicate inputs rather than silently selecting the last value.
   const parsed = parseArgs({
@@ -45,6 +48,14 @@ export function parseOrganizationSetupArgs(args: string[]): SetupCommand {
   })
   const names = parsed.tokens.filter((token) => token.kind === 'option').map((token) => token.name)
   if (new Set(names).size !== names.length) throw new Error('invalid_input')
+  if (command === 'portal-roles') {
+    const id = z.string().min(1).max(128)
+    return {
+      command,
+      organizationId: id.parse(parsed.values['organization-id']),
+      userId: id.parse(parsed.values['user-id']),
+    }
+  }
   if (command === 'prepare-account')
     return { command, input: organizationPrepareAccountSchema.parse(parsed.values) } as const
   if (command === 'bootstrap')
