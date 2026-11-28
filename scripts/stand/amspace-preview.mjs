@@ -101,6 +101,8 @@ export async function previewAmspace(m) {
       args: ['--proxy-bypass-list=<-loopback>'],
     })
     const context = await browser.newContext({ ignoreHTTPSErrors: true })
+    // The development server compiles auth and administration routes on first navigation.
+    if (m.watchExpected) context.setDefaultNavigationTimeout(120_000)
     const page = await context.newPage()
     const ids = await prepareOwner(m, page, copy)
     await executeSetupCommand(m, {
