@@ -134,14 +134,21 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
     const member = owner.locator('form').filter({ hasText: guestEmail })
     await member.getByRole('checkbox', { name: messages.portal.numismatics }).check()
     await member.getByRole('button', { name: messages.portal.saveAccess }).click()
-    await expect
-      .poll(async () => (await guest.goto(product + productPath('/apps/numismatics')))?.status())
-      .toBe(200)
+    const saved = owner
+      .locator('[data-slot=toast]')
+      .getByText(messages.portal.saved, { exact: true })
+    await expect(saved).toBeVisible()
+    expect((await guest.goto(product + productPath('/apps/numismatics')))?.status()).toBe(200)
     await member.getByRole('checkbox', { name: messages.portal.finance }).uncheck()
+    const revoke = owner.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname.includes('/portal/') &&
+        new URL(response.url()).pathname.includes('/members/')
+    )
     await member.getByRole('button', { name: messages.portal.saveAccess }).click()
-    await expect
-      .poll(async () => (await guest.goto(product + productPath('/apps/finance')))?.status())
-      .toBe(404)
+    expect((await revoke).status()).toBe(200)
+    expect((await guest.goto(product + productPath('/apps/finance')))?.status()).toBe(404)
     await guest.goto(staff + productPath(`/organizations/${ids.organizationId}`))
     await expect(guest).toHaveURL(/\/login(?:\?|$)/)
   } finally {
