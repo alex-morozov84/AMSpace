@@ -154,8 +154,9 @@ async function execute() {
   if (args.includes('--proxy-smoke') && topology !== 'host')
     throw new Error('Proxy smoke unavailable in this fork')
   const watch =
-    action === 'preview' || (action === 'up' && Boolean(value('--local-dispatch-token')))
-  if (action === 'preview') await engine({ watch: true })
+    (action === 'preview' && value('--profile') !== 'amspace-t001') ||
+    (action === 'up' && Boolean(value('--local-dispatch-token')))
+  if (action === 'preview' && watch) await engine({ watch: true })
   const held = await lease(id, action).catch((error) => {
     if (action !== 'down') throw error
     throw new Error(`${error.message}. Stop Watch in its terminal first if it is running.`, {
