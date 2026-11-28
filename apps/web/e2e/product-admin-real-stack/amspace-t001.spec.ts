@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test'
 
-import { messages, productPath } from '../shared/product-settings'
+import { postBrowserCredentials } from '../real-stack/helpers'
+import { messages, messagesForLocale, productPath } from '../shared/product-settings'
 import { activeTarget } from '../support/managed-target.mjs'
 import {
   consumeSetupMail,
@@ -48,6 +49,13 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
     const guest = await guestContext.newPage()
     const ownerEmail = 'amspace-owner@e2e.amcore.test'
     const guestEmail = 'amspace-guest@e2e.amcore.test'
+    const publicSignup = await postBrowserCredentials(
+      guestContext.request,
+      product,
+      '/api/auth/register',
+      { email: guestEmail, password: SETUP_PASSWORD }
+    )
+    expect(publicSignup.status()).toBe(403)
     const account = setupCommand('prepare-account', { email: ownerEmail })
     await proveSetupMailbox(owner, ownerEmail)
     const { ids } = setupCommand('bootstrap', {
@@ -87,8 +95,12 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
     ).toBeVisible()
     const verification = await guestContext.newPage()
     await verification.goto(mailLink(guestEmail, product, '/verify-email').href)
+    const verificationLocale =
+      (await verification.locator('html').getAttribute('lang')) === 'en' ? 'en' : 'ru'
     await expect(
-      verification.getByText(messages.auth.verifyEmailSuccess, { exact: true })
+      verification.getByText(messagesForLocale(verificationLocale).auth.verifyEmailSuccess, {
+        exact: true,
+      })
     ).toBeVisible()
     await verification.close()
     await guest
