@@ -103,6 +103,7 @@ export function PortalAccessForm({
           <div key={app} className="flex items-center gap-2 text-sm">
             <Checkbox
               id={`${checkboxId}-${app}`}
+              aria-labelledby={`${checkboxId}-${app}-label`}
               checked={apps.includes(app)}
               disabled={pending}
               onCheckedChange={(checked) => {
@@ -111,7 +112,9 @@ export function PortalAccessForm({
                 )
               }}
             />
-            <label htmlFor={`${checkboxId}-${app}`}>{t(app)}</label>
+            <label id={`${checkboxId}-${app}-label`} htmlFor={`${checkboxId}-${app}`}>
+              {t(app)}
+            </label>
           </div>
         ))}
       </fieldset>
