@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState, useTransition } from 'react'
+import { useId, useRef, useState, useTransition } from 'react'
 import { useTranslations } from 'next-intl'
 import {
   createInvitationOperationId,
@@ -15,7 +15,9 @@ import { apiClient } from '@/shared/api/http-client'
 import { useApiError } from '@/shared/api/use-api-error'
 import { useRouteProgressRouter } from '@/shared/lib/route-progress/use-route-progress-router'
 import { Button } from '@/shared/ui/button'
+import { Checkbox } from '@/shared/ui/checkbox'
 import { Input } from '@/shared/ui/input'
+import { toast } from '@/shared/ui/toast'
 
 type Member = { id: string; email: string; apps: PortalApp[]; aclVersion: number }
 const savedSchema = z.object({ saved: z.literal(true) })
@@ -32,11 +34,12 @@ export function PortalAccessForm({
   const t = useTranslations('portal')
   const translateError = useApiError()
   const router = useRouteProgressRouter()
+  const checkboxId = useId()
   const operation = useRef<{ input: string; id: string } | undefined>(undefined)
   const [submitting, setSubmitting] = useState(false)
   const [refreshing, startRefresh] = useTransition()
   const pending = submitting || refreshing
-  const [message, setMessage] = useState<{ text: string; error: boolean }>()
+  const [errorMessage, setErrorMessage] = useState<string>()
   const [apps, setApps] = useState<PortalApp[]>(member?.apps ?? [])
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -45,7 +48,7 @@ export function PortalAccessForm({
     const form = event.currentTarget
     const email = String(new FormData(form).get('email') ?? '')
     setSubmitting(true)
-    setMessage(undefined)
+    setErrorMessage(undefined)
     try {
       const headers: Record<string, string> = { 'X-AMCore-Context-Session': binding }
       if (member) {
@@ -71,10 +74,14 @@ export function PortalAccessForm({
         form.reset()
         setApps([])
       }
-      setMessage({ text: t(member ? 'saved' : 'inviteRecorded'), error: false })
+      toast.add({
+        type: 'success',
+        title: t(member ? 'saved' : 'inviteRecorded'),
+        description: member ? undefined : t('inviteNextStep'),
+      })
       startRefresh(() => router.refresh())
     } catch (error) {
-      setMessage({ text: translateError(error).message, error: true })
+      setErrorMessage(translateError(error).message)
     } finally {
       setSubmitting(false)
     }
@@ -93,26 +100,27 @@ export function PortalAccessForm({
       <fieldset disabled={pending} className="flex flex-wrap gap-3">
         <legend className="mb-1 text-sm font-medium">{t('applications')}</legend>
         {portalAppSchema.options.map((app) => (
-          <label key={app} className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
+          <div key={app} className="flex items-center gap-2 text-sm">
+            <Checkbox
+              id={`${checkboxId}-${app}`}
               checked={apps.includes(app)}
-              onChange={(event) => {
-                setApps(
-                  event.target.checked ? [...apps, app] : apps.filter((value) => value !== app)
+              disabled={pending}
+              onCheckedChange={(checked) => {
+                setApps((current) =>
+                  checked ? [...current, app] : current.filter((value) => value !== app)
                 )
               }}
             />
-            {t(app)}
-          </label>
+            <label htmlFor={`${checkboxId}-${app}`}>{t(app)}</label>
+          </div>
         ))}
       </fieldset>
       <Button type="submit" size="sm" disabled={pending || (!member && !apps.length)}>
         {t(member ? 'saveAccess' : 'sendInvite')}
       </Button>
-      {message && (
-        <p role={message.error ? 'alert' : 'status'} className="text-sm">
-          {message.text}
+      {errorMessage && (
+        <p role="alert" className="text-sm">
+          {errorMessage}
         </p>
       )}
     </form>

@@ -83,7 +83,10 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
     await invite.getByRole('textbox', { name: messages.portal.email }).fill(guestEmail)
     await invite.getByRole('checkbox', { name: messages.portal.finance }).check()
     await invite.getByRole('button', { name: messages.portal.sendInvite }).click()
-    await expect(invite.getByRole('status')).toHaveText(messages.portal.inviteRecorded)
+    const notice = owner
+      .locator('[data-slot=toast]')
+      .filter({ hasText: messages.portal.inviteRecorded })
+    await expect(notice.getByText(messages.portal.inviteNextStep)).toBeVisible()
     await expect(owner.getByText(messages.portal.pending, { exact: true })).toBeVisible()
     await guest.goto(mailLink(guestEmail, product, '/invite/accept').href)
     await guest.getByRole('tab', { name: messages.auth.register, exact: true }).click()

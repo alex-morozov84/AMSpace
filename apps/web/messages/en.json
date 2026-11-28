@@ -15,6 +15,7 @@
     "revoked": "Revoked",
     "saved": "Access saved.",
     "inviteRecorded": "Invitation recorded.",
+    "inviteNextStep": "The recipient can accept the invitation using the link in the email.",
     "saveAccess": "Save access",
     "sendInvite": "Send invitation"
   },
