@@ -42,7 +42,10 @@ export async function executeSetupCommand(m, input) {
   if (usesResendMailFixture(m) && input.command !== 'prepare-account')
     throw new Error('Provisioning fixture allows only prerequisite account preparation')
   await dataAdmission(m)
-  const schemas = () => createRequire(join(m.snapshot, 'apps/api/package.json'))('@amcore/shared')
+  const schemas = () =>
+    createRequire(join(portalPreview ? m.worktree : m.snapshot, 'apps/api/package.json'))(
+      '@amcore/shared'
+    )
   let args
   if (input.command === 'status' && Object.keys(input).length === 1) args = ['status']
   else if (input.command === 'diagnostics' && Object.keys(input).length === 1) args = []
