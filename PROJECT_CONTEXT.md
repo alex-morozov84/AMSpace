@@ -11,7 +11,7 @@ separate product from the starter.
 - **Purpose:** Personal portal
 - **Canonical upstream:** https://github.com/alex-morozov84/AMCore
 - **Upstream sync policy:** Review AMCore releases before updating.
-- **Workflow mode:** `flexible` — see "Workflow Modes" below.
+- **Workflow mode:** `strict` — see "Workflow Modes" below.
 - **Team process:** amcore
 - **Public workflow:** See `AGENTS.md` and `CONTRIBUTING.md`.
 - **Current maintainer status:** In confirmed AMCore maintainer context, if `ai/` exists, read `ai/STATUS.md`.
@@ -54,6 +54,10 @@ or `file:` followed by a tracked Markdown path inside this repository, for
 example `file:docs/team/Our process.md`. An absent field uses AMCore's process.
 If the selected file is missing, clarify the source before work that depends
 on it. A custom Git `Workflow reference` still governs Git delivery separately.
+
+The [AMSpace roadmap](docs/product/roadmap.md) records the product plan.
+The task register is on branch `team/task-register` at `team/tasks/README.md`.
+Read it with `git show team/task-register:team/tasks/README.md`.
 
 Use the [wizard or edit the field directly](docs/frontend/brand-theme-and-tokens.md#choose-or-change-team-process).
 Record the team's queue location here when available. For a Git queue record

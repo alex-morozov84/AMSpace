@@ -3,7 +3,7 @@
   "version": "0.12.1",
   "private": true,
   "type": "module",
-  "description": "Personal portal",
+  "description": "Личный портал",
   "author": "Alexander Morozov <mail@alex-morozov.com>",
   "license": "MIT",
   "repository": {

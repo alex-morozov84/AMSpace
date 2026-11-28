@@ -24,7 +24,7 @@
 # AMCORE_ADMIN_CONSOLE_PROXY_START — the managed stand copies the block between these two
 # markers (scripts/stand/product-admin-source.mjs); keep both lines.
 {$ADMIN_CONSOLE_HOSTNAME} {
-	@physicalConsolePath path /admin /admin/*
+	@physicalConsolePath path /console /console/*
 	handle @physicalConsolePath {
 		respond 404
 	}
@@ -71,7 +71,7 @@
 
 	@consolePage path_regexp consolePage ^/(en|ru)(/.*)?$
 	handle @consolePage {
-		rewrite * /{re.consolePage.1}/admin{re.consolePage.2}
+		rewrite * /{re.consolePage.1}/console{re.consolePage.2}
 		reverse_proxy web:3000 {
 			header_up Host {hostport}
 		}

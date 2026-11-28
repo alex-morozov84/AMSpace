@@ -9,7 +9,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: 'AMSpace',
     short_name: 'AMSpace',
-    description: 'Personal portal',
+    description: 'Личный портал',
     start_url: '/',
     display: 'standalone',
     background_color: '#fafafa',
