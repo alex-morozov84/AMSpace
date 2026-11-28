@@ -32,7 +32,12 @@ export async function executeSetupCommand(m, input) {
     m.fixtureProfile === 'organization-establishment' &&
     input.command === 'diagnostics' &&
     Object.keys(input).length === 1
-  if (!previewDiagnostics && (m.purpose !== 'e2e' || !isOrganizationMailFixture(m)))
+  const portalPreview = m.purpose === 'preview' && m.fixtureProfile === 'amspace-t001'
+  if (
+    !previewDiagnostics &&
+    !portalPreview &&
+    (m.purpose !== 'e2e' || !isOrganizationMailFixture(m))
+  )
     throw new Error('Wrong setup fixture')
   if (usesResendMailFixture(m) && input.command !== 'prepare-account')
     throw new Error('Provisioning fixture allows only prerequisite account preparation')

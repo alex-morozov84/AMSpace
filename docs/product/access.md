@@ -29,4 +29,16 @@ AMSpace использует одну организацию AMCore. Владе�
 pnpm stand e2e --lane product-admin-real-stack --fixture amspace-t001 -- amspace-t001.spec.ts
 ```
 
+Для ручной приёмки поднимите отдельный стенд. Он создаёт тестового владельца и печатает адреса портала и админки. Рабочие данные и реальные адреса для этого стенда не нужны.
+
+```sh
+pnpm stand preview --id amspace-acceptance --profile amspace-t001
+```
+
+Пригласите `amspace-guest@e2e.amcore.test`. После отправки получите ссылку из тестовой почты. Откройте её в отдельном профиле браузера. Для подтверждения email повторите команду после регистрации.
+
+```sh
+pnpm stand amspace-mail --id amspace-acceptance --email amspace-guest@e2e.amcore.test
+```
+
 В установленном портале для T001 требуется сеть. Фоновый скрипт хранит только публичные иконки. Офлайн-запись расходов запланирована отдельно.

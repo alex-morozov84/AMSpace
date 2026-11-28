@@ -7,7 +7,10 @@ import { createSchemaDto } from '../../common/schemas/schema-dto.js'
 import { PRIVATE_NO_STORE_HEADERS, SchemaResponse } from '../../common/schemas/schema-response.js'
 import { Auth } from '../auth/decorators/auth.decorator.js'
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js'
-import { RequestContextPolicy } from '../auth/organization-context/request-context-policy.js'
+import {
+  OrganizationContextBoundary,
+  RequestContextPolicy,
+} from '../auth/organization-context/request-context-policy.js'
 
 import { PortalAccessService } from './portal-access.service.js'
 
@@ -18,6 +21,7 @@ class PortalAccessDto extends createSchemaDto(portalAccessSchema) {}
 @ApiResponse({ status: 401, description: 'Personal bearer required' })
 @Controller('portal')
 @Auth(AuthType.Bearer)
+@OrganizationContextBoundary({ apiRoots: [] })
 export class PortalAccessController {
   constructor(private readonly access: PortalAccessService) {}
 

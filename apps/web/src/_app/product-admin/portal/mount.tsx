@@ -14,7 +14,7 @@ export async function PortalAdministration({ organizationId }: { organizationId:
   return (
     <section className="mb-6 space-y-5 rounded-xl border border-line-soft bg-card p-4 sm:p-6">
       <h2 className="text-xl font-semibold">{t('administration')}</h2>
-      <ClientMessages namespaces={['portal', 'errors']}>
+      <ClientMessages namespaces={['portal']}>
         <PortalAccessForm path={`${base}/invitations`} binding={binding} />
         {data.members.length > 0 && (
           <div className="space-y-3 border-t border-line-soft pt-4">

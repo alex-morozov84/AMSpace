@@ -17,7 +17,9 @@ export function assertOrganizationSetupFixture(m) {
   if (m.fixtureProfile === 'organization-shop' && (m.purpose !== 'e2e' || m.mocked))
     throw new Error('Organization shop fixture requires a fresh Docker E2E allocation')
   if (!isOrganizationMailFixture(m)) return
-  if (m.purpose !== 'e2e' || m.mocked || !/^[a-f0-9]{64}$/.test(m.mailCaptureKey ?? ''))
+  const allowedPurpose =
+    m.purpose === 'e2e' || (m.purpose === 'preview' && m.fixtureProfile === 'amspace-t001')
+  if (!allowedPurpose || m.mocked || !/^[a-f0-9]{64}$/.test(m.mailCaptureKey ?? ''))
     throw new Error('Organization setup fixture requires a fresh Docker E2E allocation')
 }
 

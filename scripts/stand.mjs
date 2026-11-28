@@ -133,6 +133,11 @@ async function execute() {
     await printOperatorCode(await load(id))
     return
   }
+  if (action === 'amspace-mail') {
+    const { printPreviewMailLink } = await import('./stand/amspace-preview.mjs')
+    await printPreviewMailLink(await load(id), value('--email'))
+    return
+  }
   if (action === 'closeout') {
     const { closeout } = await import('./stand/closeout.mjs')
     await closeout()
