@@ -1,8 +1,9 @@
 import { expect, type Page, test } from '@playwright/test'
 
-import { postBrowserCredentials } from '../real-stack/helpers'
+import { postBrowserCredentials, probeRefusalEvidence } from '../real-stack/helpers'
 import { isProductHome, messages, messagesForLocale, productPath } from '../shared/product-settings'
 import { activeTarget } from '../support/managed-target.mjs'
+import { resetBrowserProbeDomainBudget } from '../support/mfa-domain-fixture.mjs'
 import {
   consumeSetupMail,
   proveSetupMailbox,
@@ -156,15 +157,23 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
     expect((await guest.goto(product + productPath('/apps/finance')))?.status()).toBe(404)
     await guest.goto(staff + productPath(`/organizations/${ids.organizationId}`))
     await expect(guest).toHaveURL(/\/login(?:\?|$)/)
+    // Isolate the new-session checks from the preceding access-change journey.
+    resetBrowserProbeDomainBudget()
     const separate = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'en-US' })
     try {
       const page = await separate.newPage()
       await signIn(page, product, guestEmail, 'en')
       await expect(page).toHaveURL((url) => url.origin === product && isProductHome(url))
       await expect(page.locator('html')).toHaveAttribute('lang', 'ru')
+      resetBrowserProbeDomainBudget()
       await signIn(page, staff, guestEmail)
-      expect((await page.goto(staff + productPath('/')))?.status()).toBe(404)
-      expect((await page.goto(staff + productPath('/organizations')))?.status()).toBe(404)
+      for (const path of ['/', '/organizations']) {
+        const response = await page.goto(staff + productPath(path))
+        const status = response?.status()
+        expect(status, status === 500 ? JSON.stringify(await probeRefusalEvidence()) : path).toBe(
+          404
+        )
+      }
     } finally {
       await separate.close()
     }
