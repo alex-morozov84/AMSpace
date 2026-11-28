@@ -4,6 +4,7 @@ import { Injectable } from '@nestjs/common'
 
 import {
   type CreateInviteInput,
+  type FrontendDestination,
   InviteErrorCode,
   type InviteResponse,
   type ReissueInviteInput,
@@ -47,7 +48,7 @@ type Mail = Omit<InvitationMailSnapshot, 'orgName' | 'inviterName' | 'inviterEma
   hasAccount: boolean
 }
 type Command =
-  | { kind: 'create'; dto: CreateInviteInput }
+  | { kind: 'create'; dto: CreateInviteInput; frontend?: FrontendDestination }
   | { kind: 'reissue'; id: string; dto: ReissueInviteInput }
 
 @Injectable()
@@ -94,7 +95,7 @@ export class InvitationCommandService {
       )
       const result =
         command.kind === 'create'
-          ? await this.create(tx, orgId, command.dto, canonical!, actor)
+          ? await this.create(tx, orgId, command.dto, canonical!, actor, command.frontend)
           : await this.reissue(tx, orgId, command.id, command.dto, actor)
       await completeInvitationOperation(tx, {
         actorId: user.id,
@@ -134,6 +135,7 @@ export class InvitationCommandService {
       return {
         kind: 'create',
         email: email!,
+        ...(command.frontend === 'site' && { frontend: command.frontend }),
         roleSelection: command.dto.roleIds
           ? { kind: 'explicit', ids: [...command.dto.roleIds].sort() }
           : { kind: 'default-member' },
@@ -152,7 +154,8 @@ export class InvitationCommandService {
     orgId: string,
     dto: CreateInviteInput,
     canonical: string,
-    actor: InvitationActor
+    actor: InvitationActor,
+    frontend: FrontendDestination = 'admin'
   ): Promise<Mail | null> {
     const roles = await lockInvitationRoles(
       tx,
@@ -192,7 +195,7 @@ export class InvitationCommandService {
       if (locked) await tx.orgInvite.delete({ where: { id: locked.id } })
     }
     const row = await issueInvitation(tx, {
-      frontend: this.email.destination(),
+      frontend: this.email.destination(frontend),
       organizationId: orgId,
       email: dto.email,
       emailCanonical: canonical,
@@ -211,6 +214,7 @@ export class InvitationCommandService {
       roles.map((r) => r.id)
     )
     return {
+      frontend,
       email: dto.email,
       token,
       roleNames: roles.map((r) => r.name),
@@ -253,8 +257,10 @@ export class InvitationCommandService {
     if (invite.generation === 2_147_483_647)
       throw invitationConflict(InviteErrorCode.INVITE_GENERATION_CONFLICT)
     await this.limiter.consume(orgId, invite.emailCanonical, actor.principal.sub)
+    const frontend =
+      invite.frontendDestination === 'site' && invite.placementFingerprint ? 'site' : 'admin'
     const { token } = await issueInvitation(tx, {
-      frontend: this.email.destination(),
+      frontend: this.email.destination(frontend),
       organizationId: orgId,
       email: invite.email,
       emailCanonical: invite.emailCanonical,
@@ -277,6 +283,7 @@ export class InvitationCommandService {
       select: { locale: true },
     })
     return {
+      frontend,
       email: invite.email,
       token,
       roleNames: roles.map((r) => r.name),

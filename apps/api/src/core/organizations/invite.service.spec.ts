@@ -9,6 +9,7 @@ import { EmailIdentityService } from '../auth/email-identity.service'
 
 import { invitationActor } from './invitation-actor'
 import { InvitationCommandService } from './invitation-command.service'
+import { InvitationEmailService } from './invitation-email.service'
 import { invitationFingerprint } from './invitation-operation'
 
 import type { PrismaClient } from '@/generated/prisma/client'
@@ -63,7 +64,10 @@ function setup() {
   }
   const audit = { record: jest.fn(async () => undefined) }
   const mail = {
-    destination: jest.fn(() => ({ frontend: 'admin', placementFingerprint: 'a'.repeat(64) })),
+    destination: jest.fn((frontend = 'admin') => ({
+      frontend,
+      placementFingerprint: 'a'.repeat(64),
+    })),
     dispatch: jest.fn(async (_mail: unknown): Promise<void> => undefined),
     reportOutcome: jest.fn(),
   }
@@ -81,7 +85,94 @@ function setup() {
 const command = { kind: 'create' as const, dto: { email: 'dana@example.com' } }
 const operation = () => createInvitationOperationId(now.getTime())
 
+describe('invitation mail destination', () => {
+  it.each([
+    ['site', 'https://app.example.test/ru/invite/accept'],
+    ['admin', 'https://staff.example.test/ru/invite/accept'],
+  ] as const)('sends %s invitations to their own frontend', async (frontend, destination) => {
+    const configuration = {
+      FRONTEND_URL: 'https://app.example.test',
+      PRODUCT_ADMIN_ORIGIN: 'https://staff.example.test',
+    }
+    const sendOrgInviteEmail = jest.fn(async () => undefined)
+    const sender = new InvitationEmailService(
+      { sendOrgInviteEmail } as never,
+      { get: (key: keyof typeof configuration) => configuration[key] } as never,
+      {} as never
+    )
+    await sender.dispatch({
+      frontend,
+      email: 'invitee@example.test',
+      token: 'fake-token',
+      roleNames: ['Finances'],
+      locale: 'ru',
+      hasAccount: false,
+      orgName: 'AMSpace',
+      inviterName: 'Owner',
+      inviterEmail: 'owner@example.test',
+    })
+    expect(sendOrgInviteEmail).toHaveBeenCalledWith(
+      'invitee@example.test',
+      expect.objectContaining({ acceptUrl: destination + '?token=fake-token' })
+    )
+  })
+})
+
 describe('invitation issuance decisions', () => {
+  it('binds portal issuance and its email to the same frontend', async () => {
+    const { service, prisma, mail } = setup()
+    await service.execute('organization', { ...command, frontend: 'site' }, actor, operation())
+    expect(prisma.orgInvite.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          frontendDestination: 'site',
+          placementFingerprint: 'a'.repeat(64),
+        }),
+      })
+    )
+    expect(mail.dispatch).toHaveBeenCalledWith(expect.objectContaining({ frontend: 'site' }))
+  })
+
+  it('retains the frontend when reissuing a portal invitation', async () => {
+    const { service, prisma, mail } = setup()
+    prisma.orgInvite.findFirst.mockResolvedValue({ generation: 1 } as never)
+    prisma.orgInvite.update.mockResolvedValue({ id: 'invitation', generation: 2 } as never)
+    prisma.$queryRaw.mockImplementation((async (
+      query: TemplateStringsArray | { strings: string[] }
+    ) => {
+      const sql = ('strings' in query ? query.strings : query).join('')
+      if (sql.includes('core.organization_provisionings')) return []
+      if (sql.includes('core.roles')) return [role]
+      if (sql.includes('core.org_invites'))
+        return [
+          {
+            id: 'invitation',
+            generation: 1,
+            email: command.dto.email,
+            emailCanonical: command.dto.email,
+            expiresAt: new Date(now.getTime() + 60000),
+            frontendDestination: 'site',
+            placementFingerprint: 'a'.repeat(64),
+          },
+        ]
+      return [{ value: now }]
+    }) as never)
+    await service.execute(
+      'organization',
+      {
+        kind: 'reissue',
+        id: 'invitation',
+        dto: { mode: 'replace', roleIds: [role.id], expectedGeneration: 1 },
+      },
+      actor,
+      operation()
+    )
+    expect(prisma.orgInvite.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ frontendDestination: 'site' }) })
+    )
+    expect(mail.dispatch).toHaveBeenCalledWith(expect.objectContaining({ frontend: 'site' }))
+  })
+
   it('rejects foreign organization context before any database or mail work', async () => {
     const { service, prisma, mail } = setup()
     await expect(
