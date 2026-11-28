@@ -81,7 +81,7 @@ function invoke(script: string, input: unknown) {
           'fixture_unavailable',
         ]
         if (statuses.includes(result.status))
-          diagnostic = { exit: result.exit, status: result.status }
+          Object.assign(diagnostic, { exit: result.exit, status: result.status })
       } catch {
         /* Unstructured private output remains discarded. */
       }
