@@ -42,6 +42,7 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
   const ownerContext = await browser.newContext({ ignoreHTTPSErrors: true })
   const guestContext = await browser.newContext({
     ignoreHTTPSErrors: true,
+    locale: 'en-US',
     viewport: { width: 390, height: 844 },
   })
   try {
@@ -97,7 +98,9 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
       guest.getByRole('heading', { name: messages.invitationRecipient.verifyTitle })
     ).toBeVisible()
     const verification = await guestContext.newPage()
-    await verification.goto(mailLink(guestEmail, product, '/verify-email').href)
+    const verificationLink = mailLink(guestEmail, product, '/verify-email')
+    expect(verificationLink.pathname).toBe(productPath('/verify-email'))
+    await verification.goto(verificationLink.href)
     const verificationLocale =
       (await verification.locator('html').getAttribute('lang')) === 'en' ? 'en' : 'ru'
     await expect(
