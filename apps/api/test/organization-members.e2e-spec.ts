@@ -14,6 +14,7 @@ import { InviteService } from '../src/core/organizations/invite.service'
 import { MemberService } from '../src/core/organizations/member.service'
 import { MemberQueryService } from '../src/core/organizations/member-query.service'
 import { MemberRoleSetService } from '../src/core/organizations/member-role-set.service'
+import { portalRoleId } from '../src/core/organizations/portal-access.service'
 import { RoleService } from '../src/core/organizations/role.service'
 import type { PrismaService } from '../src/prisma'
 
@@ -254,6 +255,45 @@ describe('Organization member reads and atomic role set (real DB)', () => {
       }
     }
   )
+  it('keeps ADMIN on the AMSpace owner even with another administrator', async () => {
+    const actor = principal()
+    const admin = await prisma.role.findFirstOrThrow({ where: { name: 'ADMIN', isSystem: true } })
+    const membership = await prisma.orgMember.findUniqueOrThrow({
+      where: { userId_organizationId: { userId: actor.sub, organizationId: orgId } },
+    })
+    const owner = await prisma.role.create({
+      data: {
+        id: portalRoleId(orgId, 'owner'),
+        name: 'AMSpace owner',
+        organizationId: orgId,
+        isSystem: true,
+      },
+    })
+    await prisma.memberRole.create({ data: { memberId: membership.id, roleId: owner.id } })
+    const memberService = context.app.get(MemberService)
+    await memberService.assignRole(orgId, userId, admin.id, actor)
+    const organization = await prisma.organization.findUniqueOrThrow({ where: { id: orgId } })
+    await expect(memberService.removeRole(orgId, actor.sub, admin.id, actor)).rejects.toMatchObject(
+      {
+        status: 403,
+      }
+    )
+    await expect(
+      context.app.get(MemberRoleSetService).replace(
+        orgId,
+        actor.sub,
+        {
+          expectedMemberId: membership.id,
+          expectedAclVersion: organization.aclVersion,
+          roleIds: [owner.id],
+        },
+        actor
+      )
+    ).rejects.toMatchObject({ status: 403 })
+    const roles = await prisma.memberRole.findMany({ where: { memberId: membership.id } })
+    expect(roles.map(({ roleId }) => roleId)).toEqual(expect.arrayContaining([owner.id, admin.id]))
+  })
+
   it('R3 concurrent last-two ADMIN demotions leave one; fresh revision actually reaches last-admin400', async () => {
     const service = context.app.get(MemberRoleSetService)
     const actor = principal().sub

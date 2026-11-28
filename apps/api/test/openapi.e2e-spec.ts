@@ -1226,6 +1226,15 @@ describe('OpenAPI success surface (e2e)', () => {
     })
   })
 
+  it('documents AMSpace invitation conflicts and missing members', () => {
+    expect(
+      document.paths['/organizations/{orgId}/portal/invitations']?.post?.responses
+    ).toHaveProperty('409')
+    expect(
+      document.paths['/organizations/{orgId}/portal/members/{userId}']?.patch?.responses
+    ).toHaveProperty('404')
+  })
+
   it('documents the bearer-only background-work queue summary away from the Bull Board path', () => {
     const operation = document.paths['/admin/background-work/queues']?.get
 

@@ -5,6 +5,7 @@ export type PortalApp = z.infer<typeof portalAppSchema>
 
 export const portalAccessSchema = z.object({
   owner: z.boolean(),
+  administrationAllowed: z.boolean(),
   apps: z.array(portalAppSchema),
 })
 export type PortalAccess = z.infer<typeof portalAccessSchema>

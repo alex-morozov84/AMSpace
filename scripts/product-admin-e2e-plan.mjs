@@ -23,6 +23,11 @@ export const productAdminE2ePlans = {
     fixture: 'product-admin-console-path',
     files: ['product-admin-console-path.spec.ts'],
   },
+  'amspace-t001': {
+    lane: 'product-admin-real-stack',
+    fixture: 'amspace-t001',
+    files: ['amspace-t001.spec.ts'],
+  },
   'staff-invitation': {
     lane: 'product-admin-real-stack',
     fixture: 'product-admin-closed-signup',

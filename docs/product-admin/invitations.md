@@ -52,6 +52,10 @@ version before deciding again; do not silently submit the old selection.
 
 ## Follow the recipient link
 
+The standard organization invitation opens the admin frontend. AMSpace application
+invitations issued from **Users and invitations** open the main portal. A reissue
+keeps that destination and requires the AMSpace owner and valid application roles.
+
 1. Open the original email link. Complete required MFA setup or proofs when offered;
    password success alone does not complete a protected login. Sign in with the invited account or register
    with its fixed email. Password fields support show/hide. An incorrect password

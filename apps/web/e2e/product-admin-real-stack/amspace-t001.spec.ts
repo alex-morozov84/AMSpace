@@ -12,16 +12,18 @@ import {
 
 test.use({ trace: 'off', screenshot: 'off', video: 'off' })
 
-async function signIn(page: Page, origin: string, email: string) {
-  await page.goto(origin + productPath('/login'))
-  await page.getByRole('textbox', { name: messages.auth.email, exact: true }).fill(email)
-  await page.getByLabel(messages.auth.password, { exact: true }).fill(SETUP_PASSWORD)
-  await page.getByRole('button', { name: messages.auth.login, exact: true }).click()
+async function signIn(page: Page, origin: string, email: string, locale?: 'en') {
+  await page.goto(origin + productPath('/login', locale))
+  const { auth } = locale ? messagesForLocale(locale) : messages
+  await page.getByRole('textbox', { name: auth.email, exact: true }).fill(email)
+  await page.getByLabel(auth.password, { exact: true }).fill(SETUP_PASSWORD)
+  await page.getByRole('button', { name: auth.login, exact: true }).click()
   await page.waitForURL((url) => url.origin === origin && !url.pathname.endsWith('/login'))
 }
 
-function mailLink(email: string, origin: string, path: string): URL {
+function mailLink(email: string, origin: string, path: string, button?: string): URL {
   const mail = consumeSetupMail(email)
+  if (button) expect(mail.text).toContain(button)
   const urls = mail.text.match(/https?:\/\/[^\s<>"']+/g) ?? []
   const link = urls
     .map((value) => new URL(value))
@@ -98,7 +100,7 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
       guest.getByRole('heading', { name: messages.invitationRecipient.verifyTitle })
     ).toBeVisible()
     const verification = await guestContext.newPage()
-    const verificationLink = mailLink(guestEmail, product, '/verify-email')
+    const verificationLink = mailLink(guestEmail, product, '/verify-email', 'Подтвердить email')
     expect(verificationLink.pathname).toBe(productPath('/verify-email'))
     await verification.goto(verificationLink.href)
     const verificationLocale =
@@ -154,6 +156,18 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
     expect((await guest.goto(product + productPath('/apps/finance')))?.status()).toBe(404)
     await guest.goto(staff + productPath(`/organizations/${ids.organizationId}`))
     await expect(guest).toHaveURL(/\/login(?:\?|$)/)
+    const separate = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'en-US' })
+    try {
+      const page = await separate.newPage()
+      await signIn(page, product, guestEmail, 'en')
+      await expect(page).toHaveURL(product + productPath())
+      await expect(page.locator('html')).toHaveAttribute('lang', 'ru')
+      await signIn(page, staff, guestEmail)
+      expect((await page.goto(staff + productPath('/')))?.status()).toBe(404)
+      expect((await page.goto(staff + productPath('/organizations')))?.status()).toBe(404)
+    } finally {
+      await separate.close()
+    }
   } finally {
     await guestContext.close()
     await ownerContext.close()

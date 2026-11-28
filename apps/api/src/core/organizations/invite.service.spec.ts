@@ -11,6 +11,7 @@ import { invitationActor } from './invitation-actor'
 import { InvitationCommandService } from './invitation-command.service'
 import { InvitationEmailService } from './invitation-email.service'
 import { invitationFingerprint } from './invitation-operation'
+import { portalRoleId } from './portal-access.service'
 
 import type { PrismaClient } from '@/generated/prisma/client'
 
@@ -119,9 +120,31 @@ describe('invitation mail destination', () => {
 })
 
 describe('invitation issuance decisions', () => {
+  const orgId = 'organization'
+  const financeRole = { ...role, id: portalRoleId(orgId, 'finance'), organizationId: orgId }
+  const ownerRole = { ...role, id: portalRoleId(orgId, 'owner'), organizationId: orgId }
+
+  function portalOwner(prisma: ReturnType<typeof setup>['prisma']) {
+    prisma.orgMember.findUnique.mockResolvedValue({ roles: [{ role: ownerRole }] } as never)
+  }
   it('binds portal issuance and its email to the same frontend', async () => {
     const { service, prisma, mail } = setup()
-    await service.execute('organization', { ...command, frontend: 'site' }, actor, operation())
+    portalOwner(prisma)
+    prisma.role.findMany.mockResolvedValue([financeRole] as never)
+    prisma.$queryRaw.mockImplementation((async (
+      query: TemplateStringsArray | { strings: string[] }
+    ) => {
+      const sql = ('strings' in query ? query.strings : query).join('')
+      if (sql.includes('core.roles')) return [financeRole]
+      if (sql.includes('core.organization_provisionings')) return []
+      return [{ value: now }]
+    }) as never)
+    await service.execute(
+      orgId,
+      { ...command, frontend: 'site', dto: { ...command.dto, roleIds: [financeRole.id] } },
+      actor,
+      operation()
+    )
     expect(prisma.orgInvite.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
@@ -133,45 +156,62 @@ describe('invitation issuance decisions', () => {
     expect(mail.dispatch).toHaveBeenCalledWith(expect.objectContaining({ frontend: 'site' }))
   })
 
-  it('retains the frontend when reissuing a portal invitation', async () => {
-    const { service, prisma, mail } = setup()
-    prisma.orgInvite.findFirst.mockResolvedValue({ generation: 1 } as never)
-    prisma.orgInvite.update.mockResolvedValue({ id: 'invitation', generation: 2 } as never)
-    prisma.$queryRaw.mockImplementation((async (
-      query: TemplateStringsArray | { strings: string[] }
-    ) => {
-      const sql = ('strings' in query ? query.strings : query).join('')
-      if (sql.includes('core.organization_provisionings')) return []
-      if (sql.includes('core.roles')) return [role]
-      if (sql.includes('core.org_invites'))
-        return [
-          {
-            id: 'invitation',
-            generation: 1,
-            email: command.dto.email,
-            emailCanonical: command.dto.email,
-            expiresAt: new Date(now.getTime() + 60000),
-            frontendDestination: 'site',
-            placementFingerprint: 'a'.repeat(64),
-          },
-        ]
-      return [{ value: now }]
-    }) as never)
-    await service.execute(
-      'organization',
-      {
-        kind: 'reissue',
-        id: 'invitation',
-        dto: { mode: 'replace', roleIds: [role.id], expectedGeneration: 1 },
-      },
-      actor,
-      operation()
-    )
-    expect(prisma.orgInvite.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ frontendDestination: 'site' }) })
-    )
-    expect(mail.dispatch).toHaveBeenCalledWith(expect.objectContaining({ frontend: 'site' }))
-  })
+  it.each([
+    ['owner with application role', true, financeRole, true],
+    ['owner with ordinary role', true, role, false],
+    ['manager with ordinary role', false, role, false],
+    ['manager with application role', false, financeRole, false],
+  ] as const)(
+    'checks reissue of an AMSpace invitation for %s',
+    async (_, owner, chosenRole, allowed) => {
+      const { service, prisma, mail } = setup()
+      if (owner) portalOwner(prisma)
+      prisma.orgInvite.findFirst.mockResolvedValue({ generation: 1 } as never)
+      prisma.orgInvite.update.mockResolvedValue({ id: 'invitation', generation: 2 } as never)
+      prisma.$queryRaw.mockImplementation((async (
+        query: TemplateStringsArray | { strings: string[] }
+      ) => {
+        const sql = ('strings' in query ? query.strings : query).join('')
+        if (sql.includes('core.organization_provisionings')) return []
+        if (sql.includes('core.roles')) return [chosenRole]
+        if (sql.includes('core.org_invites'))
+          return [
+            {
+              id: 'invitation',
+              generation: 1,
+              email: command.dto.email,
+              emailCanonical: command.dto.email,
+              expiresAt: new Date(now.getTime() + 60000),
+              frontendDestination: 'site',
+              placementFingerprint: 'a'.repeat(64),
+            },
+          ]
+        return [{ value: now }]
+      }) as never)
+      const reissue = service.execute(
+        'organization',
+        {
+          kind: 'reissue',
+          id: 'invitation',
+          dto: { mode: 'replace', roleIds: [chosenRole.id], expectedGeneration: 1 },
+        },
+        actor,
+        operation()
+      )
+      const outcome = await reissue.then(
+        () => null,
+        (error: unknown) => error
+      )
+      expect(outcome === null).toBe(allowed)
+      expect(outcome instanceof ForbiddenException).toBe(!allowed)
+      const siteUpdate = expect.objectContaining({ frontendDestination: 'site' })
+      const siteEmail = expect.objectContaining({ frontend: 'site' })
+      expect(prisma.orgInvite.update.mock.calls.map(([input]) => input.data)).toEqual(
+        allowed ? [siteUpdate] : []
+      )
+      expect(mail.dispatch.mock.calls.map(([intent]) => intent)).toEqual(allowed ? [siteEmail] : [])
+    }
+  )
 
   it('rejects foreign organization context before any database or mail work', async () => {
     const { service, prisma, mail } = setup()

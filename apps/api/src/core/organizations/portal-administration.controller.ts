@@ -84,6 +84,10 @@ export class PortalAdministrationController {
   @RequestContextPolicy({ kind: 'organization', selector: { param: 'orgId' } })
   @HttpCode(202)
   @ApiOperation({ summary: 'Invite an account to selected AMSpace applications' })
+  @ApiResponse({
+    status: 409,
+    description: 'An invitation already exists or the issuance conflicts',
+  })
   @ApiHeader({ name: 'X-Invitation-Operation-Id', required: true })
   @SchemaResponse({ type: InviteResponseDto, status: 202 })
   async invite(
@@ -115,6 +119,7 @@ export class PortalAdministrationController {
   @HttpCode(204)
   @ApiOperation({ summary: 'Replace an account’s AMSpace application access' })
   @ApiResponse({ status: 204, description: 'Application access saved' })
+  @ApiResponse({ status: 404, description: 'AMSpace member not found' })
   @ApiResponse({ status: 409, description: 'Organization access changed; reload before saving' })
   update(
     @Param('orgId') orgId: string,

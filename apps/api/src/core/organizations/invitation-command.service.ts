@@ -305,11 +305,11 @@ export class InvitationCommandService {
     const appRoles = roles.filter(({ id }) => isPortalAppRole(orgId, id))
     if (roles.some(({ id }) => id === portalRoleId(orgId, 'owner')))
       throw new ForbiddenException('AMSpace ownership requires trusted setup')
-    if (frontend === 'site' && appRoles.length > 0) {
+    if (frontend === 'site') {
       await assertPortalOwner(tx, orgId, actorId)
-      if (appRoles.length === roles.length) return
+      if (appRoles.length > 0 && appRoles.length === roles.length) return
     }
-    if (appRoles.length > 0)
+    if (frontend === 'site' || appRoles.length > 0)
       throw new ForbiddenException('Select only AMSpace applications for a portal invitation')
   }
 

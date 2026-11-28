@@ -20,7 +20,7 @@ export async function readPortalAccess(
   db: Pick<Prisma.TransactionClient, 'orgMember'>,
   organizationId: string,
   userId: string
-): Promise<PortalAccess> {
+): Promise<Omit<PortalAccess, 'administrationAllowed'>> {
   const member = await db.orgMember.findUnique({
     where: { userId_organizationId: { userId, organizationId } },
     select: {
@@ -57,9 +57,10 @@ export class PortalAccessService {
         where: { slug },
         select: { id: true },
       }))
-    return organization
-      ? readPortalAccess(this.prisma, organization.id, userId)
+    const access = organization
+      ? await readPortalAccess(this.prisma, organization.id, userId)
       : { owner: false, apps: [] }
+    return { ...access, administrationAllowed: !slug || access.owner }
   }
 }
 
