@@ -44,7 +44,10 @@ export function ciLanes(root, { configured = false, upstream = false } = {}) {
   return [
     ...native,
     ...variants.filter(
-      (lane) => !lane.startsWith('path-') && !native.includes(`configured-${lane}`)
+      (lane) =>
+        !lane.startsWith('path-') &&
+        !native.includes(lane) &&
+        !native.includes(`configured-${lane}`)
     ),
   ]
 }

@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test'
 
 import { postBrowserCredentials } from '../real-stack/helpers'
-import { messages, messagesForLocale, productPath } from '../shared/product-settings'
+import { isProductHome, messages, messagesForLocale, productPath } from '../shared/product-settings'
 import { activeTarget } from '../support/managed-target.mjs'
 import {
   consumeSetupMail,
@@ -160,7 +160,7 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
     try {
       const page = await separate.newPage()
       await signIn(page, product, guestEmail, 'en')
-      await expect(page).toHaveURL(product + productPath())
+      await expect(page).toHaveURL((url) => url.origin === product && isProductHome(url))
       await expect(page.locator('html')).toHaveAttribute('lang', 'ru')
       await signIn(page, staff, guestEmail)
       expect((await page.goto(staff + productPath('/')))?.status()).toBe(404)
