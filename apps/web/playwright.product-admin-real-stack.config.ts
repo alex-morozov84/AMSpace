@@ -34,6 +34,7 @@ const config = defineConfig({
 
 if (activeTarget().fixtureProfile === 'amspace-t001') {
   config.testMatch = '**/amspace-t001.spec.ts'
+  config.timeout = 180_000
   // Initial organization setup is single-use for this database.
   config.retries = 0
 }

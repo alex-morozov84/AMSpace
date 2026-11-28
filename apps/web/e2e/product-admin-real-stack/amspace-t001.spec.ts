@@ -126,6 +126,7 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
       { email: guestEmail, password: SETUP_PASSWORD }
     )
     expect(publicSignup.status()).toBe(403)
+    expect((await publicSignup.json()).errorCode).toBe('PUBLIC_SIGNUP_DISABLED')
     const account = setupCommand('prepare-account', { email: ownerEmail })
     const secondEmail = 'amspace-draft@e2e.amcore.test'
     const second = setupCommand('prepare-account', { email: secondEmail })

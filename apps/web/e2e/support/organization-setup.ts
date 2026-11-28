@@ -45,7 +45,8 @@ function invoke(script: string, input: unknown) {
         input: JSON.stringify(input),
         encoding: 'utf8',
         maxBuffer: 262144,
-        timeout: 20000,
+        // Allow the bounded setup process its full window after Docker ownership checks.
+        timeout: script === 'setup-command' ? 45_000 : 20_000,
         stdio: ['pipe', 'pipe', 'pipe'],
         env: {
           NODE_ENV: 'test',
@@ -59,7 +60,9 @@ function invoke(script: string, input: unknown) {
     )
     return JSON.parse(output)
   } catch (error) {
-    let diagnostic: { exit: number | null; status?: string } = { exit: null }
+    const diagnostic: { exit: number | null; status?: string } = { exit: null }
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'ETIMEDOUT')
+      diagnostic.status = 'fixture_timeout'
     if (error && typeof error === 'object' && 'status' in error && typeof error.status === 'number')
       diagnostic.exit = error.status
     if (error && typeof error === 'object' && 'stderr' in error) {
