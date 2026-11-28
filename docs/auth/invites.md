@@ -374,10 +374,12 @@ For a managed initial or additional administrator invitation, an existing member
 
 ## Frontend destination and session isolation
 
-Existing invitation rows and already-issued root links stay site-owned. All new
-organization invitation writers, including management, provisioning
-and administrator recovery, issue admin-bound rows with the current placement
-fingerprint. The email CTA uses the matching public admin origin/path and locale.
+Existing invitation rows and already-issued root links stay site-owned. Standard
+organization invitations from management, provisioning and administrator recovery
+target the admin frontend. AMSpace application invitations issued from **Users and
+invitations** target the main portal. Reissuing an AMSpace invitation keeps that
+destination. New invitations record the current placement fingerprint. The email
+link uses the public origin, path and locale for its destination.
 Registration and mailbox verification happen before membership acceptance, even
 with public signup closed. Login alone grants no organization access.
 

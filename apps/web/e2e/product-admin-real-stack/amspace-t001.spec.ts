@@ -24,7 +24,7 @@ async function signIn(page: Page, origin: string, email: string, locale?: 'en') 
 
 function mailLink(email: string, origin: string, path: string, button?: string): URL {
   const mail = consumeSetupMail(email)
-  if (button) expect(mail.text).toContain(button)
+  if (button) expect(mail.text.includes(button), 'Expected verification email button').toBe(true)
   const urls = mail.text.match(/https?:\/\/[^\s<>"']+/g) ?? []
   const link = urls
     .map((value) => new URL(value))
