@@ -2,14 +2,21 @@
 
 import { useId, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
-import { inviteResponseSchema, type PortalApp, portalAppSchema } from '@amcore/shared'
+import {
+  inviteResponseSchema,
+  type PortalApp,
+  portalAppSchema,
+  portalInviteSchema,
+} from '@amcore/shared'
 import { z } from 'zod'
 
 import { parseContextResponse } from '@/shared/api/context-response'
 import { apiClient } from '@/shared/api/http-client'
 import { useApiError } from '@/shared/api/use-api-error'
+import { useLocalizedForm } from '@/shared/hooks/use-localized-form'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/shared/ui/form'
 import { Input } from '@/shared/ui/input'
 import { toast } from '@/shared/ui/toast'
 
@@ -17,6 +24,7 @@ import { usePortalFormMutation } from './form-mutation'
 import { invitationOperation } from './invitation-operation'
 
 type Member = { id: string; email: string; apps: PortalApp[]; aclVersion: number }
+const invitationEmailSchema = portalInviteSchema.pick({ email: true })
 const savedSchema = z.object({ saved: z.literal(true) })
 
 export function PortalAccessForm({
@@ -40,11 +48,10 @@ export function PortalAccessForm({
   const apps = draft?.apps ?? member?.apps ?? []
   const outdated = draft !== undefined && draft.original !== original
 
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  const emailForm = useLocalizedForm(invitationEmailSchema, { defaultValues: { email: '' } })
+
+  async function submit(email?: string) {
     if (pending || outdated) return
-    const form = event.currentTarget
-    const email = String(new FormData(form).get('email') ?? '')
     mutation.begin()
     setErrorMessage(undefined)
     try {
@@ -61,7 +68,7 @@ export function PortalAccessForm({
         )
         parseContextResponse(binding, savedSchema, result)
         setDraft(undefined)
-      } else {
+      } else if (email !== undefined) {
         const body = {
           email: email.trim(),
           apps: portalAppSchema.options.filter((app) => apps.includes(app)),
@@ -73,7 +80,7 @@ export function PortalAccessForm({
         parseContextResponse(binding, inviteResponseSchema, result)
         intent.clear()
         operation.current = undefined
-        form.reset()
+        emailForm.reset()
         setDraft(undefined)
       }
       toast.add({
@@ -90,55 +97,79 @@ export function PortalAccessForm({
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-lg border border-line-soft p-3">
-      {member ? (
-        <p className="break-all font-medium">{member.email}</p>
-      ) : (
-        <label className="block max-w-sm space-y-1 text-sm">
-          <span>{t('email')}</span>
-          <Input type="email" name="email" required maxLength={254} disabled={pending} />
-        </label>
-      )}
-      <fieldset disabled={pending || outdated} className="flex flex-wrap gap-3">
-        <legend className="mb-1 text-sm font-medium">{t('applications')}</legend>
-        {portalAppSchema.options.map((app) => (
-          <div key={app} className="flex items-center gap-2 text-sm">
-            <Checkbox
-              id={`${checkboxId}-${app}`}
-              aria-labelledby={`${checkboxId}-${app}-label`}
-              checked={apps.includes(app)}
-              disabled={pending || outdated}
-              onCheckedChange={(checked) => {
-                setDraft({
-                  original,
-                  apps: checked ? [...apps, app] : apps.filter((value) => value !== app),
-                })
-              }}
-            />
-            <label id={`${checkboxId}-${app}-label`} htmlFor={`${checkboxId}-${app}`}>
-              {t(app)}
-            </label>
+    <Form {...emailForm}>
+      <form
+        noValidate
+        onSubmit={
+          member
+            ? (event) => {
+                event.preventDefault()
+                void submit()
+              }
+            : (event) => {
+                void emailForm.handleSubmit(({ email }) => submit(email))(event)
+              }
+        }
+        className="space-y-3 rounded-lg border border-line-soft p-3"
+      >
+        {member ? (
+          <p className="break-all font-medium">{member.email}</p>
+        ) : (
+          <FormField
+            control={emailForm.control}
+            name="email"
+            render={({ field }) => (
+              <FormItem className="max-w-sm">
+                <FormLabel>{t('email')}</FormLabel>
+                <FormControl>
+                  <Input {...field} type="email" required maxLength={254} disabled={pending} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        )}
+        <fieldset disabled={pending || outdated} className="flex flex-wrap gap-3">
+          <legend className="mb-1 text-sm font-medium">{t('applications')}</legend>
+          {portalAppSchema.options.map((app) => (
+            <div key={app} className="flex items-center gap-2 text-sm">
+              <Checkbox
+                id={`${checkboxId}-${app}`}
+                aria-labelledby={`${checkboxId}-${app}-label`}
+                checked={apps.includes(app)}
+                disabled={pending || outdated}
+                onCheckedChange={(checked) => {
+                  setDraft({
+                    original,
+                    apps: checked ? [...apps, app] : apps.filter((value) => value !== app),
+                  })
+                }}
+              />
+              <label id={`${checkboxId}-${app}-label`} htmlFor={`${checkboxId}-${app}`}>
+                {t(app)}
+              </label>
+            </div>
+          ))}
+        </fieldset>
+        {outdated && (
+          <div className="space-y-2">
+            <p role="status" className="text-sm">
+              {t('accessChanged')}
+            </p>
+            <Button type="button" variant="outline" size="sm" onClick={() => setDraft(undefined)}>
+              {t('reloadAccess')}
+            </Button>
           </div>
-        ))}
-      </fieldset>
-      {outdated && (
-        <div className="space-y-2">
-          <p role="status" className="text-sm">
-            {t('accessChanged')}
+        )}
+        <Button type="submit" size="sm" disabled={pending || outdated || (!member && !apps.length)}>
+          {t(member ? 'saveAccess' : 'sendInvite')}
+        </Button>
+        {errorMessage && (
+          <p role="alert" className="text-sm">
+            {errorMessage}
           </p>
-          <Button type="button" variant="outline" size="sm" onClick={() => setDraft(undefined)}>
-            {t('reloadAccess')}
-          </Button>
-        </div>
-      )}
-      <Button type="submit" size="sm" disabled={pending || outdated || (!member && !apps.length)}>
-        {t(member ? 'saveAccess' : 'sendInvite')}
-      </Button>
-      {errorMessage && (
-        <p role="alert" className="text-sm">
-          {errorMessage}
-        </p>
-      )}
-    </form>
+        )}
+      </form>
+    </Form>
   )
 }
