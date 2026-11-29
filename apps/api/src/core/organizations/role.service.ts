@@ -23,9 +23,9 @@ import {
 import type { CreateRoleDto, UpdateRoleDto } from './dto/index.js'
 import { lockOrganization } from './organization-mutation-lock.js'
 import { OrganizationsService } from './organizations.service.js'
+import { assertPortalPermissionIsManaged } from './portal-permissions.js'
 import { assignableRolesWhere } from './role-assignability-policy.js'
 import { recordRoleDefinition, type RoleAuditFacts } from './role-definition-audit.js'
-import { assertPortalPermissionIsManaged } from './portal-permissions.js'
 
 export type RoleWithPermissions = Role & { permissions: { permission: Permission }[] }
 

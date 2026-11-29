@@ -1,6 +1,7 @@
 import { Action, portalAppSchema, Subject } from '@amcore/shared'
 
 import { ForbiddenException } from '../../common/exceptions/index.js'
+import type { Prisma } from '../../generated/prisma/client.js'
 
 import type { EstablishmentTx } from './establishment-transaction.js'
 import { portalRoleId, portalRoleIds, portalRoles } from './portal-access.service.js'
@@ -11,7 +12,7 @@ import {
   portalSubjects,
 } from './portal-permissions.js'
 
-const conflict = () =>
+const conflict = (): ForbiddenException =>
   new ForbiddenException('AMSpace application permission upgrade conflicts with existing access')
 
 export async function setupPortalPermissions(
@@ -56,9 +57,9 @@ export async function setupPortalPermissions(
   return changed
 }
 
-type Member = Awaited<ReturnType<typeof readMembers>>[number]
+type Member = Prisma.OrgMemberGetPayload<{ select: typeof portalMembershipSelect & { id: true } }>
 
-function readMembers(tx: EstablishmentTx, organizationId: string) {
+function readMembers(tx: EstablishmentTx, organizationId: string): Promise<Member[]> {
   return tx.orgMember.findMany({
     where: { organizationId },
     select: { id: true, ...portalMembershipSelect },
@@ -69,7 +70,7 @@ async function assertAccessPreserved(
   tx: EstablishmentTx,
   organizationId: string,
   before: Member[]
-) {
+): Promise<void> {
   const ownerId = portalRoleId(organizationId, 'owner')
   const managed = new Set(portalRoles.map((role) => portalRoleId(organizationId, role)))
   const after = new Map(
