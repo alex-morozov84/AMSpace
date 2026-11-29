@@ -15,5 +15,7 @@ export enum Subject {
   Role = 'Role',
   Permission = 'Permission',
   TeamAccess = 'TeamAccess', // explicit full team policy authority
+  FinanceApp = 'FinanceApp',
+  NumismaticsApp = 'NumismaticsApp',
   All = 'all', // wildcard: all subjects
 }

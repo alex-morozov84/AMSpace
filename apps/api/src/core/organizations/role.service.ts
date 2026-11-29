@@ -25,6 +25,7 @@ import { lockOrganization } from './organization-mutation-lock.js'
 import { OrganizationsService } from './organizations.service.js'
 import { assignableRolesWhere } from './role-assignability-policy.js'
 import { recordRoleDefinition, type RoleAuditFacts } from './role-definition-audit.js'
+import { assertPortalPermissionIsManaged } from './portal-permissions.js'
 
 export type RoleWithPermissions = Role & { permissions: { permission: Permission }[] }
 
@@ -244,6 +245,7 @@ export class RoleService {
     principal: RequestPrincipal
   ): Promise<PermissionResponse> {
     this.assertOrgContext(principal, orgId)
+    assertPortalPermissionIsManaged(dto.subject)
     validatePermissionRule(dto)
 
     // OA-12: permission create + role link + bump in the same

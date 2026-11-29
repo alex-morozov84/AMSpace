@@ -30,11 +30,22 @@ function expectScopeError(input: string, expectedCode: ApiKeyScopeErrorCode) {
 }
 
 describe('createApiKeySchema (AK-05: scope validation)', () => {
+  it.each([Subject.FinanceApp, Subject.NumismaticsApp])(
+    'rejects application scopes for %s',
+    (subject) => {
+      expect(
+        createApiKeySchema.safeParse({ ...VALID_PAYLOAD, scopes: [`read:${subject}`] }).success
+      ).toBe(false)
+    }
+  )
+
   describe('valid scopes', () => {
     // Data-driven: every (action, subject) pair in the registry must
     // pass — except manage:all which has its own forbidden test below.
     const allActions = Object.values(Action)
-    const allSubjects = Object.values(Subject)
+    const allSubjects = Object.values(Subject).filter(
+      (subject) => subject !== Subject.FinanceApp && subject !== Subject.NumismaticsApp
+    )
 
     test.each(
       allActions.flatMap((action) =>

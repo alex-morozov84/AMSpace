@@ -1,5 +1,3 @@
-import { portalAppSchema } from '@amcore/shared'
-
 import { ForbiddenException } from '../../common/exceptions/index.js'
 
 import { canonicalAdmin } from './canonical-admin.js'
@@ -8,7 +6,8 @@ import {
   establishmentTransaction,
 } from './establishment-transaction.js'
 import { lockOrganizationMembers } from './organization-mutation-lock.js'
-import { portalRoleId, readPortalOrganizationId } from './portal-access.service.js'
+import { portalRoleId, portalRoles, readPortalOrganizationId } from './portal-access.service.js'
+import { setupPortalPermissions } from './portal-permission-setup.js'
 
 const names = {
   owner: 'AMSpace Owner',
@@ -41,7 +40,10 @@ export function setupPortalRoles(
       where: { roleId: ownerRoleId, memberId: { not: member.id } },
     })
     if (previous) throw new ForbiddenException('AMSpace already has a different owner')
-    for (const kind of ['owner', ...portalAppSchema.options] as const) {
+    const existingOwner = await tx.memberRole.findFirst({
+      where: { roleId: ownerRoleId, memberId: member.id },
+    })
+    for (const kind of portalRoles) {
       const id = portalRoleId(orgId, kind)
       const role = await tx.role.upsert({
         where: { id },
@@ -51,15 +53,18 @@ export function setupPortalRoles(
       if (!role.isSystem || role.organizationId !== orgId || role.name !== names[kind])
         throw new ForbiddenException('AMSpace role configuration does not match')
     }
+    const permissionsChanged = await setupPortalPermissions(tx, orgId, Boolean(existingOwner))
     const grant = await tx.memberRole.createMany({
       data: { memberId: member.id, roleId: ownerRoleId },
       skipDuplicates: true,
     })
-    if (grant.count) {
+    if (grant.count || permissionsChanged) {
       await tx.organization.update({
         where: { id: orgId },
         data: { aclVersion: { increment: 1 } },
       })
+    }
+    if (grant.count) {
       await tx.auditLog.create({
         data: {
           action: 'org.member_roles_changed',

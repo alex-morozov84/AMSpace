@@ -124,6 +124,12 @@ describe('invitation issuance decisions', () => {
   const financeRole = { ...role, id: portalRoleId(orgId, 'finance'), organizationId: orgId }
   const ownerRole = { ...role, id: portalRoleId(orgId, 'owner'), organizationId: orgId }
 
+  const staffPrincipal = { ...principal, staffSession: true as const }
+  const staff = invitationActor({
+    user: staffPrincipal,
+    privilegedAdmission: { authenticated: staffPrincipal, principal: staffPrincipal },
+  })
+
   function portalOwner(prisma: ReturnType<typeof setup>['prisma']) {
     prisma.orgMember.findUnique.mockResolvedValue({ roles: [{ role: ownerRole }] } as never)
   }
@@ -142,7 +148,7 @@ describe('invitation issuance decisions', () => {
     await service.execute(
       orgId,
       { ...command, frontend: 'site', dto: { ...command.dto, roleIds: [financeRole.id] } },
-      actor,
+      staff,
       operation()
     )
     expect(prisma.orgInvite.create).toHaveBeenCalledWith(
@@ -195,7 +201,7 @@ describe('invitation issuance decisions', () => {
           id: 'invitation',
           dto: { mode: 'replace', roleIds: [chosenRole.id], expectedGeneration: 1 },
         },
-        actor,
+        owner ? staff : actor,
         operation()
       )
       const outcome = await reissue.then(

@@ -45,7 +45,10 @@ export class MfaJwtAdmissionService {
       throw this.changed()
     requireMfaAdmission(result)
     if (!inspected.currentRole) throw this.changed()
-    if (browser?.audience === 'staff') await assertStaffSessionOwner(this.prisma, principal.sub)
+    if (browser?.audience === 'staff') {
+      await assertStaffSessionOwner(this.prisma, principal.sub)
+      principal.staffSession = true
+    }
     return { principal, currentRole: inspected.currentRole }
   }
 

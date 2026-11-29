@@ -52,7 +52,11 @@ export const apiKeyScopeSchema = z.string().superRefine((value, ctx) => {
     })
     return
   }
-  if (!SUBJECTS.includes(subject)) {
+  if (
+    !SUBJECTS.includes(subject) ||
+    subject === Subject.FinanceApp ||
+    subject === Subject.NumismaticsApp
+  ) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       params: { errorCode: ApiKeyScopeErrorCode.API_KEY_SCOPE_UNKNOWN_SUBJECT },
