@@ -18,6 +18,7 @@ import { portalRoleId } from '../src/core/organizations/portal-access.service'
 import { RoleService } from '../src/core/organizations/role.service'
 import type { PrismaService } from '../src/prisma'
 
+import { signInFixtureAccount } from './account-fixture'
 import {
   cleanDatabase,
   cleanOrgData,
@@ -31,6 +32,7 @@ import { acceptInvitationForTest, invitationSeedRole } from './helpers/invitatio
 import { keyTestActor } from './helpers/member-key-actor'
 import { holdMemberTransaction, waitForDbBlock } from './helpers/organization-members-race'
 import { loginDomainOperator } from './operator-auth.fixture.js'
+import { prepareOrganization } from './organization-fixture'
 const jest = import.meta.jest
 
 describe('Organization member reads and atomic role set (real DB)', () => {
@@ -55,21 +57,17 @@ describe('Organization member reads and atomic role set (real DB)', () => {
   beforeEach(async () => {
     await cleanOrgData(prisma)
     await cleanDatabase(prisma, context.cache, context.throttlerStorage)
-    const registration = await request(context.app.getHttpServer())
-      .post('/auth/register')
-      .send({ email: 'owner@example.test', password: 'StrongP@ss123' })
-      .expect(201)
+    const registration = await signInFixtureAccount(context.app, {
+      email: 'owner@example.test',
+      password: 'StrongP@ss123',
+    })
     token = registration.body.accessToken
-    const org = await request(context.app.getHttpServer())
-      .post('/organizations')
-      .auth(token, { type: 'bearer' })
-      .send({ name: 'Member tests' })
-      .expect(201)
-    orgId = org.body.id
-    const target = await request(context.app.getHttpServer())
-      .post('/auth/register')
-      .send({ email: 'member@example.test', password: 'StrongP@ss123' })
-      .expect(201)
+    const org = await prepareOrganization(context.app, token, { name: 'Member tests' })
+    orgId = org.id
+    const target = await signInFixtureAccount(context.app, {
+      email: 'member@example.test',
+      password: 'StrongP@ss123',
+    })
     userId = context.app.get(JwtService).verify(target.body.accessToken).sub
     roleId = (await prisma.role.findFirstOrThrow({ where: { name: 'MEMBER', isSystem: true } })).id
     memberId = (await seedOrgMember(prisma, { orgId, userId, roleId })).memberId
@@ -674,10 +672,10 @@ describe('Organization member reads and atomic role set (real DB)', () => {
   it.each(['accept-first', 'replace-first'] as const)(
     'R5 invite%s shares parent lock with replacement',
     async (order) => {
-      const registered = await request(context.app.getHttpServer())
-        .post('/auth/register')
-        .send({ email: 'invitee@example.test', password: 'StrongP@ss123' })
-        .expect(201)
+      const registered = await signInFixtureAccount(context.app, {
+        email: 'invitee@example.test',
+        password: 'StrongP@ss123',
+      })
       const invitee = context.app.get(JwtService).verify(registered.body.accessToken)
       await prisma.user.update({ where: { id: invitee.sub }, data: { emailVerified: true } })
       const rawToken = randomBytes(32).toString('base64url')

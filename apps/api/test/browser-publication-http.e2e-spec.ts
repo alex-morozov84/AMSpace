@@ -15,6 +15,7 @@ import { InvitationAuthHandoffService } from '../src/core/invitations/invitation
 import { EnvService } from '../src/env/env.service.js'
 import { INVITATION_HANDOFF_JOB } from '../src/infrastructure/schedule/scheduled-jobs.catalogue.js'
 
+import { prepareLegacySession } from './account-fixture'
 import { cleanDatabase, type E2ETestContext, setupE2ETest, teardownE2ETest } from './helpers.js'
 import { pendingPublication } from './mfa-publication.fixture.js'
 
@@ -215,16 +216,15 @@ describe('Actual private browser credential HTTP routes with dormant MFA', () =>
 
   it('checks actual refresh/binding publication while retaining normal ordinary-user access', async () => {
     const { prisma } = context
-    const registered = await request(context.app.getHttpServer())
-      .post('/auth/register')
-      .send({ email: 'probe.http@example.test', password: '<fake-valid-password-Long123!>' })
-      .expect(201)
-    const cookie = (registered.headers['set-cookie'] as unknown as string[]).find((value) =>
-      value.startsWith('refresh_token=')
-    )!
-    const raw = cookie.split(';')[0]!.slice('refresh_token='.length)
-    const userId = registered.body.user.id as string
-    const session = await prisma.session.findFirstOrThrow({ where: { userId } })
+    const {
+      user,
+      session,
+      refreshToken: raw,
+    } = await prepareLegacySession(context.app, {
+      email: 'probe.http@example.test',
+      password: '<fake-valid-password-Long123!>',
+    })
+    const userId = user.id
     const anchor = await call('/bootstrap').send({}).expect(200)
     const now = await mfaDatabaseClock(prisma)
     await prisma.mfaAccount.create({ data: { userId } })

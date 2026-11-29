@@ -97,6 +97,9 @@ describe('Organization establishment serialization (e2e)', () => {
   })
 
   it('setup winning first fences a later ordinary insert until commit, without claiming permanent singleton policy', async () => {
+    expect(context.app.get(OrganizationCreationService).policy().selfServiceCreationEnabled).toBe(
+      true
+    )
     const barrier = setupTableBarrier(context.prisma)
     const first = new OrganizationSetupOperations(barrier.db, false).bootstrap(intent())
     try {
@@ -327,6 +330,9 @@ describe('Organization establishment serialization (e2e)', () => {
   it.each([false, true])(
     'serializes one self-service identity with changed intent=%s',
     async (changed) => {
+      expect(context.app.get(OrganizationCreationService).policy().selfServiceCreationEnabled).toBe(
+        true
+      )
       const barrier = creationTableBarrier(context.prisma)
       const service = new OrganizationCreationService(
         barrier.db as PrismaService,
@@ -368,6 +374,9 @@ describe('Organization establishment serialization (e2e)', () => {
   )
 
   it('scopes the same operation ID to each actor', async () => {
+    expect(context.app.get(OrganizationCreationService).policy().selfServiceCreationEnabled).toBe(
+      true
+    )
     const other = await context.prisma.user.create({
       data: { email: 'other@example.test', emailCanonical: 'other@example.test' },
     })

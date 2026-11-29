@@ -16,6 +16,7 @@ import { OAuthProviderFactory } from '../src/core/auth/oauth/providers/oauth-pro
 import type { OAuthProvider } from '../src/core/auth/oauth/providers/oauth-provider.interface'
 import type { PrismaService } from '../src/prisma'
 
+import { prepareAccount } from './account-fixture'
 import { cleanDatabase, type E2ETestContext, setupE2ETest, teardownE2ETest } from './helpers'
 
 /**
@@ -276,6 +277,7 @@ describe('OAuth (e2e)', () => {
     })
 
     it('should set refresh_token cookie on successful callback', async () => {
+      await prepareAccount(app, { email: 'oauth-user@example.com', password: 'StrongP@ss123' })
       const state = 'valid-state-cookie'
       await seedState(state, {
         provider: 'google',
@@ -296,6 +298,7 @@ describe('OAuth (e2e)', () => {
     })
 
     it('should exchange valid ticket with refresh cookie for access token', async () => {
+      await prepareAccount(app, { email: 'oauth-user@example.com', password: 'StrongP@ss123' })
       const state = 'valid-state-exchange'
       await seedState(state, {
         provider: 'google',
@@ -329,6 +332,7 @@ describe('OAuth (e2e)', () => {
     })
 
     it('should reject replay of the same ticket', async () => {
+      await prepareAccount(app, { email: 'oauth-user@example.com', password: 'StrongP@ss123' })
       const state = 'valid-state-ticket-replay'
       await seedState(state, {
         provider: 'google',
@@ -358,6 +362,7 @@ describe('OAuth (e2e)', () => {
     })
 
     it('should reject exchange without refresh cookie', async () => {
+      await prepareAccount(app, { email: 'oauth-user@example.com', password: 'StrongP@ss123' })
       const state = 'valid-state-no-cookie'
       await seedState(state, {
         provider: 'google',
@@ -376,6 +381,7 @@ describe('OAuth (e2e)', () => {
     })
 
     it('should reject invalid ticket', async () => {
+      await prepareAccount(app, { email: 'oauth-user@example.com', password: 'StrongP@ss123' })
       const state = 'valid-state-invalid-ticket'
       await seedState(state, {
         provider: 'google',
@@ -398,6 +404,7 @@ describe('OAuth (e2e)', () => {
     })
 
     it('should reject exchange from a foreign Origin', async () => {
+      await prepareAccount(app, { email: 'oauth-user@example.com', password: 'StrongP@ss123' })
       const state = 'valid-state-foreign-origin'
       await seedState(state, {
         provider: 'google',
@@ -424,6 +431,7 @@ describe('OAuth (e2e)', () => {
     })
 
     it('should allow exchange from a trusted Origin', async () => {
+      await prepareAccount(app, { email: 'oauth-user@example.com', password: 'StrongP@ss123' })
       const state = 'valid-state-trusted-origin'
       await seedState(state, {
         provider: 'google',
@@ -448,6 +456,7 @@ describe('OAuth (e2e)', () => {
     })
 
     it('should reject missing or already consumed ticket', async () => {
+      await prepareAccount(app, { email: 'oauth-user@example.com', password: 'StrongP@ss123' })
       const state = 'valid-state-consumed-ticket'
       await seedState(state, {
         provider: 'google',
@@ -477,7 +486,8 @@ describe('OAuth (e2e)', () => {
     })
 
     it('should login existing OAuth user without creating duplicate', async () => {
-      // First login — creates user
+      await prepareAccount(app, { email: 'oauth-user@example.com', password: 'StrongP@ss123' })
+      // First login — links the existing user
       const state1 = 'valid-state-first'
       await seedState(state1, {
         provider: 'google',
@@ -511,10 +521,7 @@ describe('OAuth (e2e)', () => {
 
     it('should link OAuth account to existing user with same email', async () => {
       // Register user with password first
-      await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({ email: 'oauth-user@example.com', password: 'StrongP@ss123' })
-        .expect(201)
+      await prepareAccount(app, { email: 'oauth-user@example.com', password: 'StrongP@ss123' })
 
       // OAuth login with same email — should link, not create new user
       const state = 'valid-state-link'
@@ -538,10 +545,7 @@ describe('OAuth (e2e)', () => {
 
     it('should verify email when OAuth provider confirms it', async () => {
       // Register user (emailVerified = false)
-      await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({ email: 'oauth-user@example.com', password: 'StrongP@ss123' })
-        .expect(201)
+      await prepareAccount(app, { email: 'oauth-user@example.com', password: 'StrongP@ss123' })
 
       const userBefore = await prisma.user.findUnique({
         where: { emailCanonical: 'oauth-user@example.com' },
@@ -572,10 +576,7 @@ describe('OAuth (e2e)', () => {
         createMockProvider({ email: 'OAuth-User@Example.COM' })
       )
 
-      await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({ email: 'oauth-user@example.com', password: 'StrongP@ss123' })
-        .expect(201)
+      await prepareAccount(app, { email: 'oauth-user@example.com', password: 'StrongP@ss123' })
 
       const state = 'valid-state-mixed-case-email'
       await seedState(state, {
@@ -631,6 +632,7 @@ describe('OAuth (e2e)', () => {
     })
 
     it('should prevent state replay (one-time use)', async () => {
+      await prepareAccount(app, { email: 'oauth-user@example.com', password: 'StrongP@ss123' })
       const state = 'valid-state-replay'
       await seedState(state, {
         provider: 'google',
@@ -794,6 +796,7 @@ describe('OAuth (e2e)', () => {
     })
 
     it('should reject a replayed state (single-use)', async () => {
+      await prepareAccount(app, { email: 'apple-user@example.com', password: 'StrongP@ss123' })
       const state = 'apple-state-replay'
       await seedState(state, { provider: 'apple', codeVerifier: 'test-verifier', mode: 'login' })
 
@@ -831,6 +834,7 @@ describe('OAuth (e2e)', () => {
     })
 
     it('should clear the Apple binding cookie (same name + path) on a successful callback', async () => {
+      await prepareAccount(app, { email: 'apple-user@example.com', password: 'StrongP@ss123' })
       const state = 'apple-state-clear-cookie'
       await seedState(state, { provider: 'apple', codeVerifier: 'test-verifier', mode: 'login' })
 

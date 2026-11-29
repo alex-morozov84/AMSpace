@@ -8,6 +8,7 @@ import { BULL_BOARD_CONTEXT_HEADER, DEFAULT_LOCALE, SERVED_LOCALES } from '@amco
 import { PrivilegedRoleService } from '../src/core/auth/privileged-role.service'
 import type { PrismaService } from '../src/prisma'
 
+import { signInFixtureAccount } from './account-fixture'
 import {
   cleanDatabase,
   cleanOrgData,
@@ -73,10 +74,7 @@ describe('Bull Board (e2e)', () => {
   }
 
   async function registerUser(email: string): Promise<{ cookie: string; userId: string }> {
-    const res = await request(app.getHttpServer())
-      .post('/auth/register')
-      .send({ email, password: 'StrongP@ss123' })
-      .expect(201)
+    const res = await signInFixtureAccount(app, { email, password: 'StrongP@ss123' })
     return { cookie: refreshCookie(res), userId: res.body.user.id as string }
   }
 

@@ -12,6 +12,7 @@ import { EnvService } from '../src/env/env.service'
 import { GeoIpService } from '../src/infrastructure/geoip/geoip.service'
 import { acquireXactLock, type PrismaService } from '../src/prisma'
 
+import { signInFixtureAccount } from './account-fixture'
 import {
   cleanDatabase,
   cleanOrgData,
@@ -22,6 +23,7 @@ import {
 } from './helpers'
 import { loginDomainOperator } from './operator-auth.fixture.js'
 import { reauthenticateDomainOperator } from './operator-step-up.fixture.js'
+import { prepareOrganization } from './organization-fixture'
 
 describe('Admin sessions (e2e)', () => {
   let app: INestApplication
@@ -46,10 +48,7 @@ describe('Admin sessions (e2e)', () => {
   })
 
   async function registerAndGetToken(email: string) {
-    const res = await request(app.getHttpServer())
-      .post('/auth/register')
-      .send({ email, password: PASSWORD })
-      .expect(201)
+    const res = await signInFixtureAccount(app, { email, password: PASSWORD })
     return {
       token: res.body.accessToken as string,
       userId: res.body.user.id as string,
@@ -211,15 +210,13 @@ describe('Admin sessions (e2e)', () => {
     it('regular USER and SUPER_ADMIN-owned API key cannot use any Session route', async () => {
       const user = await registerAndGetToken('denied-user@example.com')
       const admin = await makeSuperAdmin('denied-key-owner@example.com')
-      const org = await request(app.getHttpServer())
-        .post('/organizations')
-        .set('Authorization', `Bearer ${admin.token}`)
-        .send({ name: 'Session key denial fixture' })
-        .expect(201)
+      const org = await prepareOrganization(app, admin.token, {
+        name: 'Session key denial fixture',
+      })
       const key = await request(app.getHttpServer())
         .post('/api-keys')
         .set('Authorization', `Bearer ${admin.token}`)
-        .send({ name: 'Session denial key', organizationId: org.body.id, scopes: ['read:User'] })
+        .send({ name: 'Session denial key', organizationId: org.id, scopes: ['read:User'] })
         .expect(201)
       for (const [token, status] of [
         [user.token, 403],
