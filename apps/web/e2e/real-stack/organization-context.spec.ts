@@ -1,4 +1,4 @@
-import { SERVED_LOCALES } from '@amcore/shared'
+import { productOrganizationListSchema, SERVED_LOCALES } from '@amcore/shared'
 import { expect, test } from '@playwright/test'
 
 import { expectNoAxeViolations } from '../shared/axe'
@@ -6,8 +6,10 @@ import { messagesForLocale } from '../shared/product-settings'
 import { observeContextReads, saveContextDiagnostics } from '../support/context-read-diagnostics'
 import { activeTarget, guardedExec, guardedSql } from '../support/managed-target.mjs'
 import { resetBrowserProbeDomainBudget } from '../support/mfa-domain-fixture.mjs'
+import { prepareOrganization, preparePortalOwner } from '../support/organization-fixture'
 
 import { directApi, proveOwnedRefresh } from './credential-containment.helpers'
+import { signInPreparedBrowserAccount } from './helpers'
 import {
   browserCredentialRequest,
   ensureAdministrationSession,
@@ -40,17 +42,15 @@ test('organization foundation: ordered lifecycle, targets, session fence and res
   const email = uniqueEmail('organization-context')
   const ui = organizationUi()
   const origin = activeTarget().origins.product
-  const registration = await browserCredentialRequest(context.request, '/api/auth/register', {
-    headers: { origin },
-    data: { email, password: TEST_PASSWORD },
-  })
-  expect(registration.status()).toBe(201)
+  const registration = await signInPreparedBrowserAccount(context.request, email)
+  expect(registration.status()).toBe(200)
   const login = await directApi('auth/login', { email, password: TEST_PASSWORD })
   const actor = login.user
+  const first = prepareOrganization(actor.id, 'Company Alpha')
+  preparePortalOwner(actor.id, first.id)
   await ensureAdministrationSession(context, email)
   const adminOrigin = productAdministrationOrigin()
   const separate = adminOrigin !== origin
-  const first = await directApi('organizations', { name: 'Company Alpha' }, login.accessToken)
   const calls: string[] = []
   page.on('request', (request) => {
     const path = new URL(request.url()).pathname
@@ -76,10 +76,9 @@ test('organization foundation: ordered lifecycle, targets, session fence and res
   await expect(page.getByRole('link', { name: ui.open('Company Alpha') })).toBeVisible()
   await expectNoAxeViolations(page)
 
-  const second = await directApi(
-    'organizations',
-    { name: 'Company Beta with a deliberately long organization name for narrow screens' },
-    login.accessToken
+  const second = prepareOrganization(
+    login.user.id,
+    'Company Beta with a deliberately long organization name for narrow screens'
   )
   await page.getByRole('button', { name: ui.text('refresh'), exact: true }).click()
   await expect(page.getByRole('link', { name: ui.open(second.name) })).toBeVisible()
@@ -131,6 +130,9 @@ test('organization foundation: ordered lifecycle, targets, session fence and res
     namespace
   )
 
+  // Keep staff admission while revoking the actor's authority in the selected organization.
+  const portal = prepareOrganization(actor.id, 'Separate portal')
+  preparePortalOwner(actor.id, portal.id)
   // Current authority changes without replacing this actor's session or selected URL.
   guardedSql(
     `DELETE FROM core.member_roles WHERE "memberId" IN (SELECT id FROM core.org_members WHERE "userId"=:'actor' AND "organizationId"=:'org'); UPDATE core.organizations SET "aclVersion"="aclVersion"+1 WHERE id=:'org';`,
@@ -228,27 +230,30 @@ test('empty discovery and pagination remain distinct from failed authority', asy
   context,
 }) => {
   const ui = organizationUi()
-  const origin = activeTarget().origins.product
   const email = uniqueEmail('org-empty')
-  expect(
-    (
-      await browserCredentialRequest(context.request, '/api/auth/register', {
-        headers: { origin },
-        data: { email, password: TEST_PASSWORD },
-      })
-    ).status()
-  ).toBe(201)
+  expect((await signInPreparedBrowserAccount(context.request, email)).status()).toBe(200)
+  const { user } = await directApi('auth/login', { email, password: TEST_PASSWORD })
+  const organization = prepareOrganization(user.id, 'Page company 00')
+  preparePortalOwner(user.id, organization.id)
   await ensureAdministrationSession(context, email)
-  await page.goto(ui.url())
+
+  // Owners always have a membership. Use an empty successful reply to exercise the UI state.
+  const organizationList = (url: URL) => url.pathname === '/api/product-access/organizations'
+  await page.route(organizationList, async (route) => {
+    const response = await route.fetch()
+    expect(response.status()).toBe(200)
+    const result = productOrganizationListSchema.parse(await response.json())
+    await route.fulfill({
+      response,
+      json: { ...result, data: { ...result.data, data: [], total: 0 } },
+    })
+  })
+  await page.goto(`${ui.url()}?view=list`)
   await expect(page.getByRole('heading', { name: ui.text('emptyTitle') })).toBeVisible()
   await expectNoAxeViolations(page)
-  const login = await directApi('auth/login', { email, password: TEST_PASSWORD })
-  for (let index = 0; index < 21; index++)
-    await directApi(
-      'organizations',
-      { name: `Page company ${String(index).padStart(2, '0')}` },
-      login.accessToken
-    )
+  await page.unroute(organizationList)
+  for (let index = 1; index < 21; index++)
+    prepareOrganization(user.id, `Page company ${String(index).padStart(2, '0')}`)
   await page.getByRole('button', { name: ui.text('refresh'), exact: true }).click()
   await expect(page.getByRole('link', { name: new RegExp(ui.open('Page company')) })).toHaveCount(
     20

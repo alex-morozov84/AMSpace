@@ -208,3 +208,56 @@ test('fixed upstream lanes retain their cases independently of the configured la
     /isolated session/
   )
 })
+
+test('AMSpace must run the organization creation refusal to replace the four starter cases', () => {
+  const file = 'e2e/real-stack/organization-creation.spec.ts'
+  const originals = ['en', 'ru'].flatMap((locale) =>
+    [
+      'occupied identifier is explained and cancel clears its error',
+      'lost commit reply, reload and exact repeat create one organization',
+    ].map((name) => {
+      const title = `creation ${locale}: ${name}`
+      return { ...current(title), file, title }
+    })
+  )
+  const denial = {
+    ...current('closed-mode'),
+    file,
+    title: 'AMSpace denies organization self-service without creating a row',
+  }
+  const base = collection(baseIdentity, originals)
+  const head = collection(identity, [denial])
+  assert.doesNotThrow(() => requireConfiguredBaseCases(baseIdentity, base, head))
+  for (const replacement of [
+    { ...denial, expectedStatus: 'skipped' },
+    { ...denial, file: current('unrelated').file },
+    { ...denial, title: 'unrelated' },
+  ]) {
+    assert.throws(
+      () => requireConfiguredBaseCases(baseIdentity, base, collection(identity, [replacement])),
+      /Missing mandatory|no verified prerequisite/
+    )
+  }
+  const fixed = { host: [{ id: 'fixed-case', expectedStatus: 'passed' }] }
+  assert.throws(
+    () =>
+      requireConfiguredBaseCases(
+        baseIdentity,
+        { ...base, fixed },
+        { ...head, fixed },
+        undefined,
+        true
+      ),
+    /Missing mandatory configured browser cases/
+  )
+  const unrelated = { ...current('other-case'), file }
+  assert.throws(
+    () =>
+      requireConfiguredBaseCases(
+        baseIdentity,
+        collection(baseIdentity, [...originals, unrelated]),
+        head
+      ),
+    /other-case/
+  )
+})

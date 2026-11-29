@@ -6,14 +6,11 @@ import { expect, type Page, test } from '@playwright/test'
 
 import { expectNoAxeViolations } from '../shared/axe'
 import { activeTarget } from '../support/managed-target.mjs'
+import { prepareOrganization, preparePortalOwner } from '../support/organization-fixture'
 
 import { directApi } from './credential-containment.helpers'
-import {
-  browserCredentialRequest,
-  ensureAdministrationSession,
-  TEST_PASSWORD,
-  uniqueEmail,
-} from './helpers'
+import { signInPreparedBrowserAccount } from './helpers'
+import { ensureAdministrationSession, TEST_PASSWORD, uniqueEmail } from './helpers'
 import { organizationUi } from './organization-context.helpers'
 
 // The row actions live behind one menu trigger; the visible trigger belongs to the current layout.
@@ -40,19 +37,13 @@ test('members: real BFF, complete draft, Enter filtering, self-warning, responsi
   test.setTimeout(180000)
   const target = activeTarget()
   const email = uniqueEmail('member-roles')
-  const registration = await browserCredentialRequest(context.request, '/api/auth/register', {
-    headers: { origin: target.origins.product },
-    data: { email, password: TEST_PASSWORD },
-  })
-  expect(registration.status()).toBe(201)
+  const registration = await signInPreparedBrowserAccount(context.request, email)
+  expect(registration.status()).toBe(200)
   const login = await directApi('auth/login', { email, password: TEST_PASSWORD })
-  const org = await directApi(
-    'organizations',
-    { name: 'Member roles browser proof' },
-    login.accessToken
-  )
+  const org = prepareOrganization(login.user.id, 'Member roles browser proof')
   const failures: string[] = []
   page.on('pageerror', (error) => failures.push(error.name))
+  preparePortalOwner(login.user.id, org.id)
   await ensureAdministrationSession(context, email)
   for (const locale of SERVED_LOCALES) {
     const t = JSON.parse(

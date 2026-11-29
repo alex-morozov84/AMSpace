@@ -8,10 +8,11 @@ import { expectNoAxeViolations } from '../shared/axe'
 import { closeCredentialPage } from '../shared/credential-artifacts'
 import { productPath } from '../shared/product-settings'
 import { activeTarget, guardedSql } from '../support/managed-target.mjs'
+import { prepareOrganization, preparePortalOwner } from '../support/organization-fixture'
 
 import { directApi } from './credential-containment.helpers'
+import { signInPreparedBrowserAccount } from './helpers'
 import {
-  browserCredentialRequest,
   ensureAdministrationSession,
   productAdministrationOrigin,
   TEST_PASSWORD,
@@ -31,17 +32,10 @@ test('personal navigation, full-list filters, details, URL history and independe
   )
   const t = messages.ownApiKeys
   const email = uniqueEmail('key-inventory')
-  expect(
-    (
-      await browserCredentialRequest(context.request, '/api/auth/register', {
-        headers: { origin: target.origins.product },
-        data: { email, password: TEST_PASSWORD },
-      })
-    ).status()
-  ).toBe(201)
+  expect((await signInPreparedBrowserAccount(context.request, email)).status()).toBe(200)
   const login = await directApi('auth/login', { email, password: TEST_PASSWORD })
-  const first = await directApi('organizations', { name: 'Alpha keys' }, login.accessToken)
-  const second = await directApi('organizations', { name: 'Beta keys' }, login.accessToken)
+  const first = prepareOrganization(login.user.id, 'Alpha keys')
+  const second = prepareOrganization(login.user.id, 'Beta keys')
   guardedSql(
     `INSERT INTO core.api_keys (id,name,"shortToken","keyHash",salt,scopes,"userId","organizationId","expiresAt","createdAt")
     SELECT 'c'||substr(md5(:'user'||n::text),1,24), 'Inventory '||lpad(n::text,2,'0'),
@@ -52,6 +46,7 @@ test('personal navigation, full-list filters, details, URL history and independe
     { user: login.user.id, first: first.id, second: second.id }
   )
   const adminOrigin = productAdministrationOrigin()
+  preparePortalOwner(login.user.id, first.id)
   await ensureAdministrationSession(context, email)
   const path = new URL(productPath(productAdminPath('/settings/api-keys')), adminOrigin).href
   await page.goto(path)

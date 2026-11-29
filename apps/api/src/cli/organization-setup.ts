@@ -7,6 +7,7 @@ import { PrismaPg } from '@prisma/adapter-pg'
 import { Pool } from 'pg'
 
 import { OrganizationSetupOperations } from '../core/organizations/organization-setup-operations.js'
+import { setupPortalRoles } from '../core/organizations/portal-setup.js'
 import { PrismaClient } from '../generated/prisma/client.js'
 
 import {
@@ -42,13 +43,15 @@ export async function runOrganizationSetup(
   try {
     const operations = new OrganizationSetupOperations(db, env.ORG_SELF_SERVICE_CREATION_ENABLED)
     const result =
-      input.command === 'prepare-account'
-        ? await operations.prepare(input.input)
-        : input.command === 'bootstrap'
-          ? await operations.bootstrap(input.input)
-          : input.command === 'account-status'
-            ? await operations.account(input.userId)
-            : await operations.status()
+      input.command === 'portal-roles'
+        ? await setupPortalRoles(db, input.organizationId, input.userId)
+        : input.command === 'prepare-account'
+          ? await operations.prepare(input.input)
+          : input.command === 'bootstrap'
+            ? await operations.bootstrap(input.input)
+            : input.command === 'account-status'
+              ? await operations.account(input.userId)
+              : await operations.status()
     // Account lookup is privileged but CLI output never includes an email address.
     output =
       'email' in result

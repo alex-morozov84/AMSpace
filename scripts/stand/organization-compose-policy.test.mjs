@@ -38,7 +38,7 @@ for (const value of ['false', 'true', undefined]) {
       for (const service of ['api', 'worker']) {
         assert.equal(
           config.services[service].environment.ORG_SELF_SERVICE_CREATION_ENABLED,
-          value ?? 'true'
+          value ?? 'false'
         )
       }
     } finally {

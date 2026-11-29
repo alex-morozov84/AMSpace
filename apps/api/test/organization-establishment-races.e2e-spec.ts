@@ -2,18 +2,11 @@ import { randomUUID } from 'node:crypto'
 
 import { Client } from 'pg'
 
-import { OrganizationCreationService } from '../src/core/organizations/organization-creation.service'
 import type { SetupOperator } from '../src/core/organizations/organization-setup-admission'
 import { OrganizationSetupOperations } from '../src/core/organizations/organization-setup-operations'
 import { seedOrgRoles } from '../src/core/system-seed/seed-org-roles'
-import { EnvService } from '../src/env/env.service'
-import type { PrismaService } from '../src/prisma'
 
-import {
-  creationTableBarrier,
-  setupTableBarrier,
-  waitForDatabaseWaiter,
-} from './establishment-race-barrier'
+import { setupTableBarrier, waitForDatabaseWaiter } from './establishment-race-barrier'
 import {
   cleanDatabase,
   cleanOrgData,
@@ -93,26 +86,6 @@ describe('Organization establishment serialization (e2e)', () => {
     } finally {
       await writer.query('ROLLBACK')
       await writer.end()
-    }
-  })
-
-  it('setup winning first fences a later ordinary insert until commit, without claiming permanent singleton policy', async () => {
-    const barrier = setupTableBarrier(context.prisma)
-    const first = new OrganizationSetupOperations(barrier.db, false).bootstrap(intent())
-    try {
-      await barrier.acquired
-      const ordinary = context.app
-        .get(OrganizationCreationService)
-        .create(userId, { name: 'Later', slug: 'later' }, randomUUID())
-      await waitForDatabaseWaiter(context.prisma)
-      barrier.release()
-      await first
-      await ordinary
-      expect(await context.prisma.organizationBootstrapResult.count()).toBe(1)
-      expect(await context.prisma.organization.count()).toBe(2)
-    } finally {
-      barrier.release()
-      await first.catch(() => undefined)
     }
   })
 
@@ -322,64 +295,5 @@ describe('Organization establishment serialization (e2e)', () => {
       barrier.release()
       await pending.catch(() => undefined)
     }
-  })
-
-  it.each([false, true])(
-    'serializes one self-service identity with changed intent=%s',
-    async (changed) => {
-      const barrier = creationTableBarrier(context.prisma)
-      const service = new OrganizationCreationService(
-        barrier.db as PrismaService,
-        context.app.get(EnvService)
-      )
-      const id = randomUUID()
-      const input = { name: 'Self service', slug: 'self-service' }
-      const first = service.create(userId, input, id)
-      try {
-        await barrier.acquired
-        const second = context.app
-          .get(OrganizationCreationService)
-          .create(userId, changed ? { name: 'Different', slug: 'different' } : input, id)
-          .then(
-            (value) => ({ value }),
-            (error) => ({ error })
-          )
-        await waitForDatabaseWaiter(context.prisma)
-        barrier.release()
-        const created = await first
-        expect(await second).toMatchObject(
-          changed
-            ? { error: { errorCode: 'ORGANIZATION_CREATION_INTENT_MISMATCH' } }
-            : { value: { id: created.id } }
-        )
-        expect(await context.prisma.organization.count()).toBe(1)
-        expect(await context.prisma.organizationCreationResult.count()).toBe(1)
-        expect(await context.prisma.orgMember.count()).toBe(1)
-        expect(
-          await context.prisma.auditLog.count({
-            where: { action: 'org.created', organizationId: created.id },
-          })
-        ).toBe(1)
-      } finally {
-        barrier.release()
-        await first.catch(() => undefined)
-      }
-    }
-  )
-
-  it('scopes the same operation ID to each actor', async () => {
-    const other = await context.prisma.user.create({
-      data: { email: 'other@example.test', emailCanonical: 'other@example.test' },
-    })
-    const id = randomUUID()
-    const service = context.app.get(OrganizationCreationService)
-    const created = await Promise.all([
-      service.create(userId, { name: 'First', slug: 'first' }, id),
-      service.create(other.id, { name: 'Second', slug: 'second' }, id),
-    ])
-    expect(created[0]!.id).not.toBe(created[1]!.id)
-    expect(await service.result(userId, id)).toMatchObject({ organizationId: created[0]!.id })
-    expect(await service.result(other.id, id)).toMatchObject({ organizationId: created[1]!.id })
-    expect(await context.prisma.organizationCreationResult.count()).toBe(2)
   })
 })

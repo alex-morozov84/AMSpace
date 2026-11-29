@@ -15,16 +15,21 @@ import { activeTarget, guardedSql } from './managed-target.mjs'
 
 export const SETUP_PASSWORD = 'SetupPassword123'
 export function setupCommand(
-  command: 'status' | 'prepare-account' | 'bootstrap' | 'diagnostics',
-  input?: OrganizationPrepareAccount | OrganizationBootstrap
+  command: 'status' | 'prepare-account' | 'bootstrap' | 'diagnostics' | 'portal-roles',
+  input?:
+    OrganizationPrepareAccount | OrganizationBootstrap | { organizationId: string; userId: string }
 ) {
   return invoke('setup-command', { command, ...(input ? { input } : {}) })
+}
+export function consumeSetupMail(email: string): { text: string; html: string } {
+  return invoke('setup-mail-consume', { to: email })
 }
 function invoke(script: string, input: unknown) {
   const m = activeTarget()
   if (
     ![
       'organization-setup',
+      'amspace-t001',
       'organization-provisioning',
       'product-admin-closed-signup',
       'support-mail-path',
@@ -40,7 +45,8 @@ function invoke(script: string, input: unknown) {
         input: JSON.stringify(input),
         encoding: 'utf8',
         maxBuffer: 262144,
-        timeout: 20000,
+        // Allow the bounded setup process its full window after Docker ownership checks.
+        timeout: script === 'setup-command' ? 45_000 : 20_000,
         stdio: ['pipe', 'pipe', 'pipe'],
         env: {
           NODE_ENV: 'test',
@@ -54,7 +60,9 @@ function invoke(script: string, input: unknown) {
     )
     return JSON.parse(output)
   } catch (error) {
-    let diagnostic: { exit: number | null; status?: string } = { exit: null }
+    const diagnostic: { exit: number | null; status?: string } = { exit: null }
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'ETIMEDOUT')
+      diagnostic.status = 'fixture_timeout'
     if (error && typeof error === 'object' && 'status' in error && typeof error.status === 'number')
       diagnostic.exit = error.status
     if (error && typeof error === 'object' && 'stderr' in error) {
@@ -73,7 +81,7 @@ function invoke(script: string, input: unknown) {
           'fixture_unavailable',
         ]
         if (statuses.includes(result.status))
-          diagnostic = { exit: result.exit, status: result.status }
+          Object.assign(diagnostic, { exit: result.exit, status: result.status })
       } catch {
         /* Unstructured private output remains discarded. */
       }
@@ -93,7 +101,7 @@ export async function proveSetupMailbox(page: Page, email: string) {
   await page.getByRole('textbox', { name: base.email, exact: true }).fill(email)
   await page.getByRole('button', { name: base.sendResetLink, exact: true }).click()
   await expect(page.getByText(base.forgotPasswordSuccess, { exact: true })).toBeVisible()
-  const mail = invoke('setup-mail-consume', { to: email })
+  const mail = consumeSetupMail(email)
   try {
     const candidate = `${mail.text}\n${mail.html}`.match(
       /https?:\/\/[^\s<>"']+?\/reset-password\?token=[a-f0-9]{64}/

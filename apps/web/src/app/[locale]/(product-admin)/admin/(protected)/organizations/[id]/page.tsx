@@ -1,5 +1,9 @@
 import { OrganizationAccessMount } from '@/_app/organization-access/index.server'
-import { ProductAdminRecovery, requireProductAdmin } from '@/_app/product-admin'
+import {
+  PortalAdministration,
+  ProductAdminRecovery,
+  requireProductAdmin,
+} from '@/_app/product-admin'
 
 export const dynamic = 'force-dynamic'
 export default async function SelectedOrganization({
@@ -12,10 +16,13 @@ export default async function SelectedOrganization({
   const { id } = await params
   await requireProductAdmin({ page: 'organization', orgId: id }, await searchParams)
   return (
-    <OrganizationAccessMount
-      deniedContent={<ProductAdminRecovery />}
-      id={id}
-      searchParams={searchParams}
-    />
+    <>
+      <PortalAdministration organizationId={id} />
+      <OrganizationAccessMount
+        deniedContent={<ProductAdminRecovery />}
+        id={id}
+        searchParams={searchParams}
+      />
+    </>
   )
 }

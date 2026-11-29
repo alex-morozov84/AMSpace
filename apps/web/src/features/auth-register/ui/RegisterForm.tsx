@@ -1,8 +1,8 @@
 'use client'
 
 import { useEffect } from 'react'
-import { useTranslations } from 'next-intl'
-import { type RegisterInput, registerSchema } from '@amcore/shared'
+import { useLocale, useTranslations } from 'next-intl'
+import { parseSupportedLocale, type RegisterInput, registerSchema } from '@amcore/shared'
 
 import { useLocalizedForm } from '@/shared/hooks'
 import type { CredentialFormAdapter } from '@/shared/lib/credential-form-adapter'
@@ -36,6 +36,7 @@ export type RegisterFormProps = (
 ) & { disabled?: boolean }
 
 export function RegisterForm({ adapter, fixedEmail, disabled = false }: RegisterFormProps = {}) {
+  const pageLocale = useLocale()
   const passwordT = useTranslations('common')
   const t = useTranslations('auth')
 
@@ -60,7 +61,8 @@ export function RegisterForm({ adapter, fixedEmail, disabled = false }: Register
   }, [created, setValue])
 
   const onSubmit = (data: RegisterInput) => {
-    if (!locked && !isPending) mutate(data)
+    if (!locked && !isPending)
+      mutate(adapter ? { ...data, locale: parseSupportedLocale(pageLocale) } : data)
   }
 
   return (

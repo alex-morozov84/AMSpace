@@ -153,20 +153,20 @@ test('a protected page shows the temporary state during a stall, then the page a
     const cookie = await signedIn(context, origin)
     const page = await context.newPage()
     await page.goto(productPath())
-    await expect(page.getByText(messages.dashboard.welcome, { exact: true })).toBeVisible()
+    await expect(page.getByText(messages.portal.applications, { exact: true })).toBeVisible()
 
     pauseRedis(6000)
     // The navigation must complete: a failed navigation is not accepted as "not signed out".
     await page.goto(productPath(), { timeout: 20_000 })
     await expect(page).toHaveURL(isProductHome)
     await expect(page.getByText(messages.dashboard.unavailable, { exact: true })).toBeVisible()
-    await expect(page.getByText(messages.dashboard.welcome, { exact: true })).toHaveCount(0)
+    await expect(page.getByText(messages.portal.applications, { exact: true })).toHaveCount(0)
     expect((await context.cookies()).find((c) => c.name === 'amcore_session')?.value).toBe(cookie)
 
     await sleep(7000)
     await expect(async () => {
       await page.goto(productPath())
-      await expect(page.getByText(messages.dashboard.welcome, { exact: true })).toBeVisible({
+      await expect(page.getByText(messages.portal.applications, { exact: true })).toBeVisible({
         timeout: 3000,
       })
     }).toPass({ timeout: 40_000, intervals: [1000, 3000] })

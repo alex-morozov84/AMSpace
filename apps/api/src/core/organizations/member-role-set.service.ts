@@ -19,6 +19,7 @@ import { AuditLogService } from '../audit/index.js'
 import { recordMemberRoles } from './member-role-audit.js'
 import { lockOrganizationMembers } from './organization-mutation-lock.js'
 import { OrganizationsService } from './organizations.service.js'
+import { assertPortalRoleChanges, portalRoleId } from './portal-access.service.js'
 import { assignableRolesWhere } from './role-assignability-policy.js'
 import { getSystemRoleId } from './system-role.js'
 
@@ -94,7 +95,8 @@ export class MemberRoleSetService {
     const desired = new Set(dto.roleIds)
     const added = dto.roleIds.filter((id) => !old.has(id))
     const removed = [...old].filter((id) => !desired.has(id))
-    await this.assertAdmin(tx, orgId, removed)
+    await assertPortalRoleChanges(tx, orgId, principal.sub, [...added, ...removed])
+    await this.assertAdmin(tx, orgId, old, removed)
     const changed = added.length + removed.length > 0
     if (changed) {
       await tx.memberRole.deleteMany({ where: { memberId, roleId: { in: removed } } })
@@ -129,10 +131,13 @@ export class MemberRoleSetService {
   private async assertAdmin(
     tx: Prisma.TransactionClient,
     orgId: string,
+    current: ReadonlySet<string>,
     removed: string[]
   ): Promise<void> {
     const adminId = await getSystemRoleId(tx, 'ADMIN')
     if (!removed.includes(adminId)) return
+    if (current.has(portalRoleId(orgId, 'owner')))
+      throw new ForbiddenException('AMSpace ownership requires trusted setup')
     const count = await tx.memberRole.count({
       where: { roleId: adminId, member: { organizationId: orgId } },
     })

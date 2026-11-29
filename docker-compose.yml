@@ -90,8 +90,8 @@ x-app-env: &app-env
   DATABASE_URL: ${COMPOSE_DATABASE_URL:-postgresql://amcore:amcore@postgres:5432/amcore}
   REDIS_URL: ${COMPOSE_REDIS_URL:-redis://redis:6379}
   # Dev-only secret; production requires a real value >= 32 chars (ADR-029/040).
-  AUTH_PUBLIC_SIGNUP_ENABLED: ${AUTH_PUBLIC_SIGNUP_ENABLED:-true}
-  ORG_SELF_SERVICE_CREATION_ENABLED: ${ORG_SELF_SERVICE_CREATION_ENABLED:-true}
+  AUTH_PUBLIC_SIGNUP_ENABLED: ${AUTH_PUBLIC_SIGNUP_ENABLED:-false}
+  ORG_SELF_SERVICE_CREATION_ENABLED: ${ORG_SELF_SERVICE_CREATION_ENABLED:-false}
   # Secret-bearing invitations use direct email; all backend roles need matching mail/link settings.
   EMAIL_PROVIDER: ${EMAIL_PROVIDER:-mock}
   RESEND_API_KEY: ${RESEND_API_KEY:-}

@@ -76,6 +76,29 @@ function isFixtureCase(item, fixture) {
   )
 }
 
+function hasAmspaceCreationDenial(lane, head) {
+  return (
+    lane === 'configured-standard' &&
+    head.some(
+      (item) =>
+        item.file === 'e2e/real-stack/organization-creation.spec.ts' &&
+        item.title === 'AMSpace denies organization self-service without creating a row' &&
+        item.expectedStatus === 'passed'
+    )
+  )
+}
+
+function isAmcoreSelfServiceCase({ file, title }) {
+  // AMCore c287c582 ran all four open-mode cases successfully:
+  // https://github.com/alex-morozov84/AMCore/actions/runs/46126936475/job/140924305241
+  return (
+    file === 'e2e/real-stack/organization-creation.spec.ts' &&
+    /^creation (en|ru): (occupied identifier is explained and cancel clears its error|lost commit reply, reload and exact repeat create one organization)$/.test(
+      title
+    )
+  )
+}
+
 /** Preserve every applicable base case under the settings used for the PR. */
 export function requireConfiguredBaseCases(
   identity,
@@ -114,8 +137,10 @@ export function requireConfiguredBaseCases(
       [],
       'New browser skip has no verified prerequisite'
     )
+    const amspaceCreationDenial = !upstream && hasAmspaceCreationDenial(lane, head)
     const missing = cases
       .filter(({ expectedStatus, caseId }) => expectedStatus === 'passed' && !current.has(caseId))
+      .filter((item) => !amspaceCreationDenial || !isAmcoreSelfServiceCase(item))
       .map(({ file, title, caseId }) => `${lane}: ${file} — ${title} (${caseId})`)
     assert.ok(
       missing.length === 0,

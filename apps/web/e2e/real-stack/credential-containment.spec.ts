@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test'
 
 import { isProductHome, productPath } from '../shared/product-settings'
+import { prepareOrganization } from '../support/organization-fixture'
 
 import { directApi, proveOwnedRefresh, rawWebRequest } from './credential-containment.helpers'
-import { loginViaUi, registerViaUi, signOutViaUi, TEST_PASSWORD, uniqueEmail } from './helpers'
+import { postBrowserCredentials } from './helpers'
+import { loginViaUi, prepareAndSignIn, signOutViaUi, TEST_PASSWORD, uniqueEmail } from './helpers'
 
 const METHODS = ['GET', 'HEAD', 'OPTIONS', 'POST', 'PUT', 'PATCH', 'DELETE']
 const DENIED = [
@@ -92,13 +94,18 @@ test('user-only auth, authenticated denial, internal refresh and direct org API 
   const email = uniqueEmail('credential-containment')
   try {
     const page = await context.newPage()
-    const pendingRegistration = page.waitForResponse(
-      (r) => r.url().endsWith('/api/auth/register') && r.request().method() === 'POST'
+    const publicSignup = await postBrowserCredentials(
+      context.request,
+      baseURL,
+      '/api/auth/register',
+      {
+        email,
+        password: TEST_PASSWORD,
+      }
     )
-    await registerViaUi(page, email, { name: 'Credential fixture' })
-    const registration = await pendingRegistration
-    expect(registration.status()).toBe(201)
-    const registered = await safeJson(registration)
+    expect(publicSignup.status()).toBe(403)
+    expect((await safeJson(publicSignup)).errorCode).toBe('PUBLIC_SIGNUP_DISABLED')
+    await prepareAndSignIn(page, email, { name: 'Credential fixture' })
     await expect(page).toHaveURL(isProductHome)
     await signOutViaUi(page)
     await expect(page).toHaveURL((url) => url.pathname === productPath('/login'))
@@ -109,7 +116,7 @@ test('user-only auth, authenticated denial, internal refresh and direct org API 
     const login = await pendingLogin
     expect(login.status()).toBe(200)
     const { user } = (await safeJson(login)) as { user: { id: string; email: string } }
-    expect((registered.user as { id: string }).id).toBe(user.id)
+    expect(user.email).toBe(email)
     await expect(page).toHaveURL(isProductHome)
     await page.close() // No background browser requests during the owned vault CAS.
     const cookie = (await context.cookies()).find(
@@ -127,11 +134,7 @@ test('user-only auth, authenticated denial, internal refresh and direct org API 
     await safeJson(alias)
     // Node fetch keeps direct API JWT fixtures out of browser traces.
     const auth = await directApi('auth/login', { email, password: TEST_PASSWORD })
-    const org = await directApi(
-      'organizations',
-      { name: 'Containment fixture', slug: `containment-${Date.now()}` },
-      auth.accessToken
-    )
+    const org = prepareOrganization(auth.user.id, 'Containment fixture')
     const switched = await directApi(`organizations/${org.id}/switch`, {}, auth.accessToken)
     const read = await directApi(`organizations/${org.id}`, undefined, switched.accessToken)
     expect(read.id).toBe(org.id)

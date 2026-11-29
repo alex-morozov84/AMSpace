@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 
 import { getUserId, setSystemRole } from '../real-stack/admin-helpers'
-import { loginViaUi, registerViaUi, uniqueEmail } from '../real-stack/helpers'
+import { loginViaUi, prepareAndSignIn, uniqueEmail } from '../real-stack/helpers'
 import { isProductHome, productPath } from '../shared/product-settings'
 import { activeTarget, guardedSql } from '../support/managed-target.mjs'
 
@@ -22,7 +22,7 @@ test('key controls use the isolated Console host and exact origin with live admi
   try {
     const email = uniqueEmail('host-keys'),
       productPage = await product.newPage()
-    await registerViaUi(productPage, email)
+    await prepareAndSignIn(productPage, email)
     setSystemRole(email, 'SUPER_ADMIN')
     const userId = getUserId(email),
       organizationId = randomUUID(),

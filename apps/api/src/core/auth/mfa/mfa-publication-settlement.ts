@@ -1,4 +1,5 @@
 import type { Prisma } from '../../../generated/prisma/client.js'
+import { assertStaffSessionOwner } from '../../organizations/portal-access.service.js'
 
 import { consumeReturnPublication } from './browser-return-transition.js'
 import { lockPublication, type PublicationCommand } from './mfa-publication-authority.js'
@@ -15,6 +16,7 @@ export async function settlePublication(
   const admission = await lockPublication(tx, command)
   if (admission.kind !== 'current') return { outcome: admission.kind }
   const { flow, context, family, session, handoff, alreadyPublished, now } = admission.value
+  if (context?.audience === 'staff') await assertStaffSessionOwner(tx, family.userId)
   if (alreadyPublished) return { outcome: 'published' }
   await tx.user.update({ where: { id: family.userId }, data: { lastLoginAt: now } })
   if (handoff) {

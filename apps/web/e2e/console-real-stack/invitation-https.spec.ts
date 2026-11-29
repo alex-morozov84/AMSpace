@@ -4,8 +4,7 @@ import { join } from 'node:path'
 import { createInvitationOperationId, DEFAULT_LOCALE, localizedFrontendUrl } from '@amcore/shared'
 import { type APIResponse, expect, request, test } from '@playwright/test'
 
-import { browserCredentialRequest } from '../real-stack/helpers'
-import { TEST_PASSWORD, uniqueEmail } from '../real-stack/helpers'
+import { signInPreparedBrowserAccount, uniqueEmail } from '../real-stack/helpers'
 import { inviteRecipient, membershipCount } from '../real-stack/invitation-recipient.helpers'
 import { activeTarget, guardedSql } from '../support/managed-target.mjs'
 
@@ -127,18 +126,7 @@ test('HTTPS: established-owner independent tabs and replacement session cannot u
   const email = uniqueEmail('https-established')
   const first = await inviteRecipient(email)
   const second = await inviteRecipient(email)
-  expect(
-    (
-      await browserCredentialRequest(
-        context.request,
-        new URL('/api/auth/register', target.origins.product).href,
-        {
-          headers: { origin: target.origins.product },
-          data: { email, password: TEST_PASSWORD },
-        }
-      )
-    ).status()
-  ).toBe(201)
+  expect((await signInPreparedBrowserAccount(context.request, email)).status()).toBe(200)
   // This fixture owns only readiness setup, not verification transport (proved separately).
   expect(
     guardedSql('UPDATE core.users SET "emailVerified"=true WHERE "emailCanonical"=:\'email\';', {
@@ -193,17 +181,8 @@ test('HTTPS: established-owner independent tabs and replacement session cannot u
     ).ok()
   ).toBe(true)
   expect(
-    (
-      await browserCredentialRequest(
-        context.request,
-        new URL('/api/auth/register', target.origins.product).href,
-        {
-          headers: { origin: target.origins.product },
-          data: { email: uniqueEmail('https-replacement'), password: TEST_PASSWORD },
-        }
-      )
-    ).status()
-  ).toBe(201)
+    (await signInPreparedBrowserAccount(context.request, uniqueEmail('https-replacement'))).status()
+  ).toBe(200)
   const rejected = await context.request.post(
     new URL(`/api/invitation-flows/${firstFlow}/accept`, target.origins.product).href,
     {

@@ -60,6 +60,13 @@ only retires the selected session; account-wide revocation and password changes
 have broader consequences. See [placement and sessions](../product-admin/placement-and-sessions.md)
 for exact addresses, configuration, legacy compatibility and safe denial recovery.
 
+On the AMSpace admin host, only the assigned portal owner can obtain or refresh
+a staff session. The first organization administrator must complete the
+[AMSpace first-launch procedure](../product/access.md#настроить-первый-запуск)
+before signing in to that host. This policy applies to password, OAuth, and MFA.
+Every authenticated staff request checks the current owner grant. Revoking it
+blocks an existing staff session on its next request, even before token expiry.
+
 The web OAuth completion document never reads or publishes a session. Its native
 same-origin POST performs the existing ticket/refresh-family exchange and clears
 the temporary Strict cookie. The opaque app session keeps its selected audience.

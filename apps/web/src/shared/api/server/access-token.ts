@@ -2,6 +2,7 @@ import { headers } from 'next/headers'
 
 import { getOptionalSessionEntry } from '../bff'
 import { browserSessionHeaders } from '../bff/browser-binding.server'
+import type { ProductRouteKind } from '../bff/product-web-context.server'
 
 import 'server-only'
 
@@ -17,8 +18,8 @@ export async function getBackendAccessToken(): Promise<string | null> {
   return entry?.accessToken ?? null
 }
 
-export async function getBackendSessionCredential() {
-  const entry = await getOptionalSessionEntry()
+export async function getBackendSessionCredential(kind?: ProductRouteKind) {
+  const entry = kind ? await getOptionalSessionEntry(kind) : await getOptionalSessionEntry()
   return entry
     ? {
         accessToken: entry.accessToken,

@@ -36,6 +36,10 @@ import { OrganizationCreationController } from './organization-creation.controll
 import { OrganizationCreationService } from './organization-creation.service.js'
 import { OrganizationsController } from './organizations.controller.js'
 import { OrganizationsService } from './organizations.service.js'
+import { PortalAccessController } from './portal-access.controller.js'
+import { PortalAccessService } from './portal-access.service.js'
+import { PortalAdministrationController } from './portal-administration.controller.js'
+import { PortalAdministrationService } from './portal-administration.service.js'
 import { PresetPermissionsController } from './preset-permissions.controller.js'
 import { ProvisioningController } from './provisioning/provisioning.controller.js'
 import { ProvisioningService } from './provisioning/provisioning.service.js'
@@ -58,6 +62,8 @@ import { RolesController } from './roles.controller.js'
   ],
   controllers: [
     AdministrationController,
+    PortalAccessController,
+    PortalAdministrationController,
     ProvisioningController,
     OrganizationCreationController,
     OrganizationsController,
@@ -74,6 +80,8 @@ import { RolesController } from './roles.controller.js'
   ],
   providers: [
     AdministrationService,
+    PortalAccessService,
+    PortalAdministrationService,
     ProvisioningService,
     ProvisioningLimiterService,
     OrganizationsService,

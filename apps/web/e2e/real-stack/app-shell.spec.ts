@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 
 import { isProductHome, messages, productPath } from '../shared/product-settings'
 
-import { registerViaUi, uniqueEmail } from './helpers'
+import { prepareAndSignIn, uniqueEmail } from './helpers'
 
 /**
  * The dashboard app shell (`widgets/app-shell`, Track 9). Two things only
@@ -20,8 +20,10 @@ import { registerViaUi, uniqueEmail } from './helpers'
 test.describe('dashboard app shell', () => {
   test('mobile viewport opens the sidebar as a Sheet and navigates from it', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 })
-    await registerViaUi(page, uniqueEmail('app-shell-mobile'), { name: 'E2E Test' })
+    await prepareAndSignIn(page, uniqueEmail('app-shell-mobile'), { name: 'E2E Test' })
     await expect(page).toHaveURL(isProductHome)
+
+    await page.goto(productPath('/account/security'))
 
     // Below `md` the desktop sidebar tree is `hidden md:block`, and the
     // mobile one only exists once the Sheet is open.
@@ -53,8 +55,10 @@ test.describe('dashboard app shell', () => {
   test('collapsed sidebar state survives a reload via the sidebar_state cookie', async ({
     page,
   }) => {
-    await registerViaUi(page, uniqueEmail('app-shell-cookie'), { name: 'E2E Test' })
+    await prepareAndSignIn(page, uniqueEmail('app-shell-cookie'), { name: 'E2E Test' })
     await expect(page).toHaveURL(isProductHome)
+
+    await page.goto(productPath('/settings/sessions'))
 
     const sidebar = page.locator('[data-slot="sidebar"]').first()
     await expect(sidebar).toHaveAttribute('data-state', 'expanded')

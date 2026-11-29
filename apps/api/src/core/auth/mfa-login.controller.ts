@@ -190,6 +190,7 @@ export class MfaLoginController {
   @ApiOperation({
     summary:
       'Issue credentials once from committed proofs; pending publication grants no normal access',
+    description: 'AMSpace returns 403 when a staff session would be issued to a non-owner.',
   })
   @SchemaResponses(
     {

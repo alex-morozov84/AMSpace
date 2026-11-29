@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto'
 import type { BrowserAudience } from '@amcore/shared'
 
 import type { BrowserAuthContext, MfaFlow, Prisma, User } from '../../../generated/prisma/client.js'
+import { assertStaffSessionOwner } from '../../organizations/portal-access.service.js'
 import type { TokenService } from '../token.service.js'
 
 import { issueFamilyAccessToken } from './mfa-access-issuance.js'
@@ -47,6 +48,7 @@ export async function writeFamily(
   tokens: TokenService
 ): Promise<IssuedFamilyCredentials> {
   const { flow, user, context, mfa } = plan
+  if (plan.audience === 'staff') await assertStaffSessionOwner(tx, user.id)
   const refreshToken = tokens.generateRefreshToken()
   const receipt = mfa ? mfaCredential() : null
   const pending = !!context || !!mfa

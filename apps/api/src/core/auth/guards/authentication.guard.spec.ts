@@ -357,7 +357,7 @@ describe('AuthenticationGuard', () => {
         { canActivate: jest.fn() } as unknown as TeamAccessGuard,
         privilege as unknown as PrivilegedAdmissionService,
         {} as unknown as OrganizationContextResolver,
-        new MfaJwtAdmissionService(authority as never),
+        new MfaJwtAdmissionService(authority as never, {} as never),
         { verify: () => undefined } as unknown as BrowserSessionContextService,
         new AuthStageService()
       )

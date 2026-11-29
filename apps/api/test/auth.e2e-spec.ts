@@ -10,12 +10,11 @@ import { ServiceUnavailableException } from '../src/common/exceptions'
 import { resolveTrustedWebPeers } from '../src/common/utils/trusted-web-peer'
 import { LoginRateLimiterService } from '../src/core/auth/login-rate-limiter.service'
 import { mfaCredential } from '../src/core/auth/mfa/mfa-secrets.js'
-import { SessionService } from '../src/core/auth/session.service'
-import { TokenService } from '../src/core/auth/token.service'
 import { TokenManagerService } from '../src/core/auth/token-manager.service'
 import { EnvService } from '../src/env/env.service'
 import type { PrismaService } from '../src/prisma'
 
+import { prepareAccount, signInFixtureAccount } from './account-fixture'
 import { readEnvelope, seedEnvelope } from './fixtures/counter-envelope'
 import {
   cleanDatabase,
@@ -25,6 +24,7 @@ import {
   setupE2ETest,
   teardownE2ETest,
 } from './helpers'
+import { prepareOrganization } from './organization-fixture'
 
 /**
  * Extract refresh token from response cookies
@@ -104,10 +104,7 @@ describe('Auth (e2e)', () => {
         .mockImplementation((key) =>
           key === 'TRUSTED_WEB_PEERS' ? (resolveTrustedWebPeers('loopback') as never) : get(key)
         )
-      await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({ email: 'relay@e2e.amcore.test', password: 'StrongP@ss123' })
-        .expect(201)
+      await prepareAccount(app, { email: 'relay@e2e.amcore.test', password: 'StrongP@ss123' })
       const visitor = '203.0.113.75'
       const key = `rate:login_ip:${visitor}`
       await seedEnvelope(context.cache.connection, key, 99, 100000)
@@ -132,10 +129,10 @@ describe('Auth (e2e)', () => {
     it.each(['check', 'consume', 'reset'] as const)(
       '%s failure issues neither login credentials nor step-up refresh',
       async (mode) => {
-        const registered = await request(app.getHttpServer())
-          .post('/auth/register')
-          .send({ email: 'unavailable@e2e.amcore.test', password: 'StrongP@ss123' })
-          .expect(201)
+        const registered = await signInFixtureAccount(app, {
+          email: 'unavailable@e2e.amcore.test',
+          password: 'StrongP@ss123',
+        })
         const limiter = app.get(LoginRateLimiterService)
         jest
           .spyOn(limiter, mode)
@@ -163,90 +160,16 @@ describe('Auth (e2e)', () => {
   })
 
   describe('POST /auth/register', () => {
-    it('should register new user with valid data', async () => {
-      const response = await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({
-          email: 'newuser@example.com',
-          password: 'StrongP@ss123',
-          name: 'New User',
-        })
-        .expect(201)
-
-      expect(response.body).toMatchObject({
-        user: {
-          email: 'newuser@example.com',
-          name: 'New User',
-          emailVerified: false,
-        },
-        accessToken: expect.any(String),
-      })
-
-      // Check refresh_token cookie is set
-      expect(hasRefreshTokenCookie(response)).toBe(true)
-
-      // Verify user exists in database
-      const user = await prisma.user.findUnique({
-        where: { emailCanonical: 'newuser@example.com' },
-      })
-      expect(user).toBeDefined()
-      expect(user?.name).toBe('New User')
-    })
-
-    it('should register user without name', async () => {
-      const response = await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({
-          email: 'noname@example.com',
-          password: 'StrongP@ss123',
-        })
-        .expect(201)
-
-      expect(response.body.user.name).toBeNull()
-    })
-
-    it('should return 409 if user already exists', async () => {
-      const registerData = {
-        email: 'duplicate@example.com',
-        password: 'StrongP@ss123',
-      }
-
-      // First registration
-      await request(app.getHttpServer()).post('/auth/register').send(registerData).expect(201)
-
-      // Duplicate registration
-      const response = await request(app.getHttpServer())
-        .post('/auth/register')
-        .send(registerData)
-        .expect(409)
-
-      expect(response.body.message).toBeDefined()
-    })
-
-    it('should return 409 for duplicate email with different casing', async () => {
+    it('refuses public signup without creating an account or session', async () => {
+      const before = await prisma.user.count()
+      const sessions = await prisma.session.count()
       await request(app.getHttpServer())
         .post('/auth/register')
-        .send({ email: 'CaseUser@Example.COM', password: 'StrongP@ss123' })
-        .expect(201)
-
-      await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({ email: 'caseuser@example.com', password: 'StrongP@ss123' })
-        .expect(409)
-    })
-
-    it('should trim email input while preserving display casing', async () => {
-      const response = await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({ email: '  Trimmed@Example.COM  ', password: 'StrongP@ss123' })
-        .expect(201)
-
-      expect(response.body.user.email).toBe('Trimmed@Example.COM')
-
-      const user = await prisma.user.findUnique({
-        where: { emailCanonical: 'trimmed@example.com' },
-      })
-      expect(user?.email).toBe('Trimmed@Example.COM')
+        .send({ email: 'uninvited@example.test', password: 'StrongP@ss123' })
+        .expect(403)
+        .expect(({ body }) => expect(body.errorCode).toBe('PUBLIC_SIGNUP_DISABLED'))
+      expect(await prisma.user.count()).toBe(before)
+      expect(await prisma.session.count()).toBe(sessions)
     })
 
     it('should return 400 for whitespace-only email', async () => {
@@ -280,54 +203,6 @@ describe('Auth (e2e)', () => {
       expect(response.body.message).toBeDefined()
     })
 
-    it('should create session in database', async () => {
-      const response = await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({
-          email: 'session@example.com',
-          password: 'StrongP@ss123',
-        })
-        .expect(201)
-
-      expect(response.body.user).toBeDefined()
-
-      const sessions = await prisma.session.findMany()
-      expect(sessions).toHaveLength(1)
-      expect(sessions[0]!.userAgent).toBeDefined()
-    })
-
-    it('seeds locale from Accept-Language when no explicit locale is given', async () => {
-      const locale = SERVED_LOCALES.find((value) => value !== DEFAULT_LOCALE) ?? DEFAULT_LOCALE
-      const response = await request(app.getHttpServer())
-        .post('/auth/register')
-        .set('Accept-Language', locale)
-        .send({ email: 'enheader@example.com', password: 'StrongP@ss123' })
-        .expect(201)
-
-      expect(response.body.user.locale).toBe(locale)
-    })
-
-    it('prefers an explicit body locale over Accept-Language', async () => {
-      const locale = SERVED_LOCALES.find((value) => value !== DEFAULT_LOCALE) ?? DEFAULT_LOCALE
-      const response = await request(app.getHttpServer())
-        .post('/auth/register')
-        .set('Accept-Language', locale === DEFAULT_LOCALE ? 'de-DE' : DEFAULT_LOCALE)
-        .send({ email: 'body-locale@example.com', password: 'StrongP@ss123', locale })
-        .expect(201)
-
-      expect(response.body.user.locale).toBe(locale)
-    })
-
-    it('falls back to the DB default for an unsupported Accept-Language', async () => {
-      const response = await request(app.getHttpServer())
-        .post('/auth/register')
-        .set('Accept-Language', 'de-DE,de;q=0.9')
-        .send({ email: 'deheader@example.com', password: 'StrongP@ss123' })
-        .expect(201)
-
-      expect(response.body.user.locale).toBe(DEFAULT_LOCALE)
-    })
-
     it('returns 400 for an unsupported body locale', async () => {
       await request(app.getHttpServer())
         .post('/auth/register')
@@ -336,98 +211,14 @@ describe('Auth (e2e)', () => {
     })
   })
 
-  describe('POST /auth/register commit boundary', () => {
-    const password = 'StrongP@ss123'
-    const counts = async (emailCanonical: string) => ({
-      users: await prisma.user.count({ where: { emailCanonical } }),
-      sessions: await prisma.session.count(),
-      tokens: await prisma.emailVerificationToken.count(),
-    })
-
-    afterEach(() => jest.restoreAllMocks())
-
-    it('commits the user, one session and one verification token together', async () => {
-      const response = await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({ email: 'commit@example.com', password })
-        .expect(201)
-
-      expect(await counts('commit@example.com')).toEqual({ users: 1, sessions: 1, tokens: 1 })
-      await request(app.getHttpServer())
-        .get('/auth/me')
-        .set('Authorization', `Bearer ${response.body.accessToken}`)
-        .expect(200)
-      await request(app.getHttpServer())
-        .post('/auth/refresh')
-        .set('Cookie', `refresh_token=${extractRefreshToken(response)}`)
-        .expect(200)
-    })
-
-    it.each([
-      ['session creation', 'sessions'],
-      ['verification token issuance', 'tokens'],
-      ['access token signing', 'signing'],
-    ] as const)('leaves nothing behind when %s fails', async (_label, stage) => {
-      const failure = new Error(`${stage} failed`)
-      if (stage === 'sessions')
-        jest
-          .spyOn(app.get(SessionService), 'createSession')
-          .mockImplementationOnce(() => Promise.reject(failure))
-      else if (stage === 'tokens')
-        jest
-          .spyOn(app.get(TokenManagerService), 'generateEmailVerificationToken')
-          .mockImplementationOnce(() => Promise.reject(failure))
-      else
-        jest.spyOn(app.get(TokenService), 'generateAccessToken').mockImplementationOnce(() => {
-          throw failure
-        })
-      const before = await counts('rollback@example.com')
-
-      await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({ email: 'rollback@example.com', password })
-        .expect(500)
-
-      expect(await counts('rollback@example.com')).toEqual(before)
-      jest.restoreAllMocks()
-      // The same email is still free: the failed attempt left no partial account behind.
-      await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({ email: 'rollback@example.com', password })
-        .expect(201)
-    })
-
-    it('creates exactly one account when the same canonical email is submitted concurrently', async () => {
-      const responses = await Promise.all(
-        ['Race@Example.com', 'race@example.com', ' RACE@example.com', 'race@example.com'].map(
-          (email) =>
-            request(app.getHttpServer())
-              .post('/auth/register')
-              .send({ email: email.trim(), password })
-        )
-      )
-
-      const statuses = responses.map((response) => response.status).sort()
-      expect(statuses.filter((status) => status === 201)).toHaveLength(1)
-      for (const response of responses.filter((r) => r.status !== 201)) {
-        expect(response.status).toBe(409)
-        expect(response.body.errorCode).toBe(AuthErrorCode.EMAIL_ALREADY_EXISTS)
-      }
-      expect(await counts('race@example.com')).toEqual({ users: 1, sessions: 1, tokens: 1 })
-    })
-  })
-
   describe('POST /auth/login', () => {
     beforeEach(async () => {
       // Create test user
-      await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({
-          email: 'login@example.com',
-          password: 'LoginP@ss123',
-          name: 'Login User',
-        })
-        .expect(201)
+      await prepareAccount(app, {
+        email: 'login@example.com',
+        password: 'LoginP@ss123',
+        name: 'Login User',
+      })
     })
 
     it('should login with valid credentials', async () => {
@@ -488,13 +279,11 @@ describe('Auth (e2e)', () => {
     })
 
     it('should update lastLoginAt timestamp', async () => {
-      const userBefore = await prisma.user.findUnique({
+      const lastLoginBefore = new Date('2020-01-01T00:00:00Z')
+      await prisma.user.update({
         where: { emailCanonical: 'login@example.com' },
+        data: { lastLoginAt: lastLoginBefore },
       })
-      const lastLoginBefore = userBefore!.lastLoginAt
-
-      // Wait a bit to ensure timestamp difference
-      await new Promise((resolve) => setTimeout(resolve, 100))
 
       await request(app.getHttpServer())
         .post('/auth/login')
@@ -508,7 +297,7 @@ describe('Auth (e2e)', () => {
         where: { emailCanonical: 'login@example.com' },
       })
 
-      expect(userAfter!.lastLoginAt!.getTime()).toBeGreaterThan(lastLoginBefore!.getTime())
+      expect(userAfter!.lastLoginAt!.getTime()).toBeGreaterThan(lastLoginBefore.getTime())
     })
   })
 
@@ -517,7 +306,7 @@ describe('Auth (e2e)', () => {
 
     beforeEach(async () => {
       // Register and get refresh token
-      const response = await request(app.getHttpServer()).post('/auth/register').send({
+      const response = await signInFixtureAccount(app, {
         email: 'logout@example.com',
         password: 'LogoutP@ss123',
       })
@@ -581,16 +370,20 @@ describe('Auth (e2e)', () => {
       // Create agent to persist cookies between requests
       agent = request.agent(app.getHttpServer())
 
-      const response = await agent.post('/auth/register').send({
-        email: 'refresh@example.com',
-        password: 'RefreshP@ss123',
-      })
+      const response = await signInFixtureAccount(
+        app,
+        {
+          email: 'refresh@example.com',
+          password: 'RefreshP@ss123',
+        },
+        agent
+      )
 
       refreshToken = extractRefreshToken(response)
     })
 
     it('should refresh access token with valid refresh token', async () => {
-      // Agent automatically sends cookies from register request
+      // Agent automatically sends cookies from login
       const response = await agent.post('/auth/refresh').expect(200)
 
       expect(response.body).toMatchObject({
@@ -622,7 +415,7 @@ describe('Auth (e2e)', () => {
       const sessionsBefore = await prisma.session.findMany()
       const oldTokenHash = sessionsBefore[0]!.refreshToken
 
-      // Agent automatically sends cookies from register request
+      // Agent automatically sends cookies from login
       await agent.post('/auth/refresh').expect(200)
 
       const sessionsAfter = await prisma.session.findMany()
@@ -680,7 +473,7 @@ describe('Auth (e2e)', () => {
     let accessToken: string
 
     beforeEach(async () => {
-      const response = await request(app.getHttpServer()).post('/auth/register').send({
+      const response = await signInFixtureAccount(app, {
         email: 'me@example.com',
         password: 'MeP@ss123',
         name: 'Me User',
@@ -723,7 +516,7 @@ describe('Auth (e2e)', () => {
     let accessToken: string
 
     beforeEach(async () => {
-      const response = await request(app.getHttpServer()).post('/auth/register').send({
+      const response = await signInFixtureAccount(app, {
         email: 'profile@example.com',
         password: 'MeP@ss123',
         name: 'Profile User',
@@ -811,16 +604,12 @@ describe('Auth (e2e)', () => {
     // PATCH /auth/me is @Auth(Bearer) only — a valid API key (accepted by GET
     // /auth/me) must not be able to mutate the profile.
     it('rejects a valid API key (bearer-only route)', async () => {
-      const orgRes = await request(app.getHttpServer())
-        .post('/organizations')
-        .set('Authorization', `Bearer ${accessToken}`)
-        .send({ name: 'Profile AK Org' })
-        .expect(201)
+      const org = await prepareOrganization(app, accessToken, { name: 'Profile AK Org' })
 
       const keyRes = await request(app.getHttpServer())
         .post('/api-keys')
         .set('Authorization', `Bearer ${accessToken}`)
-        .send({ name: 'Carrier', organizationId: orgRes.body.id, scopes: ['read:User'] })
+        .send({ name: 'Carrier', organizationId: org.id, scopes: ['read:User'] })
         .expect(201)
       const apiKey = keyRes.body.key as string
 
@@ -884,10 +673,14 @@ describe('Auth (e2e)', () => {
     beforeEach(async () => {
       agent = request.agent(app.getHttpServer())
 
-      const response = await agent.post('/auth/register').send({
-        email: 'sessions@example.com',
-        password: 'SessionsP@ss123',
-      })
+      const response = await signInFixtureAccount(
+        app,
+        {
+          email: 'sessions@example.com',
+          password: 'SessionsP@ss123',
+        },
+        agent
+      )
 
       accessToken = response.body.accessToken
     })
@@ -931,7 +724,7 @@ describe('Auth (e2e)', () => {
     let sessionId: string
 
     beforeEach(async () => {
-      const response = await request(app.getHttpServer()).post('/auth/register').send({
+      const response = await signInFixtureAccount(app, {
         email: 'delete@example.com',
         password: 'DeleteP@ss123',
       })
@@ -969,10 +762,14 @@ describe('Auth (e2e)', () => {
     beforeEach(async () => {
       agent = request.agent(app.getHttpServer())
 
-      const registerResponse = await agent.post('/auth/register').send({
-        email: 'deleteall@example.com',
-        password: 'DeleteAllP@ss123',
-      })
+      const registerResponse = await signInFixtureAccount(
+        app,
+        {
+          email: 'deleteall@example.com',
+          password: 'DeleteAllP@ss123',
+        },
+        agent
+      )
 
       accessToken = registerResponse.body.accessToken
 
@@ -1015,10 +812,10 @@ describe('Auth (e2e)', () => {
     let sessionId: string
 
     beforeEach(async () => {
-      const registerRes = await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({ email: 'session-ak@example.com', password: 'StrongP@ss123' })
-        .expect(201)
+      const registerRes = await signInFixtureAccount(app, {
+        email: 'session-ak@example.com',
+        password: 'StrongP@ss123',
+      })
 
       const accessToken = registerRes.body.accessToken as string
 
@@ -1029,16 +826,12 @@ describe('Auth (e2e)', () => {
 
       // Per ADR-033: API keys are organization-scoped. Bootstrap an org
       // before creating the carrier key used by these AK-01 assertions.
-      const orgRes = await request(app.getHttpServer())
-        .post('/organizations')
-        .set('Authorization', `Bearer ${accessToken}`)
-        .send({ name: 'Session AK Org' })
-        .expect(201)
+      const org = await prepareOrganization(app, accessToken, { name: 'Session AK Org' })
 
       const keyRes = await request(app.getHttpServer())
         .post('/api-keys')
         .set('Authorization', `Bearer ${accessToken}`)
-        .send({ name: 'Carrier', organizationId: orgRes.body.id, scopes: ['read:User'] })
+        .send({ name: 'Carrier', organizationId: org.id, scopes: ['read:User'] })
         .expect(201)
 
       apiKey = keyRes.body.key as string
@@ -1074,7 +867,7 @@ describe('Auth (e2e)', () => {
   describe('Full Authentication Flow', () => {
     it('login refresh and step-up keep ordinary signed issuance lifetimes', async () => {
       const credentials = { email: 'issuance@example.com', password: 'StrongP@ss123' }
-      await request(app.getHttpServer()).post('/auth/register').send(credentials).expect(201)
+      await prepareAccount(app, credentials)
       const login = await request(app.getHttpServer())
         .post('/auth/login')
         .send(credentials)
@@ -1096,44 +889,6 @@ describe('Auth (e2e)', () => {
         expect(signed.sid).toEqual(expect.any(String))
       }
     })
-
-    it('should complete: register → me → refresh → logout', async () => {
-      // Create agent to persist cookies throughout the flow
-      const agent = request.agent(app.getHttpServer())
-
-      // 1. Register (user is now authenticated)
-      const registerRes = await agent
-        .post('/auth/register')
-        .send({
-          email: 'flow@example.com',
-          password: 'FlowP@ss123',
-          name: 'Flow User',
-        })
-        .expect(201)
-
-      expect(registerRes.body.user.email).toBe('flow@example.com')
-      const accessToken = registerRes.body.accessToken
-
-      // 2. Get profile
-      const meRes = await request(app.getHttpServer())
-        .get('/auth/me')
-        .set('Authorization', `Bearer ${accessToken}`)
-        .expect(200)
-
-      expect(meRes.body.user.name).toBe('Flow User')
-
-      // 3. Refresh token (agent automatically sends cookie from register)
-      const refreshRes = await agent.post('/auth/refresh').expect(200)
-
-      expect(refreshRes.body.accessToken).toBeDefined()
-
-      // 4. Logout (agent automatically sends updated cookie from refresh)
-      await agent.post('/auth/logout').expect(204)
-
-      // Verify the current session is gone; rotated ancestors may remain for reuse detection
-      const sessions = await prisma.session.findMany()
-      expect(sessions.filter((session) => session.revokedAt === null)).toHaveLength(0)
-    })
   })
 
   describe('POST /auth/forgot-password', () => {
@@ -1147,7 +902,7 @@ describe('Auth (e2e)', () => {
     })
 
     it('should return same response for existing email (account enumeration prevention)', async () => {
-      await request(app.getHttpServer()).post('/auth/register').send({
+      await prepareAccount(app, {
         email: 'forgotpw@example.com',
         password: 'ForgotP@ss123',
       })
@@ -1161,7 +916,7 @@ describe('Auth (e2e)', () => {
     })
 
     it('should accept existing email with different casing', async () => {
-      await request(app.getHttpServer()).post('/auth/register').send({
+      await prepareAccount(app, {
         email: 'ForgotCase@Example.COM',
         password: 'ForgotP@ss123',
       })
@@ -1191,12 +946,12 @@ describe('Auth (e2e)', () => {
     beforeEach(async () => {
       tokenManager = app.get(TokenManagerService)
 
-      const response = await request(app.getHttpServer()).post('/auth/register').send({
+      const response = await prepareAccount(app, {
         email: userEmail,
         password: 'OldP@ss123',
       })
 
-      userId = response.body.user.id
+      userId = response.id
     })
 
     it('should reset password and return 204', async () => {
@@ -1272,12 +1027,12 @@ describe('Auth (e2e)', () => {
     beforeEach(async () => {
       tokenManager = app.get(TokenManagerService)
 
-      const response = await request(app.getHttpServer()).post('/auth/register').send({
+      const response = await prepareAccount(app, {
         email: userEmail,
         password: 'VerifyP@ss123',
       })
 
-      userId = response.body.user.id
+      userId = response.id
     })
 
     it('should verify email and return 204', async () => {
@@ -1312,7 +1067,7 @@ describe('Auth (e2e)', () => {
     it('should return same message for already-verified user', async () => {
       const tokenManager = app.get(TokenManagerService)
 
-      await request(app.getHttpServer()).post('/auth/register').send({
+      await prepareAccount(app, {
         email: 'alreadyverified@example.com',
         password: 'VerifiedP@ss123',
       })
@@ -1332,7 +1087,7 @@ describe('Auth (e2e)', () => {
     })
 
     it('should accept verification resend email with different casing', async () => {
-      await request(app.getHttpServer()).post('/auth/register').send({
+      await prepareAccount(app, {
         email: 'VerifyCase@Example.COM',
         password: 'VerifiedP@ss123',
       })
@@ -1362,10 +1117,7 @@ describe('Auth (e2e)', () => {
 
     it('should return 429 after 5 failed login attempts', async () => {
       const email = 'brute-block@example.com'
-      await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({ email, password })
-        .expect(201)
+      await prepareAccount(app, { email, password })
 
       for (let i = 0; i < 5; i++) {
         await request(app.getHttpServer())
@@ -1385,10 +1137,7 @@ describe('Auth (e2e)', () => {
 
     it('should reset counter after successful login', async () => {
       const email = 'brute-reset@example.com'
-      await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({ email, password })
-        .expect(201)
+      await prepareAccount(app, { email, password })
 
       // Fail 4 times — not yet blocked
       for (let i = 0; i < 4; i++) {
@@ -1410,10 +1159,7 @@ describe('Auth (e2e)', () => {
 
     it('should block even correct password after 5 failures', async () => {
       const email = 'brute-correct@example.com'
-      await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({ email, password })
-        .expect(201)
+      await prepareAccount(app, { email, password })
 
       // Trigger block with 5 failures
       for (let i = 0; i < 5; i++) {
@@ -1429,10 +1175,7 @@ describe('Auth (e2e)', () => {
 
     it('should share rate-limit counters across email casing variants', async () => {
       const email = 'brute-canonical@example.com'
-      await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({ email, password })
-        .expect(201)
+      await prepareAccount(app, { email, password })
 
       const variants = [
         'BRUTE-CANONICAL@example.com',
@@ -1454,18 +1197,12 @@ describe('Auth (e2e)', () => {
   })
 
   describe('Full Password Reset Flow', () => {
-    it('should complete: register → forgot-password → reset-password → login with new password', async () => {
+    it('should complete: forgot-password → reset-password → login with new password', async () => {
       const email = 'fullreset@example.com'
       const oldPassword = 'OldP@ss123'
       const newPassword = 'NewP@ss456'
 
-      // 1. Register
-      const registerRes = await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({ email, password: oldPassword })
-        .expect(201)
-
-      const userId = registerRes.body.user.id
+      const { id: userId } = await prepareAccount(app, { email, password: oldPassword })
 
       // 2. Request password reset (verifies silent-fail response)
       const forgotRes = await request(app.getHttpServer())
