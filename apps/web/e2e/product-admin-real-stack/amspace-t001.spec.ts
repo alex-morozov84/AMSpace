@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { expect, type Page, test } from '@playwright/test'
 
 import { directApi } from '../real-stack/credential-containment.helpers'
-import { postBrowserCredentials, probeRefusalEvidence } from '../real-stack/helpers'
+import { postBrowserCredentials } from '../real-stack/helpers'
 import { isProductHome, messages, messagesForLocale, productPath } from '../shared/product-settings'
 import { activeTarget, guardedSql } from '../support/managed-target.mjs'
 import { resetBrowserProbeDomainBudget } from '../support/mfa-domain-fixture.mjs'
@@ -23,6 +23,23 @@ async function signIn(page: Page, origin: string, email: string, locale?: 'en') 
   await page.getByLabel(auth.password, { exact: true }).fill(SETUP_PASSWORD)
   await page.getByRole('button', { name: auth.login, exact: true }).click()
   await page.waitForURL((url) => url.origin === origin && !url.pathname.endsWith('/login'))
+}
+
+async function expectStaffLoginDenied(page: Page, origin: string, email: string) {
+  await page.goto(origin + productPath('/login'))
+  await page.getByRole('textbox', { name: messages.auth.email, exact: true }).fill(email)
+  await page.getByLabel(messages.auth.password, { exact: true }).fill(SETUP_PASSWORD)
+  const result = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      new URL(response.url()).pathname.endsWith('/auth/login')
+  )
+  await page.getByRole('button', { name: messages.auth.login, exact: true }).click()
+  expect((await result).status()).toBe(403)
+  const profile = await page.request.get(origin + '/api/auth/me')
+  expect(profile.status()).toBe(401)
+  await page.goto(origin + productPath('/organizations'))
+  await expect(page).toHaveURL(/\/login(?:\?|$)/)
 }
 
 function mailLink(email: string, origin: string, path: string, button?: string): URL {
@@ -137,6 +154,8 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
       adminUserId: account.userId,
     })
     const setup = { organizationId: ids.organizationId, userId: account.userId }
+    await expectStaffLoginDenied(owner, staff, ownerEmail)
+    resetBrowserProbeDomainBudget()
     const before = portalSetupState(setup.organizationId)
     expect(setupCommand('portal-roles', setup)).toMatchObject({ status: 'configured' })
     const after = portalSetupState(setup.organizationId)
@@ -257,14 +276,10 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
       await expect(page).toHaveURL((url) => url.origin === product && isProductHome(url))
       await expect(page.locator('html')).toHaveAttribute('lang', 'ru')
       resetBrowserProbeDomainBudget()
-      await signIn(page, staff, guestEmail)
-      for (const path of ['/', '/organizations']) {
-        const response = await page.goto(staff + productPath(path))
-        const status = response?.status()
-        expect(status, status === 500 ? JSON.stringify(await probeRefusalEvidence()) : path).toBe(
-          404
-        )
-      }
+      await expectStaffLoginDenied(page, staff, guestEmail)
+      await page.goto(product + productPath())
+      await expect(page).toHaveURL((url) => url.origin === product && isProductHome(url))
+      await expect(page.locator('html')).toHaveAttribute('lang', 'ru')
     } finally {
       await separate.close()
     }

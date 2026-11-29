@@ -171,8 +171,7 @@ the final expiry check runs after all of them. If the account was
 committed but the response was lost, sign in or reset its password; do not replay
 registration blindly. A later reissue can leave an ordinary account without access.
 
-`AUTH_PUBLIC_SIGNUP_ENABLED=true` is the default. Set it to `false` to close
-ordinary email and new-account OAuth registration. Existing accounts can still
+AMSpace requires `AUTH_PUBLIC_SIGNUP_ENABLED=false`. Existing accounts can still
 sign in. Valid invitation signup remains available; invited OAuth additionally
 requires matching canonical provider email and current invite intent. Existing
 provider verification/linking rules apply. Telegram remains link-only. Read

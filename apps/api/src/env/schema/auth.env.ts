@@ -8,7 +8,7 @@ export const authEnv = z.object({
     .regex(/^[a-zA-Z0-9_-]{1,64}$/)
     .optional(),
   MFA_ENCRYPTION_KEYS: z.string().optional(),
-  AUTH_PUBLIC_SIGNUP_ENABLED: z.stringbool().default(true),
+  AUTH_PUBLIC_SIGNUP_ENABLED: z.stringbool().default(false),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
   JWT_ACCESS_EXPIRATION: z.string().default('15m'),
   JWT_REFRESH_DAYS: z.coerce.number().int().min(1).max(365).default(7),

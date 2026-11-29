@@ -160,10 +160,9 @@ For production files on the same VPS instead, use the
 
 ### Invitation signup and local browser configuration
 
-`AUTH_PUBLIC_SIGNUP_ENABLED` is passed to both backend process roles. Set it to
-`false` to close ordinary email/new-account OAuth signup while retaining valid
-invitation signup and existing-account login. The API enforces the decision;
-frontend visibility is a projection of that policy.
+AMSpace defaults to `AUTH_PUBLIC_SIGNUP_ENABLED=false`. Both backend process roles
+refuse to start with `true`. Valid invitation signup and existing-account login
+remain available.
 
 Invitation browser entry requires HTTPS by default. For local HTTP Compose only,
 set both `WEB_TRUSTED_ORIGINS` and `WEB_INVITATION_LOCAL_HTTP_ORIGIN` to the exact
@@ -949,13 +948,9 @@ tables without backfilling memberships or granting roles. Existing installations
 not adopted as initial setup. Runtime DML/default privileges must cover the new tables.
 Application rollback leaves these additive tables and completion facts intact.
 
-After explicit guarded seed, choose the independent signup and creation policies.
-A fixed company sets `ORG_SELF_SERVICE_CREATION_ENABLED=false` consistently on every
-API replica. In reference Compose, set it in the project `.env` or the file selected
-with `--env-file`; the common backend environment forwards it to `api` and `worker`.
-An omitted setting defaults to `true`. A one-off setup command using the `api`
-service inherits the same policy; it does not reconfigure existing API replicas.
-Roll out that policy consistently before admitting traffic or running initial setup.
+After explicit guarded seed, follow the [AMSpace first-launch guide](../product/access.md#настроить-первый-запуск).
+Both backend process roles default to `ORG_SELF_SERVICE_CREATION_ENABLED=false`
+and refuse to start with `true`.
 Approve [recipients and a send budget](../email/delivery.md#verify-delivery-on-a-deployed-stack)
 before creating an account or requesting recovery. Prepare an ordinary account,
 complete normal mailbox proof, then assign

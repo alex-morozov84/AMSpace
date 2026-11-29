@@ -42,8 +42,6 @@ const overridden = (value) =>
 export async function configuration(m) {
   assertOrganizationSetupFixture(m)
   const db = `postgresql://amcore:${m.dbPassword}@postgres:5432/amcore`
-  const closedCreationProfiles = ['organization-shop']
-  closedCreationProfiles.push('organization-establishment')
   // Optional SEO scenarios (docs/frontend/seo.md): set these in the shell that runs the stand
   // command to start the web service open to search engines. Empty means the default closed site.
   // The site origin must be https and trusted, so it is added to the trusted origins below.
@@ -63,15 +61,8 @@ export async function configuration(m) {
     // The browser-facing API origin of this stand, so a public avatar URL resolves.
     ...(m.origins.api && { STORAGE_PUBLIC_BASE_URL: `${m.origins.api}/api/v1/storage/public` }),
     EMAIL_PROVIDER: 'mock',
-    ...(m.fixtureProfile === 'amspace-t001' ? { AMSPACE_PORTAL_ENABLED: 'true' } : {}),
-    AUTH_PUBLIC_SIGNUP_ENABLED:
-      isOrganizationMailFixture(m) || m.fixtureProfile === closedSignupOAuthProfile
-        ? 'false'
-        : 'true',
-    ORG_SELF_SERVICE_CREATION_ENABLED:
-      isOrganizationMailFixture(m) || closedCreationProfiles.includes(m.fixtureProfile)
-        ? 'false'
-        : 'true',
+    AUTH_PUBLIC_SIGNUP_ENABLED: 'false',
+    ORG_SELF_SERVICE_CREATION_ENABLED: 'false',
     ...(isOrganizationMailFixture(m) ? { AMCORE_SETUP_MAIL_CAPTURE_KEY: m.mailCaptureKey } : {}),
     FRONTEND_URL: m.origins.product,
     PRODUCT_ADMIN_ORIGIN: m.origins.staff ?? '',
@@ -282,16 +273,6 @@ export function validateModel(m) {
         throw new Error('Setup fixture policy changed')
     }
   } else if (collector) throw new Error('Unexpected setup mail collector')
-  if (m.fixtureProfile === 'organization-shop') {
-    for (const name of ['api', 'worker']) {
-      const environment = m.model.services[name].environment
-      if (
-        environment.AUTH_PUBLIC_SIGNUP_ENABLED !== 'true' ||
-        environment.ORG_SELF_SERVICE_CREATION_ENABLED !== 'false'
-      )
-        throw new Error('Shop fixture policy changed')
-    }
-  }
   if (!/^[0-9a-f]{48}$/.test(m.dbPassword) || !/^[0-9a-f]{64}$/.test(m.jwtSecret))
     throw new Error('Invalid local credential encoding')
   const ports = Object.values(m.ports)

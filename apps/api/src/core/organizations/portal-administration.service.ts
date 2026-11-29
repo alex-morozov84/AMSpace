@@ -10,7 +10,6 @@ import {
 } from '@amcore/shared'
 
 import { ForbiddenException, NotFoundException } from '../../common/exceptions/index.js'
-import { EnvService } from '../../env/env.service.js'
 import { PrismaService } from '../../prisma/index.js'
 
 import { MemberRoleSetService } from './member-role-set.service.js'
@@ -29,13 +28,11 @@ function appsFor(orgId: string, ids: string[]): PortalApp[] {
 export class PortalAdministrationService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly env: EnvService,
     private readonly memberRoles: MemberRoleSetService
   ) {}
 
   async authorize(orgId: string, principal: RequestPrincipal): Promise<void> {
-    if (principal.type !== 'jwt' || !this.env.get('AMSPACE_PORTAL_ENABLED'))
-      throw new ForbiddenException()
+    if (principal.type !== 'jwt') throw new ForbiddenException()
     if ((await readPortalOrganizationId(this.prisma)) !== orgId) throw new ForbiddenException()
     await assertPortalOwner(this.prisma, orgId, principal.sub)
   }

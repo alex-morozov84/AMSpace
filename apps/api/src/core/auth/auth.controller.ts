@@ -240,6 +240,7 @@ export class AuthController {
   @ApiHeader({ name: 'X-Invitation-Continuation', required: false })
   @ApiOperation({
     summary: 'Login user; optional scoped invitation handoff requires explicit confirmation',
+    description: 'AMSpace returns 403 if a staff login does not belong to the portal owner.',
   })
   @SchemaResponses(
     {
@@ -373,6 +374,7 @@ export class AuthController {
   @UseGuards(OriginCheckGuard, RefreshTokenGuard)
   @ApiCookieAuth('cookie')
   @ApiOperation({ summary: 'Refresh access token' })
+  @ApiResponse({ status: 403, description: 'Only the AMSpace owner can refresh a staff session.' })
   @SchemaResponse({ type: RefreshResponseDto, status: 200, description: 'Access token refreshed' })
   @ApiConflictResponse({
     description: 'SESSION_CHANGED: current family, account version or browser binding changed',

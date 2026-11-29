@@ -5,7 +5,6 @@ import { Injectable } from '@nestjs/common'
 import { type PortalAccess, type PortalApp, portalAppSchema } from '@amcore/shared'
 
 import { ForbiddenException } from '../../common/exceptions/index.js'
-import { EnvService } from '../../env/env.service.js'
 import type { Prisma } from '../../generated/prisma/client.js'
 import { PrismaService } from '../../prisma/index.js'
 
@@ -46,18 +45,14 @@ export async function readPortalAccess(
 
 @Injectable()
 export class PortalAccessService {
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly env: EnvService
-  ) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   async read(userId: string): Promise<PortalAccess> {
-    const enabled = this.env.get('AMSPACE_PORTAL_ENABLED')
-    const organizationId = enabled ? await readPortalOrganizationId(this.prisma) : undefined
+    const organizationId = await readPortalOrganizationId(this.prisma)
     const access = organizationId
       ? await readPortalAccess(this.prisma, organizationId, userId)
       : { owner: false, apps: [] }
-    return { ...access, administrationAllowed: !enabled || access.owner }
+    return { ...access, administrationAllowed: access.owner }
   }
 }
 
@@ -69,6 +64,15 @@ export async function readPortalOrganizationId(
     select: { organizationId: true },
   })
   return result?.organizationId
+}
+
+export async function assertStaffSessionOwner(
+  db: Pick<Prisma.TransactionClient, 'organizationBootstrapResult' | 'orgMember'>,
+  userId: string
+): Promise<void> {
+  const organizationId = await readPortalOrganizationId(db)
+  if (!organizationId) throw new ForbiddenException('AMSpace owner access is required')
+  await assertPortalOwner(db, organizationId, userId)
 }
 
 export function isPortalAppRole(organizationId: string, id: string): boolean {
