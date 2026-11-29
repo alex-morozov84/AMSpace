@@ -36,7 +36,6 @@ describe('frontend proof and email-token destinations (e2e)', () => {
       PRODUCT_ADMIN_ORIGIN: adminOrigin,
       WEB_FRONTEND_CONTEXT_KEY: key,
       EMAIL_PROVIDER: 'mock',
-      AUTH_PUBLIC_SIGNUP_ENABLED: 'true',
     })) {
       previous.set(name, process.env[name])
       process.env[name] = value
@@ -54,12 +53,11 @@ describe('frontend proof and email-token destinations (e2e)', () => {
     await cleanDatabase(context.prisma, context.cache, context.throttlerStorage)
   })
 
-  async function register() {
-    const response = await request(context.app.getHttpServer())
-      .post('/auth/register')
-      .send({ email: 'destination@example.test', password: 'Test1234Secure' })
-      .expect(201)
-    return response.body.user.id as string
+  async function prepareAccount() {
+    const email = 'destination@example.test'
+    const user = await context.prisma.user.create({ data: { email, emailCanonical: email } })
+    await context.app.get(TokenManagerService).generateEmailVerificationToken(user.id)
+    return user.id
   }
 
   it.each([
@@ -86,8 +84,8 @@ describe('frontend proof and email-token destinations (e2e)', () => {
     expect(await context.prisma.session.count()).toBe(0)
   })
 
-  it('retains native issuance defaults and binds browser password recovery to admin', async () => {
-    const id = await register()
+  it('defaults verification tokens to site and binds browser password recovery to admin', async () => {
+    const id = await prepareAccount()
     const initial = await context.prisma.emailVerificationToken.findFirstOrThrow({
       where: { userId: id },
     })
@@ -106,7 +104,7 @@ describe('frontend proof and email-token destinations (e2e)', () => {
   })
 
   it('refuses another browser surface without consuming a reset token', async () => {
-    const id = await register()
+    const id = await prepareAccount()
     const token = await context.app.get(TokenManagerService).generatePasswordResetToken(id, admin)
     const body = { token: token.token, password: 'New1234Secure' }
     await request(context.app.getHttpServer())
@@ -128,7 +126,7 @@ describe('frontend proof and email-token destinations (e2e)', () => {
   })
 
   it('keeps legacy site verification and explicit native admin-token consumption compatible', async () => {
-    const id = await register()
+    const id = await prepareAccount()
     const tokens = context.app.get(TokenManagerService)
     const legacy = await tokens.generateEmailVerificationToken(id)
     await request(context.app.getHttpServer())

@@ -1,20 +1,14 @@
 import { expect, test } from '@playwright/test'
 
 import { isProductHome, messages, productPath } from '../shared/product-settings'
+import { preparePasswordAccount } from '../support/password-account'
 
-import { loginViaUi, registerViaUi, signOutViaUi, uniqueEmail } from './helpers'
+import { loginViaUi, signOutViaUi, TEST_PASSWORD, uniqueEmail } from './helpers'
 
-/**
- * Real registration and second login traverse the BFF, API and Redis session vault.
- *
- * Deliberately registers with no `name` — `registerSchema`'s `name` is
- * optional. Successful registration and login confirm the field can be omitted.
- */
-test('register creates an account, lands on the dashboard, logs out and authenticates the same account again', async ({
-  page,
-}) => {
+test('a prepared portal account can log out and sign in again', async ({ page }) => {
   const email = uniqueEmail('register-logout')
-  await registerViaUi(page, email)
+  await preparePasswordAccount(email, TEST_PASSWORD)
+  await loginViaUi(page, email)
 
   await expect(page).toHaveURL(isProductHome)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(messages.portal.applications)

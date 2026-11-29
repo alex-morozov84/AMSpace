@@ -445,7 +445,10 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiSecurity('apiKeyBearer')
   @ApiProtectionUnavailable('API key')
-  @ApiOperation({ summary: 'Get current user profile' })
+  @ApiOperation({
+    summary: 'Get current user profile',
+    description: 'An AMSpace staff session requires a current portal owner grant.',
+  })
   @SchemaResponse({ type: ProfileResponseDto, status: 200, description: 'Current user profile' })
   async me(@CurrentUser() user: RequestPrincipal): Promise<ProfileResponse> {
     const profile = await this.authService.getUserById(user.sub)
