@@ -6,14 +6,11 @@ import { expect, test } from '@playwright/test'
 
 import { expectNoAxeViolations } from '../shared/axe'
 import { activeTarget } from '../support/managed-target.mjs'
+import { prepareOrganization, preparePortalOwner } from '../support/organization-fixture'
 
 import { directApi } from './credential-containment.helpers'
-import {
-  browserCredentialRequest,
-  ensureAdministrationSession,
-  TEST_PASSWORD,
-  uniqueEmail,
-} from './helpers'
+import { signInPreparedBrowserAccount } from './helpers'
+import { ensureAdministrationSession, TEST_PASSWORD, uniqueEmail } from './helpers'
 import { organizationUi } from './organization-context.helpers'
 
 // Uses only an isolated managed stand and newly created accounts.
@@ -27,16 +24,10 @@ test('manager presentation: themes, reduced motion, CSS zoom and keyboard dismis
   )
   const t = c.organizationInvitations
   const email = uniqueEmail('presentation-owner')
-  expect(
-    (
-      await browserCredentialRequest(context.request, '/api/auth/register', {
-        headers: { origin: target.origins.product },
-        data: { email, password: TEST_PASSWORD },
-      })
-    ).status()
-  ).toBe(201)
+  expect((await signInPreparedBrowserAccount(context.request, email)).status()).toBe(200)
   const login = await directApi('auth/login', { email, password: TEST_PASSWORD })
-  const org = await directApi('organizations', { name: 'Presentation proof' }, login.accessToken)
+  const org = prepareOrganization(login.user.id, 'Presentation proof')
+  preparePortalOwner(login.user.id, org.id)
   await ensureAdministrationSession(context, email)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   for (const theme of ['light', 'dark'] as const) {

@@ -146,9 +146,8 @@ COMPOSE_WEB_IPV4=172.30.240.10
 ```
 
 Also set the email keys from the [Email](../email/README.md) guide
-(`EMAIL_PROVIDER`, the provider key and `EMAIL_FROM`), and decide
-`ORG_SELF_SERVICE_CREATION_ENABLED` before the site takes traffic
-([Initial organization](deployment.md#initial-organization-and-administrator)).
+(`EMAIL_PROVIDER`, the provider key and `EMAIL_FROM`). Set up the first organization
+before the site takes traffic ([Initial organization](deployment.md#initial-organization-and-administrator)).
 For S3 storage instead of local files, see
 [Deployment & migrations](deployment.md#managed--vps-db-and-remote-redis-with-s3).
 

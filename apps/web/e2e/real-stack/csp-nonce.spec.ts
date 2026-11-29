@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 import { waitForAnimationsToFinish } from '../shared/axe'
 import { isProductHome, messages, productPath } from '../shared/product-settings'
 
-import { registerViaUi, uniqueEmail } from './helpers'
+import { prepareAndSignIn, uniqueEmail } from './helpers'
 
 /** Check enforcing CSP against the production standalone server, including real navigation. */
 test('production build: no CSP violations during normal navigation', async ({ page }) => {
@@ -69,8 +69,9 @@ test('production build: the authenticated dashboard (sidebar style= attributes i
     })
   })
 
-  await registerViaUi(page, uniqueEmail('csp-dashboard'), { name: 'E2E Test' })
+  await prepareAndSignIn(page, uniqueEmail('csp-dashboard'), { name: 'E2E Test' })
   await expect(page).toHaveURL(isProductHome)
+  await page.goto(productPath('/settings/sessions'))
   await page.waitForLoadState('networkidle')
 
   // Also exercises the mobile Sheet variant (a second, structurally

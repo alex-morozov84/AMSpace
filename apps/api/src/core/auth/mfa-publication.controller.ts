@@ -74,6 +74,7 @@ export class MfaPublicationController {
   @ApiOperation({
     summary:
       'Publish only the exact retained pending credentials; never create an ordinary request actor',
+    description: 'AMSpace returns 403 when a staff session would be published for a non-owner.',
   })
   @SchemaResponse({ type: AcknowledgedDto, status: 200 })
   async acknowledge(

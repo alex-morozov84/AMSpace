@@ -251,6 +251,10 @@ const EXPECTED: Record<string, Expected> = {
     kind: 'none',
   },
   // invites
+  'get /organizations/{orgId}/portal': { status: '200', kind: 'json' },
+  'post /organizations/{orgId}/portal/invitations': { status: '202', kind: 'json' },
+  'patch /organizations/{orgId}/portal/members/{userId}': { status: '204', kind: 'none' },
+  'get /portal/access': { status: '200', kind: 'json' },
   'get /organizations/{orgId}/invites': { status: '200', kind: 'json' },
   'delete /organizations/{orgId}/invites/{inviteId}': { status: '204', kind: 'none' },
   // notifications (Arc A.6 — feed/preferences/master-toggle)
@@ -1220,6 +1224,15 @@ describe('OpenAPI success surface (e2e)', () => {
     expect(op.responses['409']).toMatchObject({
       description: expect.stringContaining('MEMBER_ROLES_CONFLICT'),
     })
+  })
+
+  it('documents AMSpace invitation conflicts and missing members', () => {
+    expect(
+      document.paths['/organizations/{orgId}/portal/invitations']?.post?.responses
+    ).toHaveProperty('409')
+    expect(
+      document.paths['/organizations/{orgId}/portal/members/{userId}']?.patch?.responses
+    ).toHaveProperty('404')
   })
 
   it('documents the bearer-only background-work queue summary away from the Bull Board path', () => {

@@ -32,12 +32,20 @@ export async function executeSetupCommand(m, input) {
     m.fixtureProfile === 'organization-establishment' &&
     input.command === 'diagnostics' &&
     Object.keys(input).length === 1
-  if (!previewDiagnostics && (m.purpose !== 'e2e' || !isOrganizationMailFixture(m)))
+  const portalPreview = m.purpose === 'preview' && m.fixtureProfile === 'amspace-t001'
+  if (
+    !previewDiagnostics &&
+    !portalPreview &&
+    (m.purpose !== 'e2e' || !isOrganizationMailFixture(m))
+  )
     throw new Error('Wrong setup fixture')
   if (usesResendMailFixture(m) && input.command !== 'prepare-account')
     throw new Error('Provisioning fixture allows only prerequisite account preparation')
   await dataAdmission(m)
-  const schemas = () => createRequire(join(m.snapshot, 'apps/api/package.json'))('@amcore/shared')
+  const schemas = () =>
+    createRequire(join(portalPreview ? m.worktree : m.snapshot, 'apps/api/package.json'))(
+      '@amcore/shared'
+    )
   let args
   if (input.command === 'status' && Object.keys(input).length === 1) args = ['status']
   else if (input.command === 'diagnostics' && Object.keys(input).length === 1) args = []
@@ -60,6 +68,15 @@ export async function executeSetupCommand(m, input) {
       '--admin-user-id',
       data.adminUserId,
     ]
+  } else if (input.command === 'portal-roles' && m.fixtureProfile === 'amspace-t001') {
+    const { organizationId, userId } = input.input ?? {}
+    if (
+      ![organizationId, userId].every(
+        (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id)
+      )
+    )
+      throw new Error('Invalid portal fixture identities')
+    args = ['portal-roles', '--organization-id', organizationId, '--user-id', userId]
   } else throw new Error('Unsupported setup fixture command')
   const candidates = []
   for (const id of m.resources.container) {

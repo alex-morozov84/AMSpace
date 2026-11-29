@@ -133,6 +133,11 @@ async function execute() {
     await printOperatorCode(await load(id))
     return
   }
+  if (action === 'amspace-mail') {
+    const { printPreviewMailLink } = await import('./stand/amspace-preview.mjs')
+    await printPreviewMailLink(await load(id), value('--email'))
+    return
+  }
   if (action === 'closeout') {
     const { closeout } = await import('./stand/closeout.mjs')
     await closeout()
@@ -149,8 +154,9 @@ async function execute() {
   if (args.includes('--proxy-smoke') && topology !== 'host')
     throw new Error('Proxy smoke unavailable in this fork')
   const watch =
-    action === 'preview' || (action === 'up' && Boolean(value('--local-dispatch-token')))
-  if (action === 'preview') await engine({ watch: true })
+    (action === 'preview' && value('--profile') !== 'amspace-t001') ||
+    (action === 'up' && Boolean(value('--local-dispatch-token')))
+  if (action === 'preview' && watch) await engine({ watch: true })
   const held = await lease(id, action).catch((error) => {
     if (action !== 'down') throw error
     throw new Error(`${error.message}. Stop Watch in its terminal first if it is running.`, {
@@ -198,7 +204,9 @@ async function execute() {
         action === 'e2e' && lane === 'mocked',
         action === 'preview'
           ? value('--profile', 'default')
-          : (fixture ??
+          : watch
+            ? 'amspace-t001'
+            : (fixture ??
               (lane === 'product-admin-real-stack' ? 'product-admin-three-host' : undefined)),
         (allocated) => {
           m = allocated
@@ -237,8 +245,11 @@ async function execute() {
     } else if (action === 'preview') {
       const { preview } = await import('./stand/preview.mjs')
       await preview(m, value('--profile', 'default'))
-    } else if (watch) console.log(localSummary(m))
-    else console.log(`Stand ${id}: ${m.origins.product}`)
+    } else if (watch) {
+      const { previewAmspace } = await import('./stand/amspace-preview.mjs')
+      await previewAmspace(m)
+      console.log(localSummary(m))
+    } else console.log(`Stand ${id}: ${m.origins.product}`)
     if (watch) await watchStand(m)
   } finally {
     await stopChildren()

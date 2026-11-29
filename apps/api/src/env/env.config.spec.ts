@@ -26,6 +26,22 @@ const configuredEnvironment = () =>
   }).compile()
 
 describe('validated environment through Nest Config', () => {
+  it.each(['AUTH_PUBLIC_SIGNUP_ENABLED', 'ORG_SELF_SERVICE_CREATION_ENABLED'])(
+    'refuses explicit true for %s at startup',
+    (parameter) => {
+      expect(() =>
+        envConfigOptions.validate!({
+          DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/amcore',
+          REDIS_URL: 'redis://localhost:6379',
+          JWT_SECRET: 'fake-test-secret-at-least-32-characters',
+          FRONTEND_URL: 'http://localhost:3002',
+          NODE_ENV: 'test',
+          [parameter]: 'true',
+        })
+      ).toThrow(parameter)
+    }
+  )
+
   it.each(['', '12345'])('preserves the parsed heap override %p', async (raw) => {
     const previous = process.env.HEALTH_MEMORY_HEAP_BYTES
     let module: TestingModule | undefined

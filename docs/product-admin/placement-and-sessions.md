@@ -133,7 +133,9 @@ selects another organization to recover from a refused deep link.
 Old organization and own-key page addresses issue 308 redirects to the configured
 public admin address. Only supported list filters survive. Existing site login,
 sessions and previously issued root email/invitation links retain their site flow.
-New organization invitations target admin. Direct native API clients can retain
+Standard organization invitations target admin. AMSpace application invitations
+created from **Users and invitations** target the main portal, including on
+reissue. Direct native API clients can retain
 their existing token/cookie contract; the confidential web proof is not an auth grant.
 
 Changing placement invalidates new frontend-bound invitation/token/OAuth state.

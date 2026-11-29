@@ -32,6 +32,13 @@ const config = defineConfig({
   projects: [{ name: 'product-admin-real-stack', use: { ...devices['Desktop Chrome'] } }],
 })
 
+if (activeTarget().fixtureProfile === 'amspace-t001') {
+  config.testMatch = '**/amspace-t001.spec.ts'
+  config.timeout = 180_000
+  // Initial organization setup is single-use for this database.
+  config.retries = 0
+}
+
 if (['support-mail-path', 'support-mail-host'].includes(activeTarget().fixtureProfile ?? '')) {
   config.testMatch = '**/console-support-mail.spec.ts'
   config.retries = 0

@@ -31,7 +31,8 @@ describe('MemberService', () => {
     Pick<OrganizationsService, 'bumpAclVersion' | 'bumpAclVersionTx' | 'invalidateAclVersion'>
   >
 
-  const mockMember: OrgMember = {
+  const mockMember: OrgMember & { roles: [] } = {
+    roles: [],
     id: 'member-1',
     userId: 'user-2',
     organizationId: 'org-1',

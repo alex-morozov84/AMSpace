@@ -1,7 +1,12 @@
 import { Injectable } from '@nestjs/common'
 import { PinoLogger } from 'nestjs-pino'
 
-import { coerceSupportedLocale, localizedFrontendUrl, productAdminPath } from '@amcore/shared'
+import {
+  coerceSupportedLocale,
+  type FrontendDestination,
+  localizedFrontendUrl,
+  productAdminPath,
+} from '@amcore/shared'
 
 import { EnvService } from '../../env/env.service.js'
 import { EmailService } from '../../infrastructure/email/index.js'
@@ -12,6 +17,7 @@ import {
 
 /** Ephemeral issuance-time display snapshot; never persisted or queued with its secret. */
 export type InvitationMailSnapshot = {
+  frontend?: FrontendDestination
   email: string
   token: string
   roleNames: string[]
@@ -30,15 +36,17 @@ export class InvitationEmailService {
     private readonly logger: PinoLogger
   ) {}
 
-  destination(): BrowserFrontendContext {
+  destination(frontend: FrontendDestination = 'admin'): BrowserFrontendContext {
     return {
-      frontend: 'admin' as const,
+      frontend,
       placementFingerprint: resolveFrontendPlacement(this.env).placementFingerprint,
     }
   }
 
   async dispatch(mail: InvitationMailSnapshot): Promise<void> {
     const locale = coerceSupportedLocale(mail.locale)
+    const site = mail.frontend === 'site'
+    const placement = resolveFrontendPlacement(this.env)
     await this.email.sendOrgInviteEmail(mail.email, {
       orgName: mail.orgName,
       inviterName: mail.inviterName,
@@ -48,9 +56,9 @@ export class InvitationEmailService {
       expiresInDays: 7,
       locale,
       acceptUrl: localizedFrontendUrl(
-        resolveFrontendPlacement(this.env).admin,
+        site ? placement.site : placement.admin,
         locale,
-        productAdminPath('/invite/accept'),
+        site ? '/invite/accept' : productAdminPath('/invite/accept'),
         {
           token: mail.token,
         }

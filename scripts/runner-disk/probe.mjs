@@ -33,6 +33,7 @@ export function probe(
       'setup-cli',
       'setup-console',
       'staff-invitation',
+      'amspace-t001',
       'support-mail-path',
       'support-mail-host',
     ].includes(lane)

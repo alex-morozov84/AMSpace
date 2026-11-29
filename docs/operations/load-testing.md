@@ -1,5 +1,8 @@
 # Load testing
 
+Run this reference measurement from an AMCore starter checkout. The fixture expects
+organization self-service, which AMSpace disables.
+
 This guide repeats the reference measurement in [Capacity](capacity.md) on a host you
 control, with the same traffic mix, steps and result rules. Use it when a trigger in
 [Capacity → When to measure again](capacity.md#when-to-measure-again) applies, or before

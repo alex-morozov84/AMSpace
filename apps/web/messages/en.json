@@ -1,4 +1,26 @@
 {
+  "portal": {
+    "applications": "Applications",
+    "finance": "Finance",
+    "numismatics": "Numismatics",
+    "empty": "You do not have access to any applications yet.",
+    "placeholder": "This application is being prepared.",
+    "administration": "Users and invitations",
+    "email": "Email address",
+    "members": "Users",
+    "invitations": "Invitations",
+    "pending": "Pending",
+    "accepted": "Accepted",
+    "expired": "Expired",
+    "revoked": "Revoked",
+    "saved": "Access saved.",
+    "inviteRecorded": "Invitation recorded.",
+    "inviteNextStep": "The recipient can accept the invitation using the link in the email.",
+    "accessChanged": "This member’s access changed. Load the current access before editing it.",
+    "reloadAccess": "Load current access",
+    "saveAccess": "Save access",
+    "sendInvite": "Send invitation"
+  },
   "productAdmin": {
     "visitSite": "Go to website",
     "unavailableTitle": "Page unavailable",

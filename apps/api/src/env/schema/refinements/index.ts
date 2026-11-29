@@ -11,4 +11,16 @@ export { injectWebhookSecrets } from './webhook-secrets.js'
 export function crossFieldRules(env: EnvResolved, ctx: RefinementCtx): void {
   providerRules(env, ctx)
   resourceRules(env, ctx)
+  if (env.AUTH_PUBLIC_SIGNUP_ENABLED)
+    ctx.addIssue({
+      code: 'custom',
+      path: ['AUTH_PUBLIC_SIGNUP_ENABLED'],
+      message: 'AMSpace requires invitation-only registration',
+    })
+  if (env.ORG_SELF_SERVICE_CREATION_ENABLED)
+    ctx.addIssue({
+      code: 'custom',
+      path: ['ORG_SELF_SERVICE_CREATION_ENABLED'],
+      message: 'AMSpace requires trusted initial organization setup',
+    })
 }

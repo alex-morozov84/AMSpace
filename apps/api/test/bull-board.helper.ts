@@ -1,8 +1,10 @@
 import { getQueueToken } from '@nestjs/bullmq'
 import type { INestApplication } from '@nestjs/common'
+import * as argon2 from 'argon2'
 import { type Job, Queue, Worker } from 'bullmq'
 import IORedis from 'ioredis'
-import request from 'supertest'
+
+import { DEFAULT_LOCALE } from '@amcore/shared'
 
 import type { PrismaService } from '../src/prisma'
 
@@ -18,22 +20,24 @@ export function queueOf(app: INestApplication, name: string): Queue {
   return app.get<Queue>(getQueueToken(name), { strict: false })
 }
 
-/** Register/promote a fixture, then perform password + MFA and exact publication. */
+/** Prepare a test operator, then perform password + MFA and exact publication. */
 export async function superAdminSession(
   app: INestApplication,
   prisma: PrismaService,
   email = 'board-admin@example.com',
   prefix = ''
 ): Promise<{ cookie: string; accessToken: string }> {
-  const res = await request(app.getHttpServer())
-    .post(`${prefix}/auth/register`)
-    .send({ email, password: 'StrongP@ss123' })
-    .expect(201)
-  await prisma.user.update({
-    where: { id: res.body.user.id as string },
-    data: { systemRole: 'SUPER_ADMIN' },
+  const password = 'StrongP@ss123'
+  const user = await prisma.user.create({
+    data: {
+      email,
+      emailCanonical: email.toLowerCase(),
+      passwordHash: await argon2.hash(password),
+      locale: DEFAULT_LOCALE,
+      systemRole: 'SUPER_ADMIN',
+    },
   })
-  return protectedSession(app, prisma, res.body.user.id as string, email, 'StrongP@ss123', prefix)
+  return protectedSession(app, prisma, user.id, email, password, prefix)
 }
 
 export async function superAdminCookie(

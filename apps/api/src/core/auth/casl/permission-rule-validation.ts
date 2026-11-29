@@ -172,6 +172,11 @@ function logicalChild(
 }
 
 export function validatePermissionRule(dto: PermissionWriteInput): void {
+  if (dto.subject === Subject.FinanceApp || dto.subject === Subject.NumismaticsApp) {
+    if (dto.action !== Action.Read || dto.conditions != null || dto.fields?.length)
+      fail('PERMISSION_RULE_UNSUPPORTED')
+    return
+  }
   if (dto.subject === Subject.TeamAccess) {
     if (
       dto.action !== Action.Manage ||

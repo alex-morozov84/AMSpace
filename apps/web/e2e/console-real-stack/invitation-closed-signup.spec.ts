@@ -1,6 +1,4 @@
-import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { join } from 'node:path'
 
 import { DEFAULT_LOCALE, localizedFrontendUrl } from '@amcore/shared'
@@ -16,6 +14,7 @@ import {
 } from '../real-stack/helpers'
 import { inviteRecipient, membershipCount } from '../real-stack/invitation-recipient.helpers'
 import { activeTarget, guardedSql } from '../support/managed-target.mjs'
+import { preparePasswordAccount } from '../support/password-account'
 
 test.skip(
   activeTarget().fixtureProfile !== 'console-closed-signup-oauth',
@@ -52,15 +51,8 @@ test('deployed closed signup: reject new email/OAuth, allow existing login and i
   const c = JSON.parse(
     readFileSync(join(target.snapshot, `apps/web/messages/${DEFAULT_LOCALE}.json`), 'utf8')
   )
-  const email = 'closed-existing@e2e.amcore.test'
-  const argon = createRequire(join(target.snapshot, 'apps/api/package.json'))('argon2')
-  const hash = await argon.hash(TEST_PASSWORD)
-  expect(
-    guardedSql(
-      `INSERT INTO core.users(id,email,"emailCanonical","emailVerified","passwordHash","updatedAt") VALUES(:'id',:'email',:'email',true,:'hash',now());`,
-      { id: randomUUID(), email, hash }
-    )
-  ).toContain('INSERT 0 1')
+  const email = uniqueEmail('closed-existing')
+  await preparePasswordAccount(email, TEST_PASSWORD)
   const register = await postBrowserCredentials(
     context.request,
     target.origins.product,

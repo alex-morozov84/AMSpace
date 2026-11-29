@@ -7,14 +7,11 @@ import { expect, test } from '@playwright/test'
 
 import { expectNoAxeViolations } from '../shared/axe'
 import { activeTarget, guardedSql } from '../support/managed-target.mjs'
+import { prepareOrganization, preparePortalOwner } from '../support/organization-fixture'
 
 import { directApi } from './credential-containment.helpers'
-import {
-  browserCredentialRequest,
-  ensureAdministrationSession,
-  TEST_PASSWORD,
-  uniqueEmail,
-} from './helpers'
+import { signInPreparedBrowserAccount } from './helpers'
+import { ensureAdministrationSession, TEST_PASSWORD, uniqueEmail } from './helpers'
 import { organizationUi } from './organization-context.helpers'
 
 // Real BFF, real API, real browser: the access explanation of a member who holds the built-in ADMIN
@@ -31,13 +28,10 @@ test('member access: roles, decisions, a veto with its cause, a failed read and 
   const t = catalogue.memberAccess
   const capabilities = catalogue.organizationRoles.capabilities
   const email = uniqueEmail('member-access')
-  const registration = await browserCredentialRequest(context.request, '/api/auth/register', {
-    headers: { origin: target.origins.product },
-    data: { email, password: TEST_PASSWORD },
-  })
-  expect(registration.status()).toBe(201)
+  const registration = await signInPreparedBrowserAccount(context.request, email)
+  expect(registration.status()).toBe(200)
   const login = await directApi('auth/login', { email, password: TEST_PASSWORD })
-  const org = await directApi('organizations', { name: 'Access browser proof' }, login.accessToken)
+  const org = prepareOrganization(login.user.id, 'Access browser proof')
   const id = (label: string) => `c${randomUUID().replaceAll('-', '').slice(0, 24)}${label}`
   guardedSql(
     `INSERT INTO core.roles (id, name, "organizationId", "isSystem") VALUES (:'role', 'Auditor', :'org', false);
@@ -66,6 +60,7 @@ test('member access: roles, decisions, a veto with its cause, a failed read and 
   }
   const failures: string[] = []
   page.on('pageerror', (error) => failures.push(error.name))
+  preparePortalOwner(login.user.id, org.id)
   await ensureAdministrationSession(context, email)
   await page.goto(organizationUi(DEFAULT_LOCALE).url(`/${org.id}/members`))
   await openAccess()

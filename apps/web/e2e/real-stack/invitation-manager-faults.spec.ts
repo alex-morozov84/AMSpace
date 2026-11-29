@@ -6,11 +6,15 @@ import { expect, type Route, test } from '@playwright/test'
 
 import { activeTarget } from '../support/managed-target.mjs'
 import { resetBrowserProbeDomainBudget } from '../support/mfa-domain-fixture.mjs'
+import { prepareOrganization, preparePortalOwner } from '../support/organization-fixture'
+import { preparePasswordAccount } from '../support/password-account'
 
 import { directApi } from './credential-containment.helpers'
+import { signInPreparedBrowserAccount } from './helpers'
 import {
   browserCredentialRequest,
   ensureAdministrationSession,
+  logoutViaApi,
   productAdministrationOrigin,
   TEST_PASSWORD,
   uniqueEmail,
@@ -25,20 +29,14 @@ for (const locale of SERVED_LOCALES)
     test.setTimeout(180000)
     const target = activeTarget()
     const ownerEmail = uniqueEmail('manager-fault-owner')
-    expect(
-      (
-        await browserCredentialRequest(context.request, '/api/auth/register', {
-          headers: { origin: target.origins.product },
-          data: { email: ownerEmail, password: TEST_PASSWORD },
-        })
-      ).status()
-    ).toBe(201)
+    expect((await signInPreparedBrowserAccount(context.request, ownerEmail)).status()).toBe(200)
     const login = await directApi('auth/login', { email: ownerEmail, password: TEST_PASSWORD })
-    const org = await directApi('organizations', { name: 'Manager fault proof' }, login.accessToken)
+    const org = prepareOrganization(login.user.id, 'Manager fault proof')
     const t = JSON.parse(
       readFileSync(join(target.snapshot, `apps/web/messages/${locale}.json`), 'utf8')
     ).organizationInvitations
     const email = uniqueEmail('manager-dirty')
+    preparePortalOwner(login.user.id, org.id)
     await ensureAdministrationSession(context, ownerEmail)
     await page.goto(organizationUi(locale).url(`/${org.id}/invites`))
     const invite = page.getByRole('button', { name: t.invite, exact: true, includeHidden: true })
@@ -205,6 +203,10 @@ for (const locale of SERVED_LOCALES)
     await expect(invite).toBeEnabled()
     expect(sends).toBe(1)
     await page.unroute(primaryRoute, lose)
+    const replacement = uniqueEmail('replacement-session')
+    const staffOrigin = productAdministrationOrigin()
+    const separateAdministration = staffOrigin !== target.origins.product
+    await preparePasswordAccount(replacement, TEST_PASSWORD, { emailVerified: false })
     // Delay a real successful acknowledgment until another login has retired this context.
     let finish!: () => void
     const late = new Promise<void>((resolve) => {
@@ -235,27 +237,17 @@ for (const locale of SERVED_LOCALES)
     await commit
     const heldRequest = await latePost
     const browserResponse = heldRequest.response()
-    const replacement = uniqueEmail('replacement-session')
-    expect(
-      (
-        await browserCredentialRequest(context.request, '/api/auth/register', {
-          headers: { origin: target.origins.product },
-          data: { email: replacement, password: TEST_PASSWORD },
-        })
-      ).status()
-    ).toBe(201)
-    const staffOrigin = productAdministrationOrigin()
-    if (staffOrigin !== target.origins.product) {
-      const replaced = await browserCredentialRequest(
-        context.request,
-        '/api/product-admin/auth/login',
-        {
-          headers: { origin: staffOrigin },
-          data: { email: replacement, password: TEST_PASSWORD },
-        }
-      )
-      expect(replaced.status()).toBe(200)
-    }
+    if (separateAdministration)
+      await logoutViaApi(context.request, staffOrigin, '/api/product-admin/auth/logout')
+    else
+      expect(
+        (
+          await browserCredentialRequest(context.request, '/api/auth/login', {
+            headers: { origin: target.origins.product },
+            data: { email: replacement, password: TEST_PASSWORD },
+          })
+        ).status()
+      ).toBe(200)
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await expect(page.getByText(t.denied, { exact: true })).toBeVisible()
     finish()
@@ -267,6 +259,17 @@ for (const locale of SERVED_LOCALES)
       binding: heldRequest.headers()['x-amcore-context-session'],
       data: { status: 'invited' },
     })
+    if (separateAdministration) {
+      const denied = await browserCredentialRequest(
+        context.request,
+        '/api/product-admin/auth/login',
+        {
+          headers: { origin: staffOrigin },
+          data: { email: replacement, password: TEST_PASSWORD },
+        }
+      )
+      expect(denied.status()).toBe(403)
+    }
     // Transport/body completion does not certify the hidden manager continuation.
     await expect(page.getByText(t.denied, { exact: true })).toBeVisible()
     await expect(dialog).toHaveCount(0)

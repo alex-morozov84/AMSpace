@@ -25,7 +25,9 @@ import { TokenManagerService } from '../src/core/auth/token-manager.service.js'
 import { invitationSecretHash } from '../src/core/invitations/invitation-credential.js'
 import { EnvService } from '../src/env/env.service.js'
 
+import { prepareAccount } from './account-fixture'
 import { cleanDatabase, type E2ETestContext, setupE2ETest, teardownE2ETest } from './helpers.js'
+import { prepareInvitedSignup } from './invited-signup.fixture'
 
 const password = '<fake-valid-http-password-Long123!>'
 const key = '<fake-password-http-browser-transport-key-at-least-32>'
@@ -72,12 +74,8 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
     request(context.app.getHttpServer())
       .get('/auth/me')
       .set('Authorization', `Bearer ${accessToken}`)
-  async function register() {
-    const response = await request(context.app.getHttpServer())
-      .post('/auth/register')
-      .send({ email, password })
-      .expect(201)
-    return response.body.user.id as string
+  async function prepareUser() {
+    return (await prepareAccount(context.app, { email, password })).id
   }
   async function registrationProposal() {
     const bootstrap = await request(context.app.getHttpServer())
@@ -105,55 +103,29 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
       },
     }
   }
-  it('browser registration commits account, pending family/session and verification token before exact publication', async () => {
-    const { intent, headers } = await registrationProposal()
-    const created = await request(context.app.getHttpServer())
-      .post('/auth/register')
-      .set(headers)
-      .send({ email, password })
-      .expect(201)
-    expect(created.body.publication).toMatchObject({
-      continuation: intent.continuation,
-      operationId: intent.operationId,
-    })
-    expect(await context.prisma.session.count({ where: { userId: created.body.user.id } })).toBe(1)
-    expect(
-      await context.prisma.authSessionFamily.findUnique({
-        where: { id: created.body.publication.familyId },
-      })
-    ).toMatchObject({ publicationState: 'pending' })
-    expect(
-      await context.prisma.emailVerificationToken.count({ where: { userId: created.body.user.id } })
-    ).toBe(1)
-    headers[BROWSER_AUTH_HEADERS.generation] = String(created.body.publication.browser.generation)
-    await me(created.body.accessToken).set(headers).expect(401)
-    await pendingCall(context, 'publication/acknowledge', intent.continuation)
-      .set(headers)
-      .send({
-        purpose: 'login',
-        operationId: intent.operationId,
-        vaultBinding: intent.vaultBinding,
-        receipt: null,
-        accessToken: created.body.accessToken,
-      })
-      .expect(200)
-    await me(created.body.accessToken).set(headers).expect(200)
-  })
-  it('browser registration rolls every authority write back when verification-token creation fails', async () => {
+
+  it('invited browser registration rolls every authority write back when verification-token creation fails', async () => {
     const { headers } = await registrationProposal()
+    const invitation = await prepareInvitedSignup(context.prisma, email)
     const failure = jest
       .spyOn(context.app.get(TokenManagerService), 'generateEmailVerificationToken')
       .mockRejectedValueOnce(new Error('fake-registration-token-failure'))
-    await request(context.app.getHttpServer())
-      .post('/auth/register')
-      .set(headers)
-      .send({ email, password })
-      .expect(500)
-    failure.mockRestore()
+    try {
+      await request(context.app.getHttpServer())
+        .post('/auth/invites/register')
+        .set(headers)
+        .set(invitation)
+        .send({ password })
+        .expect(500)
+    } finally {
+      failure.mockRestore()
+    }
     expect(await context.prisma.user.count({ where: { emailCanonical: email } })).toBe(0)
     expect(await context.prisma.session.count()).toBe(0)
     expect(await context.prisma.authSessionFamily.count()).toBe(0)
     expect(await context.prisma.mfaFlow.count()).toBe(0)
+    expect(await context.prisma.invitationAuthHandoff.count()).toBe(0)
+    expect(await context.prisma.emailVerificationToken.count()).toBe(0)
     expect(
       await context.prisma.browserAuthContext.findUnique({
         where: { id: headers[BROWSER_AUTH_HEADERS.contextId] },
@@ -164,46 +136,15 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
     'invited browser registration atomically publishes its handoff without membership through %s',
     async (path) => {
       const { intent, headers } = await registrationProposal()
-      const org = await context.prisma.organization.create({
-        data: { name: 'Registration invitation', slug: randomUUID() },
-      })
-      const role = await context.prisma.role.create({
-        data: { name: 'Recipient', organizationId: org.id },
-      })
-      const expiresAt = new Date((await mfaDatabaseClock(context.prisma)).getTime() + 900000)
-      const invite = await context.prisma.orgInvite.create({
-        data: {
-          organizationId: org.id,
-          email,
-          emailCanonical: email,
-          tokenHash: randomUUID(),
-          expiresAt,
-          roleIntents: {
-            create: {
-              ordinal: 0,
-              requestedRoleId: role.id,
-              liveRoleId: role.id,
-              roleNameAtIssue: role.name,
-            },
-          },
-        },
-      })
-      const credential = mfaCredential(),
-        handoff = { attemptId: randomBytes(16).toString('base64url'), cleanupKey: mfaCredential() }
-      await context.prisma.invitationContinuation.create({
-        data: {
-          credentialHash: invitationSecretHash(credential),
-          inviteId: invite.id,
-          generation: invite.generation,
-          expiresAt,
-        },
-      })
+      const invitation = await prepareInvitedSignup(context.prisma, email)
+      const handoff = {
+        attemptId: invitation['x-invitation-auth-attempt-id'],
+        cleanupKey: invitation['x-invitation-handoff-key'],
+      }
       const created = await request(context.app.getHttpServer())
         .post(path)
         .set(headers)
-        .set('x-invitation-continuation', credential)
-        .set('x-invitation-auth-attempt-id', handoff.attemptId)
-        .set('x-invitation-handoff-key', handoff.cleanupKey)
+        .set(invitation)
         .send(path === '/auth/register' ? { email, password } : { password })
         .expect(201)
       expect(await context.prisma.session.count({ where: { userId: created.body.user.id } })).toBe(
@@ -246,7 +187,7 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
     }
   )
   async function enrolled() {
-    const id = await register()
+    const id = await prepareUser()
     const db = context.prisma
     await db.user.update({ where: { id }, data: { systemRole: 'SUPER_ADMIN' } })
     // Active data is an isolated post-start fixture. This does not prove deployment startup/activation.
@@ -279,7 +220,7 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
   ])(
     'invitation issues only a pending family and uses combined publication (protected=%s, oauth=%s)',
     async (protectedAccount, oauth) => {
-      const f = protectedAccount ? await enrolled() : { id: await register(), secret: '' }
+      const f = protectedAccount ? await enrolled() : { id: await prepareUser(), secret: '' }
       const org = await context.prisma.organization.create({
         data: { name: 'HTTP invitation', slug: randomUUID() },
       })
@@ -454,7 +395,7 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
   )
 
   it('OAuth exchange binds the exact private browser attempt, callback nonce and account version', async () => {
-    const id = await register()
+    const id = await prepareUser()
     const bootstrap = await request(context.app.getHttpServer())
       .post('/auth/browser-publications/bootstrap')
       .set(BROWSER_AUTH_HEADERS.key, key)
@@ -664,7 +605,7 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
   })
 
   it('retains ordinary independent API login without MFA or publication acknowledgement', async () => {
-    const id = await register()
+    const id = await prepareUser()
     const response = await login().send({ email, password }).expect(200)
     expect(Object.keys(response.body).sort()).toEqual(['accessToken', 'user'])
     expect(response.body.user.lastLoginAt).toEqual(expect.any(String))
@@ -677,7 +618,7 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
   })
 
   it('refuses an operator in prepared rather than issuing a password-only session', async () => {
-    const id = await register()
+    const id = await prepareUser()
     await context.prisma.user.update({ where: { id }, data: { systemRole: 'SUPER_ADMIN' } })
     const before = await context.prisma.session.count()
     const response = await login().send({ email, password }).expect(503)
@@ -782,7 +723,7 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
   )
 
   it('reserves and publishes an ordinary browser family without a human MFA receipt', async () => {
-    await register()
+    await prepareUser()
     const bootstrap = await request(context.app.getHttpServer())
       .post('/auth/browser-publications/bootstrap')
       .set(BROWSER_AUTH_HEADERS.key, key)

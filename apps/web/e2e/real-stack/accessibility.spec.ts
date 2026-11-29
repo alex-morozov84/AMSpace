@@ -2,8 +2,10 @@ import { expect, test } from '@playwright/test'
 
 import { expectNoAxeViolations, waitForAnimationsToFinish } from '../shared/axe'
 import { isProductHome, messages, productPath } from '../shared/product-settings'
+import { activeTarget } from '../support/managed-target.mjs'
+import { preparePasswordAccount } from '../support/password-account'
 
-import { loginViaUi, registerViaUi, uniqueEmail } from './helpers'
+import { loginViaUi, TEST_PASSWORD, uniqueEmail } from './helpers'
 import { waitForSessionTransitions } from './sessions-readability'
 
 /**
@@ -13,7 +15,9 @@ import { waitForSessionTransitions } from './sessions-readability'
  */
 
 test('the authenticated dashboard has no axe violations', async ({ page }) => {
-  await registerViaUi(page, uniqueEmail('axe-dashboard'), { name: 'E2E Test' })
+  const email = uniqueEmail('axe-dashboard')
+  await preparePasswordAccount(email, TEST_PASSWORD)
+  await loginViaUi(page, email)
   await expect(page).toHaveURL(isProductHome)
 
   await expectNoAxeViolations(page)
@@ -21,10 +25,12 @@ test('the authenticated dashboard has no axe violations', async ({ page }) => {
 
 test('the sessions page has no axe violations, including with the row-actions menu open', async ({
   page,
+  context,
   browser,
 }) => {
   const email = uniqueEmail('axe-sessions')
-  await registerViaUi(page, email, { name: 'E2E Test' })
+  await preparePasswordAccount(email, TEST_PASSWORD)
+  await loginViaUi(page, email)
   await expect(page).toHaveURL(isProductHome)
 
   await page.goto(productPath('/settings/sessions'))
@@ -38,7 +44,13 @@ test('the sessions page has no axe violations, including with the row-actions me
 
   // A second real session so a row-actions menu exists to open — the
   // current session never renders one (`SessionsTable.tsx`).
-  const otherContext = await browser.newContext()
+  const target = activeTarget()
+  const otherContext = await browser.newContext({
+    baseURL: target.origins.product,
+    proxy: { server: target.relay },
+    locale: (await context.pages()[0]!.locator('html').getAttribute('lang')) ?? undefined,
+    ignoreHTTPSErrors: true,
+  })
   try {
     const otherPage = await otherContext.newPage()
     await loginViaUi(otherPage, email)

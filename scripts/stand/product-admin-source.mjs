@@ -6,6 +6,7 @@ import { prepareAppleOAuthFixture } from './apple-oauth-fixture.mjs'
 
 export const productAdminProfiles = [
   'product-admin-three-host',
+  'amspace-t001',
   'product-admin-console-path',
   'product-admin-closed-signup',
   'product-admin-oauth',

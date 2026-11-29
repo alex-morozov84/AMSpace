@@ -1,9 +1,11 @@
-import { Injectable } from '@nestjs/common'
+import { Inject, Injectable } from '@nestjs/common'
 
 import { AuthErrorCode, type RequestPrincipal } from '@amcore/shared'
 
 import { AppException } from '../../../common/exceptions/index.js'
+import { PrismaService } from '../../../prisma/index.js'
 import { browserSessionContext } from '../../frontend-context/browser-session-context.service.js'
+import { assertStaffSessionOwner } from '../../organizations/portal-access.service.js'
 
 import { takeJwtPrimaryProjection } from './jwt-primary-admission.js'
 import type { MfaAdmissionEvidence } from './mfa-admission-evidence.js'
@@ -13,7 +15,11 @@ import { MfaAuthorityReader } from './mfa-authority-reader.service.js'
 /** Runs after credential selection and before privileges/ability; a denial cannot select another credential. */
 @Injectable()
 export class MfaJwtAdmissionService {
-  constructor(private readonly authority: MfaAuthorityReader) {}
+  constructor(
+    private readonly authority: MfaAuthorityReader,
+    @Inject(PrismaService)
+    private readonly prisma: Parameters<typeof assertStaffSessionOwner>[0]
+  ) {}
 
   async assert(
     request: object,
@@ -39,6 +45,10 @@ export class MfaJwtAdmissionService {
       throw this.changed()
     requireMfaAdmission(result)
     if (!inspected.currentRole) throw this.changed()
+    if (browser?.audience === 'staff') {
+      await assertStaffSessionOwner(this.prisma, principal.sub)
+      principal.staffSession = true
+    }
     return { principal, currentRole: inspected.currentRole }
   }
 

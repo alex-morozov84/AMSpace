@@ -13,11 +13,12 @@ import { type APIResponse, expect, test } from '@playwright/test'
 
 import { ROOT_CLIENT_NAMESPACES } from '../../src/i18n/message-selection'
 import { embeddedFlight, serializedClientMessages } from '../shared/client-message-payload'
+import { prepareOrganization, preparePortalOwner } from '../support/organization-fixture'
 
 import {
   ensureAdministrationSession,
+  prepareAndSignIn,
   productAdministrationOrigin,
-  registerViaUi,
   uniqueEmail,
 } from './helpers'
 
@@ -35,8 +36,10 @@ test('sibling navigation sends new section messages without the departed section
       missing.push(entry.text())
   })
   const email = uniqueEmail('message-boundaries')
-  await registerViaUi(page, email)
+  const userId = await prepareAndSignIn(page, email)
   if (PRODUCT_ADMIN_CONFIG.mode === 'host') {
+    const organization = prepareOrganization(userId, 'Administration browser fixture')
+    preparePortalOwner(userId, organization.id)
     await ensureAdministrationSession(context, email)
     await page.goto(
       localizedFrontendUrl(productAdministrationOrigin(), DEFAULT_LOCALE, productAdminPath())
