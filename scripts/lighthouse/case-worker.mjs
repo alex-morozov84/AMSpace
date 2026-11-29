@@ -39,6 +39,8 @@ try {
     ? JSON.parse(await readFile(join(acceptanceDirectory, 'fixture.json'), 'utf8'))
     : undefined
   const context = await pw.newContext({
+    // Registration negotiates the account language from the browser request.
+    locale: m.baseLocale,
     ...(control && control !== 'sign-in-stall'
       ? { storageState: join(acceptanceDirectory, 'state.json') }
       : {}),
@@ -56,7 +58,9 @@ try {
         scenario,
         await import('../../apps/web/e2e/real-stack/helpers.ts')
       )
-    : await prepareFixture(context, m, scenario, choices.productAdmin.alias)
+    : await prepareFixture(context, m, scenario, choices.productAdmin.alias, (step) => {
+        stage = step
+      })
   if (prepared.acceptedRefusal) {
     await writeFile(resultFile, JSON.stringify({ control, acceptedRefusal: true }), {
       flag: 'wx',

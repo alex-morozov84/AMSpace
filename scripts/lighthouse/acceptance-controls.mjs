@@ -39,6 +39,7 @@ export async function restoreAcceptance(context, mode, directory, scenario, help
       const other = await prepareFixture(
         await context.browser().newContext({
           baseURL: m.origins.product,
+          locale: m.baseLocale,
           proxy: { server: m.relay },
           ignoreHTTPSErrors: m.topology === 'host',
         }),
@@ -104,6 +105,7 @@ export async function restoreAcceptance(context, mode, directory, scenario, help
     const m = activeTarget()
     const options = {
       baseURL: m.origins.product,
+      locale: m.baseLocale,
       proxy: { server: m.relay },
       ignoreHTTPSErrors: true,
       serviceWorkers: 'block',
