@@ -20,6 +20,11 @@
   ],
   "coverage": [
     {
+      "route": "app:/apps/[app]",
+      "kind": "excluded",
+      "reason": "Application entry pages require an account with the selected application grant and are checked by the AMSpace browser scenario."
+    },
+    {
       "route": "app:/forgot-password",
       "kind": "excluded",
       "reason": "Account-specific state requires a separate fixture; this initial audit does not measure this page."
