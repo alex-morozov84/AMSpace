@@ -1,9 +1,10 @@
 import { DEFAULT_LOCALE, localePathPrefix, SERVED_LOCALES } from '@amcore/shared'
 import { expect, test } from '@playwright/test'
 
-import { isProductHome, messages } from '../shared/product-settings'
+import { isProductHome, messages, productPath } from '../shared/product-settings'
+import { testOptions } from '../support/managed-target.mjs'
 
-import { loginViaUi, registerViaUi, uniqueEmail } from './helpers'
+import { loginViaUi, prepareAndSignIn, uniqueEmail } from './helpers'
 
 const second = SERVED_LOCALES.find((locale) => locale !== DEFAULT_LOCALE)
 
@@ -13,14 +14,18 @@ test('a locale switch persists to a fresh session on another device/browser', as
 }) => {
   const email = uniqueEmail('locale')
 
-  await registerViaUi(page, email, { name: 'E2E Test' })
+  await prepareAndSignIn(page, email, { name: 'E2E Test' })
   await expect(page).toHaveURL(isProductHome)
+  await page.goto(productPath('/settings/sessions'))
+  await expect(
+    page.getByRole('button', { name: `E2E Test, ${messages.account.menuLabel}` })
+  ).toBeVisible()
 
   if (!second) {
     await expect(
       page.getByRole('combobox', { name: messages.locale.label, exact: true })
     ).toHaveCount(0)
-    const freshContext = await browser.newContext()
+    const freshContext = await browser.newContext(testOptions())
     try {
       const freshPage = await freshContext.newPage()
       await loginViaUi(freshPage, email)
@@ -38,24 +43,19 @@ test('a locale switch persists to a fresh session on another device/browser', as
   // complete before the PATCH the assertion below actually depends on
   // does. Wait for that specific response, not just the URL change.
   const localePersisted = page.waitForResponse(
-    (response) =>
-      response.url().includes('/api/auth/me') &&
-      response.request().method() === 'PATCH' &&
-      response.ok()
+    (response) => response.url().includes('/api/auth/me') && response.request().method() === 'PATCH'
   )
   await page
     .getByRole('combobox', { name: messages.locale.label, exact: true })
     .selectOption(second!)
-  await localePersisted
-  await expect(page).toHaveURL(
-    (url) => url.pathname.replace(/\/$/, '') === localePathPrefix(second!)
-  )
+  expect((await localePersisted).status()).toBe(200)
+  await expect(page).toHaveURL((url) => url.pathname === productPath('/settings/sessions', second!))
 
   // A completely fresh context (no cookies, no localStorage) logging in
   // without any locale hint in the URL. Landing on /ru here proves the
   // preference reached `User.locale` server-side via `LocaleSwitcher`'s
   // `PATCH /auth/me` — not just this tab's own cookie/URL state.
-  const freshContext = await browser.newContext()
+  const freshContext = await browser.newContext(testOptions())
   const freshPage = await freshContext.newPage()
   await loginViaUi(freshPage, email)
 
@@ -69,8 +69,12 @@ test('a locale switch persists to a fresh session on another device/browser', as
 test.describe(() => {
   test.skip(!second, 'requires:multiple-locales')
   test('a failed profile save does not block the displayed language change', async ({ page }) => {
-    await registerViaUi(page, uniqueEmail('locale-failed-save'), { name: 'E2E Test' })
+    await prepareAndSignIn(page, uniqueEmail('locale-failed-save'), { name: 'E2E Test' })
     await expect(page).toHaveURL(isProductHome)
+    await page.goto(productPath('/settings/sessions'))
+    await expect(
+      page.getByRole('button', { name: `E2E Test, ${messages.account.menuLabel}` })
+    ).toBeVisible()
     await page.route('**/api/auth/me', async (route) => {
       if (route.request().method() !== 'PATCH') return route.continue()
       await route.fulfill({ status: 503, json: { errorCode: 'SERVICE_UNAVAILABLE' } })
@@ -86,7 +90,7 @@ test.describe(() => {
       .selectOption(second!)
     await failed
     await expect(page).toHaveURL(
-      (url) => url.pathname.replace(/\/$/, '') === localePathPrefix(second!)
+      (url) => url.pathname === productPath('/settings/sessions', second!)
     )
     await expect(page.locator('html')).toHaveAttribute('lang', second!)
     await expect(page.getByRole('combobox')).toHaveValue(second!)

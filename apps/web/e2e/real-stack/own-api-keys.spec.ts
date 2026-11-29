@@ -12,10 +12,11 @@ import { expect, test } from '@playwright/test'
 import { expectNoAxeViolations } from '../shared/axe'
 import { closeCredentialPage } from '../shared/credential-artifacts'
 import { activeTarget } from '../support/managed-target.mjs'
+import { prepareOrganization, preparePortalOwner } from '../support/organization-fixture'
 
 import { directApi } from './credential-containment.helpers'
+import { signInPreparedBrowserAccount } from './helpers'
 import {
-  browserCredentialRequest,
   ensureAdministrationSession,
   productAdministrationOrigin,
   TEST_PASSWORD,
@@ -41,17 +42,11 @@ for (const locale of SERVED_LOCALES) {
     )
     const t = messages.ownApiKeys
     const email = uniqueEmail('own-keys')
-    const registration = await browserCredentialRequest(context.request, '/api/auth/register', {
-      headers: { origin: target.origins.product },
-      data: { email, password: TEST_PASSWORD },
-    })
-    expect(registration.status()).toBe(201)
+    const registration = await signInPreparedBrowserAccount(context.request, email)
+    expect(registration.status()).toBe(200)
     const login = await directApi('auth/login', { email, password: TEST_PASSWORD })
-    const organization = await directApi(
-      'organizations',
-      { name: 'Own key browser proof' },
-      login.accessToken
-    )
+    const organization = prepareOrganization(login.user.id, 'Own key browser proof')
+    preparePortalOwner(login.user.id, organization.id)
     await ensureAdministrationSession(context, email)
     const path = localizedFrontendUrl(
       productAdministrationOrigin(),

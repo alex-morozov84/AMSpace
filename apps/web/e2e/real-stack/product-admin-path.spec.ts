@@ -13,12 +13,13 @@ import { expect, test } from '@playwright/test'
 import { closeCredentialPage } from '../shared/credential-artifacts'
 import { completeMfaSignIn } from '../shared/mfa-login'
 import { activeTarget } from '../support/managed-target.mjs'
+import { prepareOrganization, preparePortalOwner } from '../support/organization-fixture'
 
 import {
   ensureAdministrationSession,
   logoutViaApi,
+  prepareAndSignIn,
   productAdministrationOrigin,
-  registerViaUi,
   TEST_PASSWORD,
   uniqueEmail,
 } from './helpers'
@@ -42,7 +43,9 @@ test('path administration shares website login/logout and preserves a localized 
   const admin = (locale: typeof DEFAULT_LOCALE, suffix: string) =>
     localizedFrontendUrl(origin, locale, productAdminPath(suffix))
   const email = uniqueEmail('path-admin')
-  await registerViaUi(page, email)
+  const userId = await prepareAndSignIn(page, email)
+  const organization = prepareOrganization(userId, 'Administration browser fixture')
+  preparePortalOwner(userId, organization.id)
   await ensureAdministrationSession(context, email)
   await page.goto(admin(DEFAULT_LOCALE, '/login'))
   await expect(

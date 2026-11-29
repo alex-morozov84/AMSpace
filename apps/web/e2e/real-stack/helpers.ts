@@ -8,6 +8,7 @@ import {
   resetBrowserProbeDomainBudget,
   resetMfaDomainSourceBudgets,
 } from '../support/mfa-domain-fixture.mjs'
+import { preparePasswordAccount } from '../support/password-account'
 
 /**
  * Real-stack specs register a fresh real account through `apps/api` on
@@ -62,6 +63,22 @@ export async function registerViaUi(
   await page.waitForURL(isProductHome)
 }
 
+export async function prepareAndSignIn(
+  page: Page,
+  email: string,
+  options: { name?: string } = {}
+): Promise<string> {
+  resetMfaDomainSourceBudgets()
+  resetBrowserProbeDomainBudget()
+  const userId = await preparePasswordAccount(email, TEST_PASSWORD, {
+    ...options,
+    emailVerified: false,
+  })
+  expect(await loginViaUi(page, email)).toBe(200)
+  await page.waitForURL(isProductHome)
+  return userId
+}
+
 export async function loginViaUi(
   page: Page,
   email: string,
@@ -70,7 +87,7 @@ export async function loginViaUi(
     origin?: string
     surface?: 'console'
   } = {}
-): Promise<void> {
+): Promise<number> {
   await page.goto(
     options.origin ? new URL(productPath('/login'), options.origin).href : productPath('/login')
   )
@@ -98,6 +115,7 @@ export async function loginViaUi(
   const status = (await response).status()
   if (options.mfa === 'required') expect(status).toBe(202)
   if (status === 202 && options.mfa !== 'manual') await completeMfaSignIn(page, email)
+  return status
 }
 
 /** The source mode selects the admitted origin; missing staff transport is never a site fallback. */
@@ -115,7 +133,7 @@ export async function ensureAdministrationSession(context: BrowserContext, email
   const origin = productAdministrationOrigin()
   const page = await context.newPage()
   try {
-    await loginViaUi(page, email, { origin })
+    expect(await loginViaUi(page, email, { origin })).toBe(200)
     await page.waitForURL(
       (url) =>
         url.origin === origin && !url.pathname.endsWith('/login') && !url.pathname.endsWith('/mfa')
@@ -171,6 +189,17 @@ export async function postBrowserCredentials(
 }
 
 /** Retain request options while upgrading legacy positive browser fixtures to attempt-bound auth. */
+export async function signInPreparedBrowserAccount(request: APIRequestContext, email: string) {
+  const origin = activeTarget().origins.product
+  resetMfaDomainSourceBudgets()
+  resetBrowserProbeDomainBudget()
+  await preparePasswordAccount(email, TEST_PASSWORD, { emailVerified: false })
+  return postBrowserCredentials(request, origin, '/api/auth/login', {
+    email,
+    password: TEST_PASSWORD,
+  })
+}
+
 export async function browserCredentialRequest(
   request: APIRequestContext,
   url: string,

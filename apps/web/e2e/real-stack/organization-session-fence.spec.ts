@@ -2,8 +2,10 @@ import { expect, type Page, test } from '@playwright/test'
 
 import { observeContextReads, saveContextDiagnostics } from '../support/context-read-diagnostics'
 import { activeTarget } from '../support/managed-target.mjs'
+import { prepareOrganization, preparePortalOwner } from '../support/organization-fixture'
 
 import { directApi } from './credential-containment.helpers'
+import { signInPreparedBrowserAccount } from './helpers'
 import {
   browserCredentialRequest,
   ensureAdministrationSession,
@@ -39,19 +41,13 @@ test.afterEach(async ({ page }, info) => {
 async function fixture(page: Page) {
   const origin = activeTarget().origins.product
   const email = uniqueEmail('controlled-fence')
-  const registered = await browserCredentialRequest(page.request, '/api/auth/register', {
-    headers: { origin },
-    data: { email, password: TEST_PASSWORD },
-  })
-  expect(registered.status()).toBe(201)
+  const registered = await signInPreparedBrowserAccount(page.request, email)
+  expect(registered.status()).toBe(200)
   const api = await directApi('auth/login', { email, password: TEST_PASSWORD })
-  const organization = await directApi(
-    'organizations',
-    { name: 'Fence-owned organization' },
-    api.accessToken
-  )
+  const organization = prepareOrganization(api.user.id, 'Fence-owned organization')
   const ui = organizationUi()
   const adminOrigin = productAdministrationOrigin()
+  preparePortalOwner(api.user.id, organization.id)
   await ensureAdministrationSession(page.context(), email)
   await page.goto(ui.url(`/${organization.id}`))
   await expect(page.getByRole('heading', { name: organization.name, exact: true })).toBeVisible()

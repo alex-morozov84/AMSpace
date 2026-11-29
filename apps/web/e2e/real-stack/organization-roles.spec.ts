@@ -6,14 +6,11 @@ import { expect, test } from '@playwright/test'
 
 import { expectNoAxeViolations } from '../shared/axe'
 import { activeTarget } from '../support/managed-target.mjs'
+import { prepareOrganization, preparePortalOwner } from '../support/organization-fixture'
 
 import { directApi } from './credential-containment.helpers'
-import {
-  browserCredentialRequest,
-  ensureAdministrationSession,
-  TEST_PASSWORD,
-  uniqueEmail,
-} from './helpers'
+import { signInPreparedBrowserAccount } from './helpers'
+import { ensureAdministrationSession, TEST_PASSWORD, uniqueEmail } from './helpers'
 import { organizationUi } from './organization-context.helpers'
 
 // Real BFF, real API, real browser: the ready roles list and role page end to end. Uses only the
@@ -31,13 +28,10 @@ test('roles: create, edit, protect an unsaved draft, confirm full control and de
   const nav = catalogue.organizationNav
   const like = (text: string) => new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
   const email = uniqueEmail('roles-ui')
-  const registration = await browserCredentialRequest(context.request, '/api/auth/register', {
-    headers: { origin: target.origins.product },
-    data: { email, password: TEST_PASSWORD },
-  })
-  expect(registration.status()).toBe(201)
+  const registration = await signInPreparedBrowserAccount(context.request, email)
+  expect(registration.status()).toBe(200)
   const login = await directApi('auth/login', { email, password: TEST_PASSWORD })
-  const org = await directApi('organizations', { name: 'Roles browser proof' }, login.accessToken)
+  const org = prepareOrganization(login.user.id, 'Roles browser proof')
   const failures: string[] = []
   page.on('pageerror', (error) => failures.push(error.name))
   const authorization: string[] = []
@@ -45,6 +39,7 @@ test('roles: create, edit, protect an unsaved draft, confirm full control and de
     if (request.headers()['authorization']) authorization.push(request.url())
   })
 
+  preparePortalOwner(login.user.id, org.id)
   await ensureAdministrationSession(context, email)
 
   // List: built-in roles apart, an empty table with its own message.
