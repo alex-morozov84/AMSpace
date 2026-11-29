@@ -39,7 +39,7 @@ try {
     ? JSON.parse(await readFile(join(acceptanceDirectory, 'fixture.json'), 'utf8'))
     : undefined
   const context = await pw.newContext({
-    // Registration negotiates the account language from the browser request.
+    // Keep setup and acceptance controls on the configured browser language.
     locale: m.baseLocale,
     ...(control && control !== 'sign-in-stall'
       ? { storageState: join(acceptanceDirectory, 'state.json') }

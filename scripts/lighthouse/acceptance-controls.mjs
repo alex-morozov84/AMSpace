@@ -4,7 +4,7 @@ import { invariant, auditChoices } from '../lib/lighthouse-plan.mjs'
 import { safeBody } from '../lib/lighthouse-reports.mjs'
 import { sessionProbe, probeProof } from './session-probe.mjs'
 import { prepareFixture } from './fixture.mjs'
-import { activeTarget } from '../../apps/web/e2e/support/managed-target.mjs'
+import { activeTarget, guardedSql } from '../../apps/web/e2e/support/managed-target.mjs'
 import { assertMeasuredPage, watchMeasuredPage } from './page-state.mjs'
 
 export async function saveAcceptanceFixture(page, fixture, url, directory) {
@@ -13,6 +13,29 @@ export async function saveAcceptanceFixture(page, fixture, url, directory) {
   })
   await page.context().storageState({ path: join(directory, 'state.json') })
   await chmod(join(directory, 'state.json'), 0o600)
+}
+
+function readPortalOwnerRecord(subject) {
+  const row = guardedSql(
+    `SELECT row_to_json(owner_record) FROM core.organization_bootstrap_results AS owner_record
+     WHERE key='initial-organization' AND "userId"=:'subject';`,
+    { subject }
+  ).trim()
+  invariant(row, 'original-audit-owner-missing')
+  return row
+}
+
+function restorePortalOwnerRecord(row) {
+  const restored = guardedSql(
+    `UPDATE core.organization_bootstrap_results AS target SET
+       "canonicalInputHash"=saved."canonicalInputHash", "organizationId"=saved."organizationId",
+       "userId"=saved."userId", "memberId"=saved."memberId",
+       "adminRoleId"=saved."adminRoleId", "adminGrantId"=saved."adminGrantId"
+     FROM json_populate_record(NULL::core.organization_bootstrap_results, :'record'::json) AS saved
+     WHERE target.key='initial-organization' AND saved.key=target.key;`,
+    { record: row }
+  )
+  invariant(restored.includes('UPDATE 1'), 'original-audit-owner-not-restored')
 }
 
 export async function restoreAcceptance(context, mode, directory, scenario, helpers) {
@@ -36,24 +59,33 @@ export async function restoreAcceptance(context, mode, directory, scenario, help
     let body
     if (mode === 'split-document') {
       const m = activeTarget()
-      const other = await prepareFixture(
-        await context.browser().newContext({
-          baseURL: m.origins.product,
-          locale: m.baseLocale,
-          proxy: { server: m.relay },
-          ignoreHTTPSErrors: m.topology === 'host',
-        }),
-        m,
-        scenario,
-        auditChoices(m.snapshot).productAdmin.alias
-      )
+      const ownerRecord =
+        fixture.staffHost && scenario.id === 'members'
+          ? readPortalOwnerRecord(fixture.subject)
+          : undefined
+      let other
       try {
+        other = await prepareFixture(
+          await context.browser().newContext({
+            baseURL: m.origins.product,
+            locale: m.baseLocale,
+            proxy: { server: m.relay },
+            ignoreHTTPSErrors: m.topology === 'host',
+          }),
+          m,
+          scenario,
+          auditChoices(m.snapshot).productAdmin.alias
+        )
         await other.page.goto(other.url, { waitUntil: 'domcontentloaded' })
         await assertMeasuredPage(other.page, scenario, other.fixture, other.url)
         invariant(other.fixture.subject !== fixture.subject, 'missing-negative-subject')
         body = await other.page.content()
       } finally {
-        await other.page.context().close()
+        try {
+          await other?.page.context().close()
+        } finally {
+          if (ownerRecord) restorePortalOwnerRecord(ownerRecord)
+        }
       }
     } else {
       body = await page.content()
