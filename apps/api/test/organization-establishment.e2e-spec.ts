@@ -86,14 +86,68 @@ describe('Organization establishment (e2e)', () => {
     const organization = () => db.organization.findUniqueOrThrow({ where: { id: organizationId } })
     const grants = () => db.rolePermission.count({ where: { roleId: { in: roleIds } } })
     const originalVersion = (await organization()).aclVersion
+    await db.orgInvite.create({
+      data: {
+        organizationId,
+        emailCanonical: 'portal-pending@example.test',
+        email: 'portal-pending@example.test',
+        tokenHash: 't001-test-invitation-hash',
+        expiresAt: new Date(Date.now() + 60_000),
+        roleIntents: {
+          create: {
+            ordinal: 0,
+            requestedRoleId: roleIds[1]!,
+            liveRoleId: roleIds[1]!,
+            roleNameAtIssue: 'Finance',
+          },
+        },
+      },
+    })
+    const snapshot = async () => ({
+      assignments: await db.memberRole.findMany({
+        orderBy: [{ memberId: 'asc' }, { roleId: 'asc' }],
+      }),
+      invitations: await db.orgInvite.findMany({
+        orderBy: { id: 'asc' },
+        include: { roleIntents: { orderBy: { ordinal: 'asc' } } },
+      }),
+      permissions: await db.permission.findMany({ orderBy: { id: 'asc' } }),
+      links: await db.rolePermission.findMany({
+        orderBy: [{ roleId: 'asc' }, { permissionId: 'asc' }],
+      }),
+      aclVersion: (await organization()).aclVersion,
+    })
+    for (const action of [Action.Read, Action.Manage]) {
+      for (const fields of [[], ['*']]) {
+        for (const conditions of [undefined, {}]) {
+          const deny = await db.permission.create({
+            data: {
+              organizationId,
+              action,
+              subject: Subject.All,
+              inverted: true,
+              fields,
+              conditions,
+              roles: { create: { roleId: roleIds[1]! } },
+            },
+          })
+          const before = await snapshot()
+          await expect(setupPortalRoles(db, organizationId, userId)).rejects.toMatchObject({
+            status: 403,
+          })
+          expect(await snapshot()).toEqual(before)
+          await db.permission.delete({ where: { id: deny.id } })
+        }
+      }
+    }
     const collision = await db.permission.create({
       data: { organizationId, action: Action.Read, subject: Subject.NumismaticsApp },
     })
+    const beforeCollision = await snapshot()
     await expect(setupPortalRoles(db, organizationId, userId)).rejects.toMatchObject({
       status: 403,
     })
-    expect(await grants()).toBe(0)
-    expect((await organization()).aclVersion).toBe(originalVersion)
+    expect(await snapshot()).toEqual(beforeCollision)
     await db.permission.delete({ where: { id: collision.id } })
 
     await setupPortalRoles(db, organizationId, userId)

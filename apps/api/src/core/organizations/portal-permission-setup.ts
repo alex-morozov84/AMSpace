@@ -94,7 +94,12 @@ async function assertAccessPreserved(
             permission.subject === Subject.All &&
             permission.inverted &&
             (permission.action === Action.Read || permission.action === Action.Manage) &&
-            isWholeAppRule(permission)
+            (permission.fields.length === 0 ||
+              (permission.fields.length === 1 && permission.fields[0] === '*')) &&
+            (permission.conditions === null ||
+              (typeof permission.conditions === 'object' &&
+                !Array.isArray(permission.conditions) &&
+                Object.keys(permission.conditions).length === 0))
         )
       )
     )
