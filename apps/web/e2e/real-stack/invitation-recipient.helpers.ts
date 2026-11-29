@@ -4,6 +4,8 @@ import { createInvitationOperationId } from '@amcore/shared'
 import { expect } from '@playwright/test'
 
 import { activeTarget, guardedExec, guardedSql } from '../support/managed-target.mjs'
+import { prepareOrganization } from '../support/organization-fixture'
+import { preparePasswordAccount } from '../support/password-account'
 
 import { directApi } from './credential-containment.helpers'
 import { TEST_PASSWORD, uniqueEmail } from './helpers'
@@ -13,14 +15,9 @@ import { TEST_PASSWORD, uniqueEmail } from './helpers'
 export async function inviteRecipient(email: string, existingOwnerEmail?: string) {
   const target = activeTarget()
   const ownerEmail = existingOwnerEmail ?? uniqueEmail('invitation-owner')
-  if (!existingOwnerEmail)
-    await directApi('auth/register', { email: ownerEmail, password: TEST_PASSWORD })
+  if (!existingOwnerEmail) await preparePasswordAccount(ownerEmail, TEST_PASSWORD)
   const login = await directApi('auth/login', { email: ownerEmail, password: TEST_PASSWORD })
-  const org = await directApi(
-    'organizations',
-    { name: 'Invitation browser proof' },
-    login.accessToken
-  )
+  const org = prepareOrganization(login.user.id, 'Invitation browser proof')
   const response = await fetch(
     `http://127.0.0.1:${target.ports.api}/api/v1/organizations/${org.id}/invites`,
     {
