@@ -12,7 +12,7 @@ import { EnvService } from '../src/env/env.service'
 import { GeoIpService } from '../src/infrastructure/geoip/geoip.service'
 import { acquireXactLock, type PrismaService } from '../src/prisma'
 
-import { signInFixtureAccount } from './account-fixture'
+import { prepareAccount, signInFixtureAccount } from './account-fixture'
 import {
   cleanDatabase,
   cleanOrgData,
@@ -78,7 +78,7 @@ describe('Admin sessions (e2e)', () => {
   }
 
   describe('Session metadata and locale (real HTTP/storage/reader)', () => {
-    it('register/login/rotation capture verified metadata; both list projections negotiate locale', async () => {
+    it('login and rotation capture verified metadata; both list projections negotiate locale', async () => {
       const env = app.get(EnvService),
         original = env.get.bind(env)
       env.get = (key) => {
@@ -93,17 +93,7 @@ describe('Admin sessions (e2e)', () => {
         await app.get(GeoIpService).reload()
         const admin = await makeSuperAdmin('sa-metadata@example.com')
         const email = 'target-metadata@example.com'
-        const register = await request(app.getHttpServer())
-          .post('/auth/register')
-          .set('User-Agent', 'Registration browser')
-          .set('X-AMCore-Client-Ip', '81.2.69.142')
-          .send({ email, password: PASSWORD })
-          .expect(201)
-        const userId = register.body.user.id as string
-        expect(await prisma.session.findFirst({ where: { userId } })).toMatchObject({
-          ipAddress: '81.2.69.142',
-          userAgent: 'Registration browser',
-        })
+        const { id: userId } = await prepareAccount(app, { email, password: PASSWORD })
         const login = await request(app.getHttpServer())
           .post('/auth/login')
           .set('User-Agent', 'Login browser')
@@ -113,6 +103,7 @@ describe('Admin sessions (e2e)', () => {
         const previous = await prisma.session.findFirstOrThrow({
           where: { userId, userAgent: 'Login browser' },
         })
+        expect(previous.ipAddress).toBe('81.2.69.142')
         const refresh = await request(app.getHttpServer())
           .post('/auth/refresh')
           .set('Cookie', login.headers['set-cookie'] as unknown as string[])
@@ -173,12 +164,14 @@ describe('Admin sessions (e2e)', () => {
     })
 
     it('disabled/untrusted claims retain direct socket metadata and missing UA becomes null', async () => {
-      const target = await request(app.getHttpServer())
-        .post('/auth/register')
+      const email = 'fallback-metadata@example.com'
+      const { id: userId } = await prepareAccount(app, { email, password: PASSWORD })
+      await request(app.getHttpServer())
+        .post('/auth/login')
         .set('X-AMCore-Client-Ip', '81.2.69.142')
-        .send({ email: 'fallback-metadata@example.com', password: PASSWORD })
-        .expect(201)
-      const row = await prisma.session.findFirstOrThrow({ where: { userId: target.body.user.id } })
+        .send({ email, password: PASSWORD })
+        .expect(200)
+      const row = await prisma.session.findFirstOrThrow({ where: { userId } })
       expect(row.userAgent).toBeNull()
       expect(row.ipAddress).not.toBe('81.2.69.142')
       expect(app.get(GeoIpService).resolve(row.ipAddress, DEFAULT_LOCALE)).toBeNull()

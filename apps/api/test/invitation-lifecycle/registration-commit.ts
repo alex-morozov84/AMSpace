@@ -123,19 +123,24 @@ export function registerRegistrationCommitProofs(getFixture: () => InvitationPro
     expect(await counts(f)).toEqual(before)
   })
 
-  it('RC3 ordinary and invited signup for one canonical email leave exactly one account', async () => {
+  it('rejects public signup while two invited attempts create exactly one account', async () => {
     const { f, admission, auth } = await admitted()
-
-    const results = await Promise.allSettled([
+    const invite = (): ReturnType<AuthService['registerInvited']> =>
+      auth.registerInvited({ password: PASSWORD }, admission.credential, { handoff: proof() })
+    const [publicAttempt, ...invitedAttempts] = await Promise.allSettled([
       auth.register({ email: EMAIL, password: PASSWORD }, {}),
-      auth.registerInvited({ password: PASSWORD }, admission.credential, { handoff: proof() }),
+      invite(),
+      invite(),
     ])
 
-    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
-    for (const result of results) {
-      if (result.status === 'rejected')
-        expect(result.reason).toMatchObject({ errorCode: AuthErrorCode.EMAIL_ALREADY_EXISTS })
-    }
+    expect(publicAttempt).toMatchObject({
+      status: 'rejected',
+      reason: { errorCode: AuthErrorCode.PUBLIC_SIGNUP_DISABLED },
+    })
+    expect(invitedAttempts.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected'])
+    expect(invitedAttempts.find((result) => result.status === 'rejected')).toMatchObject({
+      reason: { errorCode: AuthErrorCode.EMAIL_ALREADY_EXISTS },
+    })
     expect((await counts(f)).users).toBe(1)
   })
 }

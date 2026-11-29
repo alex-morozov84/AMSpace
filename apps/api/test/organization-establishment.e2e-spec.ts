@@ -9,6 +9,7 @@ import { coerceSupportedLocale } from '@amcore/shared'
 import type { EstablishmentDatabase } from '../src/core/organizations/establishment-transaction'
 import { OrganizationSetupOperations } from '../src/core/organizations/organization-setup-operations'
 
+import { signInFixtureAccount } from './account-fixture'
 import {
   cleanDatabase,
   cleanOrgData,
@@ -18,6 +19,7 @@ import {
   teardownE2ETest,
 } from './helpers'
 import { loginDomainOperator } from './operator-auth.fixture.js'
+import { prepareOrganization } from './organization-fixture'
 
 describe('Organization establishment (e2e)', () => {
   let context: E2ETestContext
@@ -37,12 +39,10 @@ describe('Organization establishment (e2e)', () => {
   beforeEach(async () => {
     await cleanOrgData(context.prisma)
     await cleanDatabase(context.prisma, context.cache, context.throttlerStorage)
-    context.app.get(ConfigService).set('ORG_SELF_SERVICE_CREATION_ENABLED', true)
-    context.app.get(ConfigService).set('AUTH_PUBLIC_SIGNUP_ENABLED', true)
-    const response = await http()
-      .post('/auth/register')
-      .send({ email: 'creator@example.test', password: 'StrongP@ss123' })
-      .expect(201)
+    const response = await signInFixtureAccount(context.app, {
+      email: 'creator@example.test',
+      password: 'StrongP@ss123',
+    })
     token = response.body.accessToken
     userId = context.app.get(JwtService).verify(token).sub
   })
@@ -52,139 +52,151 @@ describe('Organization establishment (e2e)', () => {
     return operationId ? req.set('X-Organization-Creation-Id', operationId) : req
   }
 
-  it('preserves unverified bearer admission and legacy body stripping with explicit creation', async () => {
-    const user = await context.prisma.user.findUniqueOrThrow({ where: { id: userId } })
-    expect(user.emailVerified).toBe(false)
-    const response = await http()
-      .post('/organizations')
-      .auth(token, { type: 'bearer' })
-      .send({ ...intent, creatorId: 'someone-else', systemRole: 'SUPER_ADMIN', skipPolicy: true })
-      .expect(201)
-    expect(
-      await context.prisma.orgMember.findFirst({
-        where: { userId, organizationId: response.body.id },
+  // These compatibility checks deliberately exercise AMCore's optional open policy.
+  describe('AMCore self-service compatibility under explicit test overrides', () => {
+    beforeEach(() => {
+      context.app.get(ConfigService).set('ORG_SELF_SERVICE_CREATION_ENABLED', true)
+      context.app.get(ConfigService).set('AUTH_PUBLIC_SIGNUP_ENABLED', true)
+    })
+    afterEach(() => {
+      context.app.get(ConfigService).set('ORG_SELF_SERVICE_CREATION_ENABLED', false)
+      context.app.get(ConfigService).set('AUTH_PUBLIC_SIGNUP_ENABLED', false)
+    })
+
+    it('preserves unverified bearer admission and legacy body stripping with explicit creation', async () => {
+      const user = await context.prisma.user.findUniqueOrThrow({ where: { id: userId } })
+      expect(user.emailVerified).toBe(false)
+      const response = await http()
+        .post('/organizations')
+        .auth(token, { type: 'bearer' })
+        .send({ ...intent, creatorId: 'someone-else', systemRole: 'SUPER_ADMIN', skipPolicy: true })
+        .expect(201)
+      expect(
+        await context.prisma.orgMember.findFirst({
+          where: { userId, organizationId: response.body.id },
+        })
+      ).not.toBeNull()
+      expect(await context.prisma.user.findUnique({ where: { id: userId } })).toMatchObject({
+        systemRole: 'USER',
       })
-    ).not.toBeNull()
-    expect(await context.prisma.user.findUnique({ where: { id: userId } })).toMatchObject({
-      systemRole: 'USER',
+      expect(
+        await context.prisma.auditLog.count({ where: { action: 'org.created', actorId: userId } })
+      ).toBe(1)
     })
-    expect(
-      await context.prisma.auditLog.count({ where: { action: 'org.created', actorId: userId } })
-    ).toBe(1)
-  })
 
-  it('deduplicates identified create, rejects changed intent, and returns current renamed metadata', async () => {
-    const id = randomUUID()
-    const first = await create(id).expect(201)
-    await context.prisma.organization.update({
-      where: { id: first.body.id },
-      data: { name: 'Renamed' },
+    it('deduplicates identified create, rejects changed intent, and returns current renamed metadata', async () => {
+      const id = randomUUID()
+      const first = await create(id).expect(201)
+      await context.prisma.organization.update({
+        where: { id: first.body.id },
+        data: { name: 'Renamed' },
+      })
+      const replay = await create(id).expect(201)
+      expect(replay.body).toMatchObject({ id: first.body.id, name: 'Renamed' })
+      await create(id, { ...intent, name: 'Other' })
+        .expect(409)
+        .expect(({ body }) => expect(body.errorCode).toBe('ORGANIZATION_CREATION_INTENT_MISMATCH'))
+      expect(await context.prisma.organization.count()).toBe(1)
+      expect(
+        await context.prisma.auditLog.count({ where: { action: 'org.created', actorId: userId } })
+      ).toBe(1)
+      const result = await http()
+        .get(`/organizations/creation-results/${id}`)
+        .auth(token, { type: 'bearer' })
+        .expect(200)
+      expect(result.headers['cache-control']).toContain('no-store')
+      expect(result.body.organizationId).toBe(first.body.id)
     })
-    const replay = await create(id).expect(201)
-    expect(replay.body).toMatchObject({ id: first.body.id, name: 'Renamed' })
-    await create(id, { ...intent, name: 'Other' })
-      .expect(409)
-      .expect(({ body }) => expect(body.errorCode).toBe('ORGANIZATION_CREATION_INTENT_MISMATCH'))
-    expect(await context.prisma.organization.count()).toBe(1)
-    expect(
-      await context.prisma.auditLog.count({ where: { action: 'org.created', actorId: userId } })
-    ).toBe(1)
-    const result = await http()
-      .get(`/organizations/creation-results/${id}`)
-      .auth(token, { type: 'bearer' })
-      .expect(200)
-    expect(result.headers['cache-control']).toContain('no-store')
-    expect(result.body.organizationId).toBe(first.body.id)
-  })
 
-  it('does not restore a replaced grant or recreate a deleted organization', async () => {
-    const id = randomUUID()
-    await create(id).expect(201)
-    const receipt = await context.prisma.organizationCreationResult.findUniqueOrThrow({
-      where: { actorId_operationId: { actorId: userId, operationId: id } },
+    it('does not restore a replaced grant or recreate a deleted organization', async () => {
+      const id = randomUUID()
+      await create(id).expect(201)
+      const receipt = await context.prisma.organizationCreationResult.findUniqueOrThrow({
+        where: { actorId_operationId: { actorId: userId, operationId: id } },
+      })
+      await context.prisma.memberRole.delete({ where: { id: receipt.adminGrantId } })
+      await context.prisma.memberRole.create({
+        data: { roleId: receipt.adminRoleId, memberId: receipt.memberId },
+      })
+      await create(id)
+        .expect(409)
+        .expect(({ body }) => expect(body.errorCode).toBe('ORGANIZATION_CREATION_RESULT_CHANGED'))
+      await context.prisma.organization.delete({ where: { id: receipt.organizationId } })
+      await create(id).expect(409)
+      expect(await context.prisma.organization.count()).toBe(0)
+      expect(await context.prisma.organizationCreationResult.count()).toBe(1)
     })
-    await context.prisma.memberRole.delete({ where: { id: receipt.adminGrantId } })
-    await context.prisma.memberRole.create({
-      data: { roleId: receipt.adminRoleId, memberId: receipt.memberId },
+
+    it('keeps result recovery available when creation is disabled and never accepts a skip flag', async () => {
+      const id = randomUUID()
+      await create(id).expect(201)
+      context.app.get(ConfigService).set('ORG_SELF_SERVICE_CREATION_ENABLED', false)
+      await create(id).expect(403)
+      await http()
+        .get(`/organizations/creation-results/${id}`)
+        .auth(token, { type: 'bearer' })
+        .expect(200)
+      await http()
+        .get('/organizations/creation-policy')
+        .auth(token, { type: 'bearer' })
+        .expect(200, { selfServiceCreationEnabled: false })
+      await http().get('/organizations/creation-policy').expect(401)
     })
-    await create(id)
-      .expect(409)
-      .expect(({ body }) => expect(body.errorCode).toBe('ORGANIZATION_CREATION_RESULT_CHANGED'))
-    await context.prisma.organization.delete({ where: { id: receipt.organizationId } })
-    await create(id).expect(409)
-    expect(await context.prisma.organization.count()).toBe(0)
-    expect(await context.prisma.organizationCreationResult.count()).toBe(1)
-  })
 
-  it('keeps result recovery available when creation is disabled and never accepts a skip flag', async () => {
-    const id = randomUUID()
-    await create(id).expect(201)
-    context.app.get(ConfigService).set('ORG_SELF_SERVICE_CREATION_ENABLED', false)
-    await create(id).expect(403)
-    await http()
-      .get(`/organizations/creation-results/${id}`)
-      .auth(token, { type: 'bearer' })
-      .expect(200)
-    await http()
-      .get('/organizations/creation-policy')
-      .auth(token, { type: 'bearer' })
-      .expect(200, { selfServiceCreationEnabled: false })
-    await http().get('/organizations/creation-policy').expect(401)
-  })
+    it('validates operation IDs and classifies explicit slug collisions consistently', async () => {
+      await create('invalid').expect(400)
+      await create(`${randomUUID()},${randomUUID()}`).expect(400)
+      await create().expect(201)
+      await create()
+        .expect(409)
+        .expect(({ body }) => expect(body.errorCode).toBe('CONFLICT'))
+      const generated = await http()
+        .post('/organizations')
+        .auth(token, { type: 'bearer' })
+        .send({ name: '🌷🌷' })
+        .expect(201)
+      expect(generated.body.slug).toMatch(/^organization-[0-9a-f]{8}$/)
+    })
 
-  it('validates operation IDs and classifies explicit slug collisions consistently', async () => {
-    await create('invalid').expect(400)
-    await create(`${randomUUID()},${randomUUID()}`).expect(400)
-    await create().expect(201)
-    await create()
-      .expect(409)
-      .expect(({ body }) => expect(body.errorCode).toBe('CONFLICT'))
-    const generated = await http()
-      .post('/organizations')
-      .auth(token, { type: 'bearer' })
-      .send({ name: '🌷🌷' })
-      .expect(201)
-    expect(generated.body.slug).toMatch(/^organization-[0-9a-f]{8}$/)
-  })
+    it('keeps public signup, organization creation and staff membership independent in all four combinations', async () => {
+      for (const signup of [true, false])
+        for (const creation of [true, false]) {
+          context.app.get(ConfigService).set('AUTH_PUBLIC_SIGNUP_ENABLED', signup)
+          context.app.get(ConfigService).set('ORG_SELF_SERVICE_CREATION_ENABLED', creation)
+          const registered = await http()
+            .post('/auth/register')
+            .send({ email: `buyer-${signup}-${creation}@example.test`, password: 'StrongP@ss123' })
+            .expect(signup ? 201 : 403)
+          expect(Boolean(registered.body.user?.id)).toBe(signup)
+          expect(
+            await context.prisma.orgMember.count({
+              where: { userId: registered.body.user?.id ?? '<no-created-buyer>' },
+            })
+          ).toBe(0)
+          const before = await context.prisma.organization.count()
+          await create(randomUUID(), {
+            name: 'Independent policy',
+            slug: `company-${signup}-${creation}`,
+          }).expect(creation ? 201 : 403)
+          expect(await context.prisma.organization.count()).toBe(before + (creation ? 1 : 0))
+        }
+    })
 
-  it('keeps public signup, organization creation and staff membership independent in all four combinations', async () => {
-    for (const signup of [true, false])
-      for (const creation of [true, false]) {
-        context.app.get(ConfigService).set('AUTH_PUBLIC_SIGNUP_ENABLED', signup)
-        context.app.get(ConfigService).set('ORG_SELF_SERVICE_CREATION_ENABLED', creation)
-        const registered = await http()
-          .post('/auth/register')
-          .send({ email: `buyer-${signup}-${creation}@example.test`, password: 'StrongP@ss123' })
-          .expect(signup ? 201 : 403)
-        expect(Boolean(registered.body.user?.id)).toBe(signup)
-        expect(
-          await context.prisma.orgMember.count({
-            where: { userId: registered.body.user?.id ?? '<no-created-buyer>' },
-          })
-        ).toBe(0)
-        const before = await context.prisma.organization.count()
-        await create(randomUUID(), {
-          name: 'Independent policy',
-          slug: `company-${signup}-${creation}`,
-        }).expect(creation ? 201 : 403)
-        expect(await context.prisma.organization.count()).toBe(before + (creation ? 1 : 0))
-      }
-  })
-
-  it('retains valid sid-less personal bearer creation admission', async () => {
-    const legacy = context.app
-      .get(JwtService)
-      .sign({ sub: userId, email: 'creator@example.test', systemRole: 'USER' })
-    await http().post('/organizations').auth(legacy, { type: 'bearer' }).send(intent).expect(201)
+    it('retains valid sid-less personal bearer creation admission', async () => {
+      const legacy = context.app
+        .get(JwtService)
+        .sign({ sub: userId, email: 'creator@example.test', systemRole: 'USER' })
+      await http().post('/organizations').auth(legacy, { type: 'bearer' }).send(intent).expect(201)
+    })
   })
 
   it('rejects an otherwise valid organization API key on personal creation and setup routes', async () => {
     const operationId = randomUUID()
-    const org = await create(operationId).expect(201)
+    const org = await prepareOrganization(context.app, token, intent)
     const key = await http()
       .post('/api-keys')
       .auth(token, { type: 'bearer' })
-      .send({ name: 'Establishment boundary', organizationId: org.body.id, scopes: ['read:User'] })
+      .send({ name: 'Establishment boundary', organizationId: org.id, scopes: ['read:User'] })
       .expect(201)
     await http().get('/auth/me').auth(key.body.key, { type: 'bearer' }).expect(200)
     await http()
@@ -280,7 +292,7 @@ describe('Organization establishment (e2e)', () => {
         email: 'blocked@example.test',
       })
     ).rejects.toMatchObject({ errorCode: 'SETUP_NOT_READY' })
-    await create().expect(201)
+    await prepareOrganization(context.app, token, intent)
     await expect(setup().prepare({ email: 'blocked@example.test' })).rejects.toMatchObject({
       errorCode: 'SETUP_CLOSED',
     })
@@ -305,7 +317,6 @@ describe('Organization establishment (e2e)', () => {
   })
 
   it('protected setup requires live SUPER_ADMIN and fresh mutations, without adding operator membership', async () => {
-    context.app.get(ConfigService).set('ORG_SELF_SERVICE_CREATION_ENABLED', false)
     const path = '/admin/organization-establishment'
     await http().get(`${path}/status`).auth(token, { type: 'bearer' }).expect(403)
     await context.prisma.user.update({ where: { id: userId }, data: { systemRole: 'SUPER_ADMIN' } })

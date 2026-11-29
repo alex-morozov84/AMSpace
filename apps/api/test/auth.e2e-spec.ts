@@ -10,8 +10,6 @@ import { ServiceUnavailableException } from '../src/common/exceptions'
 import { resolveTrustedWebPeers } from '../src/common/utils/trusted-web-peer'
 import { LoginRateLimiterService } from '../src/core/auth/login-rate-limiter.service'
 import { mfaCredential } from '../src/core/auth/mfa/mfa-secrets.js'
-import { SessionService } from '../src/core/auth/session.service'
-import { TokenService } from '../src/core/auth/token.service'
 import { TokenManagerService } from '../src/core/auth/token-manager.service'
 import { EnvService } from '../src/env/env.service'
 import type { PrismaService } from '../src/prisma'
@@ -162,90 +160,16 @@ describe('Auth (e2e)', () => {
   })
 
   describe('POST /auth/register', () => {
-    it('should register new user with valid data', async () => {
-      const response = await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({
-          email: 'newuser@example.com',
-          password: 'StrongP@ss123',
-          name: 'New User',
-        })
-        .expect(201)
-
-      expect(response.body).toMatchObject({
-        user: {
-          email: 'newuser@example.com',
-          name: 'New User',
-          emailVerified: false,
-        },
-        accessToken: expect.any(String),
-      })
-
-      // Check refresh_token cookie is set
-      expect(hasRefreshTokenCookie(response)).toBe(true)
-
-      // Verify user exists in database
-      const user = await prisma.user.findUnique({
-        where: { emailCanonical: 'newuser@example.com' },
-      })
-      expect(user).toBeDefined()
-      expect(user?.name).toBe('New User')
-    })
-
-    it('should register user without name', async () => {
-      const response = await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({
-          email: 'noname@example.com',
-          password: 'StrongP@ss123',
-        })
-        .expect(201)
-
-      expect(response.body.user.name).toBeNull()
-    })
-
-    it('should return 409 if user already exists', async () => {
-      const registerData = {
-        email: 'duplicate@example.com',
-        password: 'StrongP@ss123',
-      }
-
-      // First registration
-      await request(app.getHttpServer()).post('/auth/register').send(registerData).expect(201)
-
-      // Duplicate registration
-      const response = await request(app.getHttpServer())
-        .post('/auth/register')
-        .send(registerData)
-        .expect(409)
-
-      expect(response.body.message).toBeDefined()
-    })
-
-    it('should return 409 for duplicate email with different casing', async () => {
+    it('refuses public signup without creating an account or session', async () => {
+      const before = await prisma.user.count()
+      const sessions = await prisma.session.count()
       await request(app.getHttpServer())
         .post('/auth/register')
-        .send({ email: 'CaseUser@Example.COM', password: 'StrongP@ss123' })
-        .expect(201)
-
-      await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({ email: 'caseuser@example.com', password: 'StrongP@ss123' })
-        .expect(409)
-    })
-
-    it('should trim email input while preserving display casing', async () => {
-      const response = await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({ email: '  Trimmed@Example.COM  ', password: 'StrongP@ss123' })
-        .expect(201)
-
-      expect(response.body.user.email).toBe('Trimmed@Example.COM')
-
-      const user = await prisma.user.findUnique({
-        where: { emailCanonical: 'trimmed@example.com' },
-      })
-      expect(user?.email).toBe('Trimmed@Example.COM')
+        .send({ email: 'uninvited@example.test', password: 'StrongP@ss123' })
+        .expect(403)
+        .expect(({ body }) => expect(body.errorCode).toBe('PUBLIC_SIGNUP_DISABLED'))
+      expect(await prisma.user.count()).toBe(before)
+      expect(await prisma.session.count()).toBe(sessions)
     })
 
     it('should return 400 for whitespace-only email', async () => {
@@ -279,140 +203,11 @@ describe('Auth (e2e)', () => {
       expect(response.body.message).toBeDefined()
     })
 
-    it('should create session in database', async () => {
-      const response = await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({
-          email: 'session@example.com',
-          password: 'StrongP@ss123',
-        })
-        .expect(201)
-
-      expect(response.body.user).toBeDefined()
-
-      const sessions = await prisma.session.findMany()
-      expect(sessions).toHaveLength(1)
-      expect(sessions[0]!.userAgent).toBeDefined()
-    })
-
-    it('seeds locale from Accept-Language when no explicit locale is given', async () => {
-      const locale = SERVED_LOCALES.find((value) => value !== DEFAULT_LOCALE) ?? DEFAULT_LOCALE
-      const response = await request(app.getHttpServer())
-        .post('/auth/register')
-        .set('Accept-Language', locale)
-        .send({ email: 'enheader@example.com', password: 'StrongP@ss123' })
-        .expect(201)
-
-      expect(response.body.user.locale).toBe(locale)
-    })
-
-    it('prefers an explicit body locale over Accept-Language', async () => {
-      const locale = SERVED_LOCALES.find((value) => value !== DEFAULT_LOCALE) ?? DEFAULT_LOCALE
-      const response = await request(app.getHttpServer())
-        .post('/auth/register')
-        .set('Accept-Language', locale === DEFAULT_LOCALE ? 'de-DE' : DEFAULT_LOCALE)
-        .send({ email: 'body-locale@example.com', password: 'StrongP@ss123', locale })
-        .expect(201)
-
-      expect(response.body.user.locale).toBe(locale)
-    })
-
-    it('falls back to the DB default for an unsupported Accept-Language', async () => {
-      const response = await request(app.getHttpServer())
-        .post('/auth/register')
-        .set('Accept-Language', 'de-DE,de;q=0.9')
-        .send({ email: 'deheader@example.com', password: 'StrongP@ss123' })
-        .expect(201)
-
-      expect(response.body.user.locale).toBe(DEFAULT_LOCALE)
-    })
-
     it('returns 400 for an unsupported body locale', async () => {
       await request(app.getHttpServer())
         .post('/auth/register')
         .send({ email: 'badlocale@example.com', password: 'StrongP@ss123', locale: 'de' })
         .expect(400)
-    })
-  })
-
-  describe('POST /auth/register commit boundary', () => {
-    const password = 'StrongP@ss123'
-    const counts = async (emailCanonical: string) => ({
-      users: await prisma.user.count({ where: { emailCanonical } }),
-      sessions: await prisma.session.count(),
-      tokens: await prisma.emailVerificationToken.count(),
-    })
-
-    afterEach(() => jest.restoreAllMocks())
-
-    it('commits the user, one session and one verification token together', async () => {
-      const response = await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({ email: 'commit@example.com', password })
-        .expect(201)
-
-      expect(await counts('commit@example.com')).toEqual({ users: 1, sessions: 1, tokens: 1 })
-      await request(app.getHttpServer())
-        .get('/auth/me')
-        .set('Authorization', `Bearer ${response.body.accessToken}`)
-        .expect(200)
-      await request(app.getHttpServer())
-        .post('/auth/refresh')
-        .set('Cookie', `refresh_token=${extractRefreshToken(response)}`)
-        .expect(200)
-    })
-
-    it.each([
-      ['session creation', 'sessions'],
-      ['verification token issuance', 'tokens'],
-      ['access token signing', 'signing'],
-    ] as const)('leaves nothing behind when %s fails', async (_label, stage) => {
-      const failure = new Error(`${stage} failed`)
-      if (stage === 'sessions')
-        jest
-          .spyOn(app.get(SessionService), 'createSession')
-          .mockImplementationOnce(() => Promise.reject(failure))
-      else if (stage === 'tokens')
-        jest
-          .spyOn(app.get(TokenManagerService), 'generateEmailVerificationToken')
-          .mockImplementationOnce(() => Promise.reject(failure))
-      else
-        jest.spyOn(app.get(TokenService), 'generateAccessToken').mockImplementationOnce(() => {
-          throw failure
-        })
-      const before = await counts('rollback@example.com')
-
-      await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({ email: 'rollback@example.com', password })
-        .expect(500)
-
-      expect(await counts('rollback@example.com')).toEqual(before)
-      jest.restoreAllMocks()
-      // The same email is still free: the failed attempt left no partial account behind.
-      await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({ email: 'rollback@example.com', password })
-        .expect(201)
-    })
-
-    it('creates exactly one account when the same canonical email is submitted concurrently', async () => {
-      const responses = await Promise.all(
-        ['Race@Example.com', 'race@example.com', ' RACE@example.com', 'race@example.com'].map(
-          (email) =>
-            request(app.getHttpServer())
-              .post('/auth/register')
-              .send({ email: email.trim(), password })
-        )
-      )
-
-      const statuses = responses.map((response) => response.status).sort()
-      expect(statuses.filter((status) => status === 201)).toHaveLength(1)
-      for (const response of responses.filter((r) => r.status !== 201)) {
-        expect(response.status).toBe(409)
-        expect(response.body.errorCode).toBe(AuthErrorCode.EMAIL_ALREADY_EXISTS)
-      }
-      expect(await counts('race@example.com')).toEqual({ users: 1, sessions: 1, tokens: 1 })
     })
   })
 
@@ -1093,44 +888,6 @@ describe('Auth (e2e)', () => {
         expect(signed.exp - signed.iat).toBe(900)
         expect(signed.sid).toEqual(expect.any(String))
       }
-    })
-
-    it('should complete: register → me → refresh → logout', async () => {
-      // Create agent to persist cookies throughout the flow
-      const agent = request.agent(app.getHttpServer())
-
-      // 1. Register (user is now authenticated)
-      const registerRes = await agent
-        .post('/auth/register')
-        .send({
-          email: 'flow@example.com',
-          password: 'FlowP@ss123',
-          name: 'Flow User',
-        })
-        .expect(201)
-
-      expect(registerRes.body.user.email).toBe('flow@example.com')
-      const accessToken = registerRes.body.accessToken
-
-      // 2. Get profile
-      const meRes = await request(app.getHttpServer())
-        .get('/auth/me')
-        .set('Authorization', `Bearer ${accessToken}`)
-        .expect(200)
-
-      expect(meRes.body.user.name).toBe('Flow User')
-
-      // 3. Refresh token (agent automatically sends cookie from register)
-      const refreshRes = await agent.post('/auth/refresh').expect(200)
-
-      expect(refreshRes.body.accessToken).toBeDefined()
-
-      // 4. Logout (agent automatically sends updated cookie from refresh)
-      await agent.post('/auth/logout').expect(204)
-
-      // Verify the current session is gone; rotated ancestors may remain for reuse detection
-      const sessions = await prisma.session.findMany()
-      expect(sessions.filter((session) => session.revokedAt === null)).toHaveLength(0)
     })
   })
 

@@ -310,16 +310,17 @@ describe('Organizations (e2e)', () => {
   })
 
   describe('POST /organizations', () => {
-    it('creates org and returns it', async () => {
+    it('refuses self-service creation for an authenticated user without creating a row', async () => {
       const token = await registerAndLogin('admin@example.com')
 
-      const res = await request(app.getHttpServer())
+      const before = await prisma.organization.count()
+      await request(app.getHttpServer())
         .post('/organizations')
         .set('Authorization', `Bearer ${token}`)
         .send({ name: 'Acme Corp', slug: 'acme' })
-        .expect(201)
-
-      expect(res.body).toMatchObject({ name: 'Acme Corp', slug: 'acme' })
+        .expect(403)
+        .expect(({ body }) => expect(body.errorCode).toBe('ORGANIZATION_CREATION_DISABLED'))
+      expect(await prisma.organization.count()).toBe(before)
     })
 
     it('returns 401 without token', async () => {

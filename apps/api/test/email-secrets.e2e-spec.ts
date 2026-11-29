@@ -19,6 +19,7 @@ import {
   setupE2ETest,
   teardownE2ETest,
 } from './helpers'
+import { prepareInvitedSignup } from './invited-signup.fixture'
 import { prepareOrganization } from './organization-fixture'
 
 /**
@@ -75,16 +76,18 @@ describe('Email secret payloads (e2e — EQS-02)', () => {
     })
   }
 
-  async function registerUser(email: string): Promise<{ accessToken: string }> {
-    const res = (await direct.operation(
+  async function registerInvitedUser(email: string): Promise<void> {
+    const invitation = await prepareInvitedSignup(prisma, email)
+    await direct.operation(
       'email-verification',
       email,
       async () =>
         await request(app.getHttpServer())
-          .post('/auth/register')
-          .send({ email, password: 'StrongP@ss123' })
+          .post('/auth/invites/register')
+          .set(invitation)
+          .send({ password: 'StrongP@ss123' })
           .expect(201)
-    )) as request.Response
+    )
     await waitForEmailCondition(
       async () =>
         (await allEmailJobs()).some(
@@ -92,11 +95,10 @@ describe('Email secret payloads (e2e — EQS-02)', () => {
         ),
       'welcome enqueue'
     )
-    return res.body as { accessToken: string }
   }
 
-  it('register: queues the (non-secret) welcome email but no verification token job', async () => {
-    await registerUser('user@example.com')
+  it('invited registration: queues the (non-secret) welcome email but no verification token job', async () => {
+    await registerInvitedUser('user@example.com')
 
     const jobs = await allEmailJobs()
     // Sanity: the queue path works — welcome IS enqueued.
