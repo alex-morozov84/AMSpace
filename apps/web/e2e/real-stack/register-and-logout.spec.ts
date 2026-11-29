@@ -5,7 +5,10 @@ import { preparePasswordAccount } from '../support/password-account'
 
 import { loginViaUi, signOutViaUi, TEST_PASSWORD, uniqueEmail } from './helpers'
 
-test('a prepared portal account can log out and sign in again', async ({ page }) => {
+// Configured CI retains the base scenario by its Playwright title.
+test('register creates an account, lands on the dashboard, logs out and authenticates the same account again', async ({
+  page,
+}) => {
   const email = uniqueEmail('register-logout')
   await preparePasswordAccount(email, TEST_PASSWORD)
   await loginViaUi(page, email)
