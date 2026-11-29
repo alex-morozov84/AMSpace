@@ -25,7 +25,12 @@ import {
 import { recordMemberRoles } from './member-role-audit.js'
 import { lockOrganizationMembers } from './organization-mutation-lock.js'
 import { OrganizationsService } from './organizations.service.js'
-import { assertPortalRoleChanges, portalRoleId, readPortalAccess } from './portal-access.service.js'
+import {
+  assertPortalRoleChanges,
+  isPortalAppRole,
+  portalRoleId,
+  readPortalRoleIds,
+} from './portal-access.service.js'
 import { RoleAssignabilityService } from './role-assignability.service.js'
 import { getSystemRoleId } from './system-role.js'
 
@@ -69,15 +74,13 @@ export class MemberService {
         if (!member) throw new NotFoundException('Member not found in this organization')
         if (expectedMemberId !== undefined && member.id !== expectedMemberId)
           throw new AppException('Membership identity changed', 409, 'MEMBER_ROLES_CONFLICT')
-        const portal = await readPortalAccess(tx, orgId, targetUserId)
-        if (portal.owner) throw new ForbiddenException('AMSpace ownership requires trusted setup')
-        if (portal.apps.length)
-          await assertPortalRoleChanges(
-            tx,
-            orgId,
-            actor.principal.sub,
-            portal.apps.map((app) => portalRoleId(orgId, app))
-          )
+        const roles = await readPortalRoleIds(tx, orgId, targetUserId)
+        await assertPortalRoleChanges(
+          tx,
+          orgId,
+          actor.principal,
+          roles.filter((id) => isPortalAppRole(orgId, id) || id === portalRoleId(orgId, 'owner'))
+        )
         await this.assertNotLastAdmin(orgId, targetUserId, tx)
         const counts = await this.keyRevocation.revokeMember(
           tx,
@@ -127,7 +130,7 @@ export class MemberService {
     // OA-12: bump aclVersion inside the same transaction.
     await this.prisma.$transaction(async (tx) => {
       await lockOrganizationMembers(tx, orgId)
-      await assertPortalRoleChanges(tx, orgId, principal.sub, [roleId])
+      await assertPortalRoleChanges(tx, orgId, principal, [roleId])
       const member = await tx.orgMember.findUnique({
         where: { userId_organizationId: { userId: targetUserId, organizationId: orgId } },
       })
@@ -170,7 +173,7 @@ export class MemberService {
     // advisory lock.
     await this.prisma.$transaction(async (tx) => {
       await lockOrganizationMembers(tx, orgId)
-      await assertPortalRoleChanges(tx, orgId, principal.sub, [roleId])
+      await assertPortalRoleChanges(tx, orgId, principal, [roleId])
 
       const member = await tx.orgMember.findUnique({
         where: { userId_organizationId: { userId: targetUserId, organizationId: orgId } },
@@ -179,7 +182,9 @@ export class MemberService {
 
       const adminRoleId = await this.getSystemRoleId('ADMIN', tx)
       if (roleId === adminRoleId) {
-        if ((await readPortalAccess(tx, orgId, targetUserId)).owner)
+        if (
+          (await readPortalRoleIds(tx, orgId, targetUserId)).includes(portalRoleId(orgId, 'owner'))
+        )
           throw new ForbiddenException('AMSpace ownership requires trusted setup')
         await this.assertNotLastAdmin(orgId, targetUserId, tx)
       }

@@ -14,7 +14,7 @@ import { PrismaService } from '../../prisma/index.js'
 
 import { MemberRoleSetService } from './member-role-set.service.js'
 import {
-  assertPortalOwner,
+  assertPortalAdministrationActor,
   isPortalAppRole,
   portalRoleId,
   readPortalOrganizationId,
@@ -34,7 +34,7 @@ export class PortalAdministrationService {
   async authorize(orgId: string, principal: RequestPrincipal): Promise<void> {
     if (principal.type !== 'jwt') throw new ForbiddenException()
     if ((await readPortalOrganizationId(this.prisma)) !== orgId) throw new ForbiddenException()
-    await assertPortalOwner(this.prisma, orgId, principal.sub)
+    await assertPortalAdministrationActor(this.prisma, orgId, principal)
   }
 
   async read(

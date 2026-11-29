@@ -4,10 +4,12 @@ import { ConfigService } from '@nestjs/config'
 import { JwtService } from '@nestjs/jwt'
 import request from 'supertest'
 
-import { coerceSupportedLocale } from '@amcore/shared'
+import { Action, coerceSupportedLocale, Subject } from '@amcore/shared'
 
 import type { EstablishmentDatabase } from '../src/core/organizations/establishment-transaction'
 import { OrganizationSetupOperations } from '../src/core/organizations/organization-setup-operations'
+import { portalRoleId } from '../src/core/organizations/portal-access.service'
+import { setupPortalRoles } from '../src/core/organizations/portal-setup'
 
 import { signInFixtureAccount } from './account-fixture'
 import {
@@ -45,6 +47,126 @@ describe('Organization establishment (e2e)', () => {
     })
     token = response.body.accessToken
     userId = context.app.get(JwtService).verify(token).sub
+  })
+
+  it('preserves T001 role assignments across the application permission upgrade', async () => {
+    const db = context.prisma
+    const access = (credential = token) =>
+      http().get('/portal/access').auth(credential, { type: 'bearer' }).expect(200)
+    expect((await access()).body).toEqual({ owner: false, apps: [], administrationAllowed: false })
+    await db.user.update({ where: { id: userId }, data: { emailVerified: true } })
+    await setup().bootstrap({ ...intent, adminUserId: userId })
+    const initial = await db.organizationBootstrapResult.findFirstOrThrow()
+    const { organizationId } = initial
+    expect((await access()).body.apps).toEqual([])
+    const roleIds = (['owner', 'finance', 'numismatics'] as const).map((kind) =>
+      portalRoleId(organizationId, kind)
+    )
+    await db.role.createMany({
+      data: roleIds.map((id, index) => ({
+        id,
+        name: ['AMSpace Owner', 'Finance', 'Numismatics'][index]!,
+        isSystem: true,
+        organizationId,
+      })),
+    })
+    const guest = await signInFixtureAccount(context.app, {
+      email: 'portal-guest@example.test',
+      password: 'StrongP@ss123',
+    })
+    const guestToken = guest.body.accessToken
+    const guestId = context.app.get(JwtService).verify(guestToken).sub
+    const guestMember = await db.orgMember.create({ data: { userId: guestId, organizationId } })
+    await db.memberRole.createMany({
+      data: [
+        { memberId: initial.memberId, roleId: roleIds[0]! },
+        { memberId: guestMember.id, roleId: roleIds[1]! },
+      ],
+    })
+    const organization = () => db.organization.findUniqueOrThrow({ where: { id: organizationId } })
+    const grants = () => db.rolePermission.count({ where: { roleId: { in: roleIds } } })
+    const originalVersion = (await organization()).aclVersion
+    await db.orgInvite.create({
+      data: {
+        organizationId,
+        emailCanonical: 'portal-pending@example.test',
+        email: 'portal-pending@example.test',
+        tokenHash: 't001-test-invitation-hash',
+        expiresAt: new Date(Date.now() + 60_000),
+        roleIntents: {
+          create: {
+            ordinal: 0,
+            requestedRoleId: roleIds[1]!,
+            liveRoleId: roleIds[1]!,
+            roleNameAtIssue: 'Finance',
+          },
+        },
+      },
+    })
+    const snapshot = async () => ({
+      assignments: await db.memberRole.findMany({
+        orderBy: [{ memberId: 'asc' }, { roleId: 'asc' }],
+      }),
+      invitations: await db.orgInvite.findMany({
+        orderBy: { id: 'asc' },
+        include: { roleIntents: { orderBy: { ordinal: 'asc' } } },
+      }),
+      permissions: await db.permission.findMany({ orderBy: { id: 'asc' } }),
+      links: await db.rolePermission.findMany({
+        orderBy: [{ roleId: 'asc' }, { permissionId: 'asc' }],
+      }),
+      aclVersion: (await organization()).aclVersion,
+    })
+    for (const action of [Action.Read, Action.Manage]) {
+      for (const fields of [[], ['*']]) {
+        for (const conditions of [undefined, {}]) {
+          const deny = await db.permission.create({
+            data: {
+              organizationId,
+              action,
+              subject: Subject.All,
+              inverted: true,
+              fields,
+              conditions,
+              roles: { create: { roleId: roleIds[1]! } },
+            },
+          })
+          const before = await snapshot()
+          await expect(setupPortalRoles(db, organizationId, userId)).rejects.toMatchObject({
+            status: 403,
+          })
+          expect(await snapshot()).toEqual(before)
+          await db.permission.delete({ where: { id: deny.id } })
+        }
+      }
+    }
+    const collision = await db.permission.create({
+      data: { organizationId, action: Action.Read, subject: Subject.NumismaticsApp },
+    })
+    const beforeCollision = await snapshot()
+    await expect(setupPortalRoles(db, organizationId, userId)).rejects.toMatchObject({
+      status: 403,
+    })
+    expect(await snapshot()).toEqual(beforeCollision)
+    await db.permission.delete({ where: { id: collision.id } })
+
+    await setupPortalRoles(db, organizationId, userId)
+    expect(await grants()).toBe(4)
+    expect((await organization()).aclVersion).toBe(originalVersion + 1)
+    expect((await access()).body.apps).toEqual(['finance', 'numismatics'])
+    expect((await access(guestToken)).body.apps).toEqual(['finance'])
+    await setupPortalRoles(db, organizationId, userId)
+    expect(await grants()).toBe(4)
+    expect((await organization()).aclVersion).toBe(originalVersion + 1)
+
+    await db.rolePermission.deleteMany({ where: { roleId: roleIds[1]! } })
+    expect(
+      await db.memberRole.count({ where: { memberId: guestMember.id, roleId: roleIds[1]! } })
+    ).toBe(1)
+    expect((await access(guestToken)).body.apps).toEqual([])
+    expect((await access()).body.apps).toEqual(['finance', 'numismatics'])
+    await setupPortalRoles(db, organizationId, userId)
+    expect((await access(guestToken)).body.apps).toEqual(['finance'])
   })
 
   const create = (operationId?: string, input = intent) => {

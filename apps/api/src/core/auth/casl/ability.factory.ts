@@ -24,6 +24,8 @@ import { createPrismaAbility, type PrismaQuery, type Subjects } from './prisma-a
 type AppSubjects =
   | 'all'
   | 'TeamAccess'
+  | 'FinanceApp'
+  | 'NumismaticsApp'
   | Subjects<{
       User: User
       Organization: Organization

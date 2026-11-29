@@ -95,7 +95,7 @@ export class MemberRoleSetService {
     const desired = new Set(dto.roleIds)
     const added = dto.roleIds.filter((id) => !old.has(id))
     const removed = [...old].filter((id) => !desired.has(id))
-    await assertPortalRoleChanges(tx, orgId, principal.sub, [...added, ...removed])
+    await assertPortalRoleChanges(tx, orgId, principal, [...added, ...removed])
     await this.assertAdmin(tx, orgId, old, removed)
     const changed = added.length + removed.length > 0
     if (changed) {
