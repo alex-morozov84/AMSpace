@@ -3,6 +3,7 @@ import type { AssignPermissionInput, RoleDefinitionPreset } from '@amcore/shared
 import type { Prisma } from '../../generated/prisma/client.js'
 import { validatePermissionRule } from '../auth/casl/permission-rule-validation.js'
 
+import { assertPortalPermissionIsManaged } from './portal-permissions.js'
 import { classifyStoredRule, presetKey, type StoredRule } from './role-definition-classifier.js'
 
 type Tx = Prisma.TransactionClient
@@ -47,6 +48,7 @@ export async function attachPreset(
   roleId: string,
   rule: AssignPermissionInput
 ): Promise<void> {
+  assertPortalPermissionIsManaged(rule.subject)
   validatePermissionRule(rule)
   const permission = await tx.permission.create({
     data: {

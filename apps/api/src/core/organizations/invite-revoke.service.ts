@@ -22,7 +22,7 @@ import {
   replayInvitationOperation,
 } from './invitation-operation.js'
 import { invitationTransaction } from './invitation-transaction.js'
-import { assertPortalOwner } from './portal-access.service.js'
+import { assertPortalAdministrationActor } from './portal-access.service.js'
 
 @Injectable()
 export class InviteRevokeService {
@@ -58,7 +58,7 @@ export class InviteRevokeService {
       const invite = await lockInvitation(tx, inviteId, orgId)
       if (!invite) throw new NotFoundException('Invitation')
       if (invite.frontendDestination === 'site' && invite.placementFingerprint)
-        await assertPortalOwner(tx, orgId, actor.principal.sub)
+        await assertPortalAdministrationActor(tx, orgId, actor.principal)
       if (invite.generation !== generation)
         throw invitationConflict(InviteErrorCode.INVITE_GENERATION_CONFLICT)
       if (invite.acceptedAt) throw invitationConflict(InviteErrorCode.INVITE_SETTLED)

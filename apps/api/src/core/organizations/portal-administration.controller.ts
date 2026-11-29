@@ -53,7 +53,7 @@ class PortalAdministrationDto extends createSchemaDto(portalAdministrationSchema
 @ApiTags('portal')
 @ApiBearerAuth()
 @ApiResponse({ status: 401, description: 'Personal bearer required' })
-@ApiResponse({ status: 403, description: 'AMSpace owner access required' })
+@ApiResponse({ status: 403, description: 'Personal AMSpace owner administration session required' })
 @Auth(AuthType.Bearer)
 @OrganizationContextBoundary(ORGANIZATION_CONTEXT_FAMILY)
 @RequireTeamAccess('orgId')
