@@ -96,11 +96,14 @@ function FileCard({ file, remove }: { file: Attachment; remove: () => void }) {
       {open && (
         <Dialog open onOpenChange={setOpen}>
           <DialogContent
+            backdrop={{ forceRender: true, className: 'bg-black/40' }}
             closeLabel={t('close')}
-            className="max-h-[calc(100dvh-2rem)] overflow-auto sm:max-w-2xl"
+            className="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-auto sm:max-w-2xl"
           >
-            <DialogHeader>
-              <DialogTitle className="break-all">{file.name}</DialogTitle>
+            <DialogHeader className="min-w-0 pe-8">
+              <DialogTitle className="truncate" title={file.name}>
+                {file.name}
+              </DialogTitle>
               <DialogDescription>{details}</DialogDescription>
             </DialogHeader>
             <Image

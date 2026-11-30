@@ -279,7 +279,11 @@ export function OperationEditor({
             onOpenChange={(open) => {
               if (!open) setPendingFile(undefined)
             }}
-            title={t('removeFile', { name: pendingFile.name })}
+            title={
+              <span className="block truncate" title={pendingFile.name}>
+                {t('removeFile', { name: pendingFile.name })}
+              </span>
+            }
             description={t('removeFileHint')}
             confirmLabel={t('delete')}
             cancelLabel={t('cancel')}
