@@ -1,0 +1,21 @@
+import { z } from 'zod'
+
+export const financeFilterOptionsSchema = z.strictObject({
+  expense: z.array(z.string()),
+  income: z.array(z.string()),
+  review: z.array(z.enum(['expense', 'income'])),
+})
+
+export const financeTotalsSchema = z.strictObject({
+  income: z.string().regex(/^\d+$/),
+  expense: z.string().regex(/^\d+$/),
+  count: z.number().int().nonnegative(),
+})
+
+export const financeMonthlyReportSchema = z.strictObject({
+  months: z.array(financeTotalsSchema.extend({ month: z.string().regex(/^\d{4}-\d{2}$/) })),
+})
+
+export type FinanceMonthlyReport = z.infer<typeof financeMonthlyReportSchema>
+export type FinanceFilterOptions = z.infer<typeof financeFilterOptionsSchema>
+export type FinanceTotals = z.infer<typeof financeTotalsSchema>

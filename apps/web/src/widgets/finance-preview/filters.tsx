@@ -64,12 +64,16 @@ export function FilterBar({
   value,
   change,
   report,
+  availableCategories,
+  currentMonth,
 }: {
   rows: Operation[]
   accounts: { id: string; name: string }[]
   value: Filters
   change: (value: Filters) => void
   report?: boolean
+  availableCategories?: string[]
+  currentMonth?: string
 }) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
@@ -83,10 +87,15 @@ export function FilterBar({
     value.account,
   ].filter(Boolean).length
   const categories = [
-    ...new Set(rows.filter((row) => !value.kind || row.kind === value.kind).map(categoryLabel)),
+    ...new Set(
+      availableCategories ??
+        rows.filter((row) => !value.kind || row.kind === value.kind).map(categoryLabel)
+    ),
   ].sort()
-  const months = [...new Set(rows.map((row) => row.at.slice(0, report ? 4 : 7)))].sort().reverse()
-  const thisMonth = currentMoment().slice(0, 7)
+  const thisMonth = currentMonth ?? currentMoment().slice(0, 7)
+  const periods = rows.map((row) => row.at.slice(0, report ? 4 : 7))
+  if (report) periods.push(thisMonth.slice(0, 4))
+  const months = [...new Set(periods)].sort().reverse()
   function setPeriod(period: string) {
     let interval: Interval = value.interval
     if (period === 'all') interval = {}
@@ -118,16 +127,18 @@ export function FilterBar({
             items={[
               { value: 'today', label: t('thisMonth') },
               { value: 'all', label: t('allTime') },
-              ...months.map((key) => ({
-                value: key,
-                label: report
-                  ? key
-                  : new Intl.DateTimeFormat(locale, {
-                      month: 'long',
-                      year: 'numeric',
-                      timeZone: 'UTC',
-                    }).format(new Date(key + '-01T00:00Z')),
-              })),
+              ...months
+                .filter((key) => key !== thisMonth || value.period === key)
+                .map((key) => ({
+                  value: key,
+                  label: report
+                    ? key
+                    : new Intl.DateTimeFormat(locale, {
+                        month: 'long',
+                        year: 'numeric',
+                        timeZone: 'UTC',
+                      }).format(new Date(key + '-01T00:00Z')),
+                })),
               { value: 'month', label: t('pickMonth') },
               { value: 'days', label: t('range') },
             ]}

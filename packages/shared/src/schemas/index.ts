@@ -468,6 +468,7 @@ export {
 export * from './finance'
 export * from './finance-attachments'
 export * from './finance-balances'
+export * from './finance-report'
 export * from './finance-trips'
 export * from './integrations'
 export {

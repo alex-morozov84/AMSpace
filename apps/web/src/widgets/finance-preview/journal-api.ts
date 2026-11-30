@@ -1,10 +1,13 @@
 import {
+  financeFilterOptionsSchema,
+  financeMonthlyReportSchema,
   type FinanceOperation,
   type FinanceOperationFilters,
   type FinanceOperationInput,
   type FinanceOperationList,
   financeOperationListSchema,
   financeOperationSchema,
+  financeTotalsSchema,
 } from '@amcore/shared'
 
 import { apiClient } from '@/shared/api'
@@ -71,17 +74,57 @@ function toInput(row: Operation): FinanceOperationInput {
   }
 }
 
+function operationSearch(filters?: FinanceOperationFilters) {
+  const search = new URLSearchParams()
+  for (const [name, value] of Object.entries(filters ?? {})) {
+    if (typeof value === 'string') search.set(name, value)
+    else if (Array.isArray(value)) for (const item of value) search.append(name, item)
+  }
+  return search
+}
+
+export async function loadFilterOptions(owner: QueryOwner, signal: AbortSignal) {
+  return financeFilterOptionsSchema.parse(
+    await apiClient.get(path + '/filter-options', {
+      signal,
+      headers: sessionHeaders(owner),
+    })
+  )
+}
+
+export async function loadOperationTotals(
+  owner: QueryOwner,
+  filters: FinanceOperationFilters,
+  signal: AbortSignal
+) {
+  return financeTotalsSchema.parse(
+    await apiClient.get(path + '/totals?' + operationSearch(filters).toString(), {
+      signal,
+      headers: sessionHeaders(owner),
+    })
+  )
+}
+
+export async function loadMonthlyReport(
+  owner: QueryOwner,
+  filters: FinanceOperationFilters,
+  signal: AbortSignal
+) {
+  return financeMonthlyReportSchema.parse(
+    await apiClient.get(path + '/monthly-report?' + operationSearch(filters), {
+      signal,
+      headers: sessionHeaders(owner),
+    })
+  )
+}
+
 export async function listOperations(
   owner: QueryOwner,
   cursor: Cursor,
   signal: AbortSignal,
   filters?: FinanceOperationFilters
 ) {
-  const search = new URLSearchParams()
-  for (const [name, value] of Object.entries(filters ?? {})) {
-    if (typeof value === 'string') search.set(name, value)
-    else if (Array.isArray(value)) for (const item of value) search.append(name, item)
-  }
+  const search = operationSearch(filters)
   if (cursor) {
     search.set('before', cursor.occurredAt)
     search.set('beforeId', cursor.id)

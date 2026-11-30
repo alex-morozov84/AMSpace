@@ -30,18 +30,24 @@ import { useAttachmentUrls } from './attachment-urls'
 import { attachmentQueryKey, uploadAttachment } from './attachments-api'
 import { loadBalances } from './balances-api'
 import { type EditorState, OperationEditor } from './editor'
-import { JournalTable } from './journal'
+import { FilterBar } from './filters'
+import { JournalTable, Metrics } from './journal'
 import {
   asJournalRow,
   deleteOperation,
   financeKey,
   listOperations,
+  loadFilterOptions,
+  loadOperationTotals,
   moscowMinute,
   saveOperation,
 } from './journal-api'
 import type { Kind, Operation } from './model'
 import { FinanceQuickEntry } from './quick-entry'
 import { ServerBalance } from './server-balance'
+import { ServerExport } from './server-export'
+import { asOperationFilters, currentJournalFilters, filterCategories } from './server-filters'
+import { ServerReports } from './server-reports'
 import { ServerTrips, tripsKey, useServerTripMode, useServerTrips } from './server-trips'
 import { StoredAttachments } from './stored-attachments'
 
@@ -65,11 +71,25 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
   const [uploadedIds, setUploadedIds] = useState<string[]>([])
   const urls = useAttachmentUrls([], Boolean(editor))
   const [showJournal, setShowJournal] = useState(false)
-  const key = [...financeKey(owner), 'operations'] as const
+  const [exporting, setExporting] = useState(false)
+  const [filters, setFilters] = useState(currentJournalFilters)
+  const search = asOperationFilters(filters)
+  const operationsKey = [...financeKey(owner), 'operations'] as const
+  const key = [...operationsKey, 'rows', search] as const
+  const totalsQuery = useQuery({
+    queryKey: [...operationsKey, 'totals', search],
+    queryFn: ({ signal }) => loadOperationTotals(owner, search, signal),
+    retry: false,
+  })
+  const filterOptions = useQuery({
+    queryKey: [...operationsKey, 'filter-options'],
+    queryFn: ({ signal }) => loadFilterOptions(owner, signal),
+    retry: false,
+  })
   const journal = useInfiniteQuery({
     queryKey: key,
     initialPageParam: null as FinanceOperationList['next'],
-    queryFn: ({ pageParam, signal }) => listOperations(owner, pageParam, signal),
+    queryFn: ({ pageParam, signal }) => listOperations(owner, pageParam, signal, search),
     getNextPageParam: (last) => last.next,
     retry: false,
   })
@@ -127,7 +147,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
       if (result?.error && saved) setEditor({ kind: saved.kind, operation: asJournalRow(saved) })
       else setEditor(undefined)
       toast.add({ type: 'success', title: t('row' in command ? 'saved' : 'deleted') })
-      void client.invalidateQueries({ queryKey: key })
+      void client.invalidateQueries({ queryKey: operationsKey })
       void client.invalidateQueries({ queryKey: tripsKey(owner) })
       void client.invalidateQueries({ queryKey: [...financeKey(owner), 'comparison'] })
     },
@@ -166,11 +186,37 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
           <TabsList aria-label={t('title')}>
             <TabsTrigger value="operations">{t('operations')}</TabsTrigger>
             <TabsTrigger value="trips">{t('trips')}</TabsTrigger>
+            <TabsTrigger value="reports">{t('reports')}</TabsTrigger>
             <TabsTrigger value="balance">{t('balance')}</TabsTrigger>
           </TabsList>
-          <TabsContent value="operations">
+          <TabsContent value="operations" className="space-y-4">
+            {totalsQuery.isError && <ApiErrorAlert error={totalsQuery.error} />}
+            {totalsQuery.data && <Metrics exact={totalsQuery.data} />}
             <Card className="p-4 sm:p-6">
-              <h2 className="text-lg font-semibold">{t('operations')}</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-lg font-semibold">{t('operations')}</h2>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button variant="outline" onClick={() => setFilters(currentJournalFilters())}>
+                    {t('resetFilters')}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    disabled={!totalsQuery.data}
+                    onClick={() => setExporting(true)}
+                  >
+                    {t('export')}
+                  </Button>
+                </div>
+              </div>
+              {filterOptions.isError && <ApiErrorAlert error={filterOptions.error} />}
+              <FilterBar
+                rows={rows}
+                accounts={accounts}
+                value={filters}
+                change={setFilters}
+                currentMonth={moscowMinute(new Date()).slice(0, 7)}
+                availableCategories={filterCategories(filterOptions.data, filters.kind)}
+              />
               {journal.isPending && <Skeleton className="h-16 w-full" />}
               {journal.isError && <ApiErrorAlert error={journal.error} />}
               {journal.isError && (
@@ -211,11 +257,30 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
               mode={mode}
             />
           </TabsContent>
+          <TabsContent value="reports">
+            <ServerReports
+              owner={owner}
+              accounts={accounts}
+              trips={trips}
+              options={filterOptions.data}
+              edit={(row) => open(row.kind, row)}
+            />
+          </TabsContent>
           <TabsContent value="balance">
             <ServerBalance owner={owner} edit={(row) => open(row.kind, row)} />
           </TabsContent>
         </Tabs>
       </section>
+      {exporting && totalsQuery.data && (
+        <ServerExport
+          owner={owner}
+          filters={filters}
+          accounts={accounts}
+          trips={trips}
+          totals={totalsQuery.data}
+          close={() => setExporting(false)}
+        />
+      )}
       {editor && (
         <OperationEditor
           state={editor}

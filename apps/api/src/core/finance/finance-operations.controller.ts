@@ -15,11 +15,15 @@ import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagg
 import {
   AuthType,
   financeCreateOperationSchema,
+  financeFilterOptionsSchema,
+  financeMonthlyReportSchema,
+  financeOperationFiltersSchema,
   financeOperationIdSchema,
   financeOperationInputSchema,
   financeOperationListQuerySchema,
   financeOperationListSchema,
   financeOperationSchema,
+  financeTotalsSchema,
 } from '@amcore/shared'
 
 import { createSchemaDto } from '../../common/schemas/schema-dto.js'
@@ -38,6 +42,10 @@ class UpdateOperationDto extends createSchemaDto(financeOperationInputSchema) {}
 class OperationDto extends createSchemaDto(financeOperationSchema) {}
 class OperationListDto extends createSchemaDto(financeOperationListSchema) {}
 class OperationListQueryDto extends createSchemaDto(financeOperationListQuerySchema) {}
+class FinanceFilterOptionsDto extends createSchemaDto(financeFilterOptionsSchema) {}
+class FinanceTotalsDto extends createSchemaDto(financeTotalsSchema) {}
+class FinanceMonthlyReportDto extends createSchemaDto(financeMonthlyReportSchema) {}
+class FinanceFiltersDto extends createSchemaDto(financeOperationFiltersSchema) {}
 class OperationIdDto extends createSchemaDto(financeOperationIdSchema) {}
 
 @ApiTags('finance')
@@ -61,6 +69,39 @@ export class FinanceOperationsController {
     @Query({ schema: OperationListQueryDto.schema }) query: OperationListQueryDto
   ): Promise<OperationListDto> {
     return this.operations.list(ownerId, query)
+  }
+
+  @Get('filter-options')
+  @RequestContextPolicy({ kind: 'personal' })
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'List categories present in personal operations' })
+  @SchemaResponse({ type: FinanceFilterOptionsDto, status: 200 })
+  options(@CurrentUser('sub') ownerId: string): Promise<FinanceFilterOptionsDto> {
+    return this.operations.filterOptions(ownerId)
+  }
+
+  @Get('totals')
+  @RequestContextPolicy({ kind: 'personal' })
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'Calculate exact totals for all matching personal operations' })
+  @SchemaResponse({ type: FinanceTotalsDto, status: 200 })
+  totals(
+    @CurrentUser('sub') ownerId: string,
+    @Query({ schema: FinanceFiltersDto.schema }) filters: FinanceFiltersDto
+  ): Promise<FinanceTotalsDto> {
+    return this.operations.totals(ownerId, filters)
+  }
+
+  @Get('monthly-report')
+  @RequestContextPolicy({ kind: 'personal' })
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'Aggregate matching personal operations by Moscow calendar month' })
+  @SchemaResponse({ type: FinanceMonthlyReportDto, status: 200 })
+  monthly(
+    @CurrentUser('sub') ownerId: string,
+    @Query({ schema: FinanceFiltersDto.schema }) filters: FinanceFiltersDto
+  ): Promise<FinanceMonthlyReportDto> {
+    return this.operations.monthly(ownerId, filters)
   }
 
   @Post()

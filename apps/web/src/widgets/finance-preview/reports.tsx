@@ -1,5 +1,6 @@
 import { type ComponentProps, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
+import type { FinanceMonthlyReport } from '@amcore/shared'
 
 import { Button } from '@/shared/ui/button'
 import {
@@ -11,36 +12,49 @@ import {
 } from '@/shared/ui/dialog'
 import { toast } from '@/shared/ui/toast'
 
+import { exactMoney } from './exact-money'
 import { type Filters, periodText } from './filters'
 import { JournalTable } from './journal'
-import { money, totals, tripLabel } from './model'
+import { totals, tripLabel } from './model'
 
-type Props = Omit<ComponentProps<typeof JournalTable>, 'group'> & { filters: Filters }
-function monthKeys({ from, to }: Filters['interval'], rows: Props['rows']) {
-  if (!from || !to) return [...new Set(rows.map((row) => row.at.slice(0, 7)))].sort()
+type Props = Omit<ComponentProps<typeof JournalTable>, 'group'> & {
+  filters: Filters
+  aggregate?: FinanceMonthlyReport['months']
+  detail?: (month: string) => React.ReactNode
+}
+function monthKeys(
+  { from, to }: Filters['interval'],
+  rows: Props['rows'],
+  aggregate?: Props['aggregate']
+) {
+  const available = aggregate?.map(({ month }) => month) ?? rows.map((row) => row.at.slice(0, 7))
+  if (!from || !to) return [...new Set(available)].sort()
   const cursor = new Date(from.slice(0, 7) + '-01T00:00Z')
   const keys: string[] = []
   while (cursor.toISOString().slice(0, 7) <= to.slice(0, 7)) {
     keys.push(cursor.toISOString().slice(0, 7))
-    if (keys.length === 120) return [...new Set(rows.map((row) => row.at.slice(0, 7)))].sort()
+    if (keys.length === 120) return [...new Set(available)].sort()
     cursor.setUTCMonth(cursor.getUTCMonth() + 1)
   }
   return keys
 }
-export function MonthlyReport({ rows, filters, accounts, trips, edit }: Props) {
+export function MonthlyReport({ rows, filters, accounts, trips, edit, aggregate, detail }: Props) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
-  const [selected, setSelected] = useState('2026-10')
-  const keys = monthKeys(filters.interval, rows)
-  const current = keys.includes(selected) ? selected : keys[0]
+  const [selected, setSelected] = useState(aggregate ? '' : '2026-10')
+  const keys = monthKeys(filters.interval, rows, aggregate)
+  const current = keys.includes(selected) ? selected : (aggregate?.at(-1)?.month ?? keys[0])
   const grouped = keys.map((key) => {
     const entries = rows.filter((row) => row.at.startsWith(key))
-    const { income, expense } = totals(entries)
+    const loaded = totals(entries)
+    const exact = aggregate?.find(({ month }) => month === key)
+    const income = BigInt(exact?.income ?? loaded.income)
+    const expense = BigInt(exact?.expense ?? loaded.expense)
     const amount =
       filters.kind === 'expense' ? expense : filters.kind === 'income' ? income : income - expense
     return { key, entries, amount }
   })
-  const top = Math.max(1, ...grouped.map(({ amount }) => Math.abs(amount)))
+  const top = Math.max(1, ...grouped.map(({ amount }) => Math.abs(Number(amount))))
   const labels = new Intl.DateTimeFormat(locale, {
     month: 'short',
     year: keys[0]?.slice(0, 4) !== keys.at(-1)?.slice(0, 4) ? '2-digit' : undefined,
@@ -57,7 +71,7 @@ export function MonthlyReport({ rows, filters, accounts, trips, edit }: Props) {
             variant={key === current ? 'selection-soft' : 'ghost'}
             className="h-auto min-w-8 flex-1 flex-col justify-end gap-1 px-1 py-1.5 text-xs"
             aria-pressed={key === current}
-            aria-label={label(key) + ', ' + money(amount, locale)}
+            aria-label={label(key) + ', ' + exactMoney(amount, locale)}
             onClick={() => setSelected(key)}
           >
             <svg
@@ -70,8 +84,8 @@ export function MonthlyReport({ rows, filters, accounts, trips, edit }: Props) {
                 x="5"
                 width="20"
                 rx="2"
-                y={100 - Math.max(2, (Math.abs(amount) / top) * 100)}
-                height={Math.max(2, (Math.abs(amount) / top) * 100)}
+                y={100 - Math.max(2, (Math.abs(Number(amount)) / top) * 100)}
+                height={Math.max(2, (Math.abs(Number(amount)) / top) * 100)}
                 fill="currentColor"
               />
             </svg>
@@ -89,19 +103,23 @@ export function MonthlyReport({ rows, filters, accounts, trips, edit }: Props) {
                 ? t('onlyTrips')
                 : '',
             label(active.key),
-            money(active.amount, locale),
+            exactMoney(active.amount, locale),
           ]
             .filter(Boolean)
             .join(' / ')}
         </h3>
       )}
-      <JournalTable
-        rows={active?.entries ?? []}
-        accounts={accounts}
-        trips={trips}
-        edit={edit}
-        group
-      />
+      {detail ? (
+        current && detail(current)
+      ) : (
+        <JournalTable
+          rows={active?.entries ?? []}
+          accounts={accounts}
+          trips={trips}
+          edit={edit}
+          group
+        />
+      )}
     </>
   )
 }

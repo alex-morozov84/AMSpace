@@ -9,6 +9,7 @@ import { Empty, EmptyHeader, EmptyTitle } from '@/shared/ui/empty'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/ui/table'
 import { Timestamp } from '@/shared/ui/timestamp'
 
+import { exactMoney } from './exact-money'
 import { type Account, money, numericDate, type Operation, totals, type Trip } from './model'
 
 type TableProps = {
@@ -19,10 +20,18 @@ type TableProps = {
   group?: boolean
 }
 
-export function Metrics({ rows }: { rows: Operation[] }) {
+export function Metrics({
+  rows,
+  exact,
+}: {
+  rows?: Operation[]
+  exact?: { income: string; expense: string }
+}) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
-  const { income, expense } = totals(rows)
+  const loaded = totals(rows ?? [])
+  const income = BigInt(exact?.income ?? loaded.income)
+  const expense = BigInt(exact?.expense ?? loaded.expense)
   return (
     <div className="grid grid-cols-3 gap-2">
       {(
@@ -36,12 +45,12 @@ export function Metrics({ rows }: { rows: Operation[] }) {
           <span className="text-xs text-muted-foreground">{label}</span>
           <strong
             className={
-              index === 0 && amount > 0
+              index === 0 && amount > BigInt(0)
                 ? 'text-sm text-success tabular-nums sm:text-2xl'
                 : 'text-sm tabular-nums sm:text-2xl'
             }
           >
-            {money(amount, locale)}
+            {exactMoney(amount, locale)}
           </strong>
         </Card>
       ))}

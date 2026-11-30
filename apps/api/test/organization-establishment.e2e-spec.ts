@@ -370,6 +370,24 @@ describe('Organization establishment (e2e)', () => {
         ],
       })
 
+    const totals = operations + '/totals'
+    await http()
+      .get(totals)
+      .auth(guestToken, { type: 'bearer' })
+      .query({ kind: 'expense', accountId: account.id, tripScope: 'with' })
+      .expect(200, { income: '0', expense: '1234', count: 1 })
+    await http()
+      .get(totals)
+      .auth(token, { type: 'bearer' })
+      .query({ accountId: account.id })
+      .expect(200, { income: '0', expense: '0', count: 0 })
+
+    await http()
+      .get(operations + '/monthly-report')
+      .auth(guestToken, { type: 'bearer' })
+      .query({ kind: 'expense', accountId: account.id, tripScope: 'with' })
+      .expect(200, { months: [{ month: '2026-11', income: '0', expense: '1234', count: 1 }] })
+
     const file = Buffer.from('%PDF-1.7\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n', 'latin1')
     const attachments = operations + '/' + linked.id + '/attachments'
     const attachmentId = randomUUID()
