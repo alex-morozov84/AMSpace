@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { configuredLanes, consoleFixture } from '../e2e-ci-plan.mjs'
+import { replacementSources } from './browser-case-replacements.mjs'
 import { caseDigest } from '../stand/browser-case-evidence.mjs'
 
 // Configured collections have no specialist fixture. A test can declare
@@ -20,10 +21,52 @@ function knownInapplicability(reason, settings, existingFixtureCase = false) {
   }
 }
 
+// Recognize the pre-annotation listings on older PR bases during migration.
+const legacyStableIds = {
+  'e2e/mocked/login-validation.spec.ts': new Map([
+    ['registration hint is localized in Russian', 'registration-password-hint'],
+    ['reset hint is localized in Russian and absent without a token', 'reset-password-hint'],
+  ]),
+  'e2e/mocked/locale-redirect.spec.ts': new Map([
+    ['redirects "/" to "/en" for an English browser', 'locale-redirect-default-regional'],
+    ['redirects "/" to "/ru" for a Russian browser', 'locale-redirect-alternate-regional'],
+  ]),
+  'e2e/mocked/accessibility.spec.ts': new Map([
+    [
+      'register page keeps one focused notice and has no axe violations after a created account (en, 1280px)',
+      'registration-accessibility-desktop',
+    ],
+    [
+      'register page keeps one focused notice and has no axe violations after a created account (ru, 360px)',
+      'registration-accessibility-mobile',
+    ],
+  ]),
+}
+
+function retainedCaseId(item, legacy = false) {
+  const stableId =
+    item.stableId ?? (legacy ? legacyStableIds[item.file]?.get(item.title) : undefined)
+  return stableId ? `case-id:${stableId}` : item.caseId
+}
+
+function requireUniqueStableIds(lanes) {
+  const ids = Object.values(lanes)
+    .flat()
+    .flatMap(({ stableId }) => (stableId ? [stableId] : []))
+  assert.equal(new Set(ids).size, ids.length, 'Duplicate stable browser case IDs')
+}
+
 export function configuredBrowserCases(root, identity, collection) {
-  const { lanes, settings, fixed: _fixed, ...sourceIdentity } = collection
+  const {
+    lanes,
+    settings,
+    fixed: _fixed,
+    replacements: _replacements,
+    ...sourceIdentity
+  } = collection
   assert.deepEqual(sourceIdentity, identity, 'Configured collection identity mismatch')
   const expected = configuredLanes(root)
+  requireUniqueStableIds(lanes)
   assert.deepEqual(Object.keys(lanes), expected, 'Configured collection lanes mismatch')
   return Object.fromEntries(
     expected.map((lane) => {
@@ -99,6 +142,16 @@ function isAmcoreSelfServiceCase({ file, title }) {
   )
 }
 
+function runnableIdentities(lanes, legacy = false) {
+  return new Set(
+    Object.entries(lanes).flatMap(([lane, cases]) =>
+      cases
+        .filter(({ expectedStatus }) => expectedStatus === 'passed')
+        .map((item) => JSON.stringify([lane, retainedCaseId(item, legacy)]))
+    )
+  )
+}
+
 /** Preserve every applicable base case under the settings used for the PR. */
 export function requireConfiguredBaseCases(
   identity,
@@ -107,7 +160,7 @@ export function requireConfiguredBaseCases(
   fixture,
   upstream = false
 ) {
-  const { lanes, settings, fixed, ...baseIdentity } = baseCollection
+  const { lanes, settings, fixed, replacements = [], ...baseIdentity } = baseCollection
   assert.deepEqual(baseIdentity, identity, 'Configured base collection identity mismatch')
   assert.ok(settings && headCollection.settings, 'Missing projected browser settings')
   assert.deepEqual(
@@ -115,20 +168,32 @@ export function requireConfiguredBaseCases(
     headCollection.settings,
     'Browser base projected under different settings'
   )
-  if (upstream) requireFixedCases(fixed, headCollection.fixed)
+  if (upstream) {
+    assert.equal(headCollection.replacements?.length ?? 0, 0, 'Browser replacements are for forks')
+    requireFixedCases(fixed, headCollection.fixed)
+  }
   assert.ok(lanes?.['configured-standard']?.length, 'Missing configured base cases')
+  requireUniqueStableIds(headCollection.lanes)
+  const replaced = replacementSources(
+    runnableIdentities(lanes, true),
+    runnableIdentities(headCollection.lanes),
+    replacements,
+    headCollection.replacements ?? []
+  )
   for (const lane of new Set([...Object.keys(lanes), ...Object.keys(headCollection.lanes)])) {
     const cases = lanes[lane] ?? []
     const head = headCollection.lanes[lane] ?? []
     requireRetainedFixtureCases(cases, head, lane)
     const current = new Set(
-      head.filter(({ expectedStatus }) => expectedStatus === 'passed').map(({ caseId }) => caseId)
+      head
+        .filter(({ expectedStatus }) => expectedStatus === 'passed')
+        .map((item) => retainedCaseId(item))
     )
-    const baseIds = new Set(cases.map(({ caseId }) => caseId))
+    const baseIds = new Set(cases.map((item) => retainedCaseId(item, true)))
     const invalidNew = head.filter(
       (item) =>
         item.expectedStatus === 'skipped' &&
-        !baseIds.has(item.caseId) &&
+        !baseIds.has(retainedCaseId(item)) &&
         !knownInapplicability(item.skipReason, settings) &&
         !isFixtureCase(item, fixture)
     )
@@ -139,9 +204,14 @@ export function requireConfiguredBaseCases(
     )
     const amspaceCreationDenial = !upstream && hasAmspaceCreationDenial(lane, head)
     const missing = cases
-      .filter(({ expectedStatus, caseId }) => expectedStatus === 'passed' && !current.has(caseId))
+      .filter(
+        (item) =>
+          item.expectedStatus === 'passed' &&
+          !current.has(retainedCaseId(item, true)) &&
+          !replaced.has(JSON.stringify([lane, retainedCaseId(item, true)]))
+      )
       .filter((item) => !amspaceCreationDenial || !isAmcoreSelfServiceCase(item))
-      .map(({ file, title, caseId }) => `${lane}: ${file} — ${title} (${caseId})`)
+      .map((item) => `${lane}: ${item.file} — ${item.title} (${retainedCaseId(item, true)})`)
     assert.ok(
       missing.length === 0,
       `Missing mandatory configured browser cases:

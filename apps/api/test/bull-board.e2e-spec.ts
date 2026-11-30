@@ -8,7 +8,6 @@ import { BULL_BOARD_CONTEXT_HEADER, DEFAULT_LOCALE, SERVED_LOCALES } from '@amco
 import { PrivilegedRoleService } from '../src/core/auth/privileged-role.service'
 import type { PrismaService } from '../src/prisma'
 
-import { signInFixtureAccount } from './account-fixture'
 import {
   cleanDatabase,
   cleanOrgData,
@@ -19,6 +18,7 @@ import {
   teardownE2ETest,
 } from './helpers'
 import { loginDomainOperator } from './operator-auth.fixture.js'
+import { seedPasswordAccount } from './password-account.fixture.js'
 
 /**
  * Bull Board access control (EQS-01).
@@ -73,9 +73,12 @@ describe('Bull Board (e2e)', () => {
     return rt.split(';')[0]!
   }
 
-  async function registerUser(email: string): Promise<{ cookie: string; userId: string }> {
-    const res = await signInFixtureAccount(app, { email, password: 'StrongP@ss123' })
-    return { cookie: refreshCookie(res), userId: res.body.user.id as string }
+  async function loginUserCookie(email: string): Promise<string> {
+    const res = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ email, password: 'StrongP@ss123' })
+      .expect(200)
+    return refreshCookie(res)
   }
 
   it('denies an unauthenticated request (no cookie)', async () => {
@@ -83,13 +86,15 @@ describe('Bull Board (e2e)', () => {
   })
 
   it('denies a regular (non-SUPER_ADMIN) user', async () => {
-    const { cookie } = await registerUser('user@example.com')
+    await seedPasswordAccount(prisma, 'user@example.com', 'StrongP@ss123')
+    const cookie = await loginUserCookie('user@example.com')
 
     await request(app.getHttpServer()).get(ROUTE).set('Cookie', cookie).expect(403)
   })
 
   it('allows a SUPER_ADMIN user', async () => {
-    const { cookie: previous, userId } = await registerUser('superadmin@example.com')
+    const { userId } = await seedPasswordAccount(prisma, 'superadmin@example.com', 'StrongP@ss123')
+    const previous = await loginUserCookie('superadmin@example.com')
     await prisma.user.update({ where: { id: userId }, data: { systemRole: 'SUPER_ADMIN' } })
     const admitted = await loginDomainOperator(context, {
       email: 'superadmin@example.com',
@@ -122,7 +127,7 @@ describe('Bull Board (e2e)', () => {
   })
 
   it('allows a SUPER_ADMIN on the UI subroute / data endpoint', async () => {
-    const { userId } = await registerUser('superadmin@example.com')
+    const { userId } = await seedPasswordAccount(prisma, 'superadmin@example.com', 'StrongP@ss123')
     await prisma.user.update({ where: { id: userId }, data: { systemRole: 'SUPER_ADMIN' } })
     const admitted = await loginDomainOperator(context, {
       email: 'superadmin@example.com',
@@ -159,7 +164,7 @@ describe('Bull Board (e2e)', () => {
       claimRole: 'SUPER_ADMIN' | 'USER',
       databaseRole: 'SUPER_ADMIN' | 'USER'
     ): Promise<{ token: string; cookie: string; userId: string }> {
-      const { cookie, userId } = await registerUser(email)
+      const { userId } = await seedPasswordAccount(prisma, email, 'StrongP@ss123')
       await prisma.user.update({ where: { id: userId }, data: { systemRole: databaseRole } })
       if (databaseRole === 'SUPER_ADMIN') {
         const admitted = await loginDomainOperator(context, { email, password: 'StrongP@ss123' })
@@ -175,6 +180,7 @@ describe('Bull Board (e2e)', () => {
         return { token, cookie: refreshCookie(admitted), userId }
       }
       const token = signAccessToken(app, { sub: userId, email, systemRole: claimRole })
+      const cookie = await loginUserCookie(email)
       return { token, cookie, userId }
     }
 

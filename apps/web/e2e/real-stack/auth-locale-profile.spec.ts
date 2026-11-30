@@ -1,8 +1,7 @@
 import { PRODUCT_ADMIN_CONFIG, productAdminPath } from '@amcore/shared'
 import { expect, test } from '@playwright/test'
 
-import en from '../../messages/en.json'
-import ru from '../../messages/ru.json'
+import { messages, messagesForLocale } from '../shared/product-settings'
 import { expectDocumentTitle, verifyUrlOnlyLocale } from '../shared/url-only-locale-journey'
 import { saveContextDiagnostics } from '../support/context-read-diagnostics'
 import { activeTarget } from '../support/managed-target.mjs'
@@ -28,11 +27,7 @@ for (const [scope, path] of [
     await verifyUrlOnlyLocale(
       page,
       path,
-      {
-        title: { en: en.meta.title, ru: ru.meta.title },
-        en: en.accountMfa.sessionChanged,
-        ru: ru.accountMfa.sessionChanged,
-      },
+      (locale) => messagesForLocale(locale).accountMfa.sessionChanged,
       scope === 'staff' ? staffOrigin() : ''
     )
   })
@@ -49,11 +44,7 @@ test('standalone product-admin denied document adds no product profile calls', a
     await verifyUrlOnlyLocale(
       denied,
       productAdminPath('/organizations/not-a-valid-id'),
-      {
-        title: { en: en.meta.title, ru: ru.meta.title },
-        en: en.productAdmin.unavailableTitle,
-        ru: ru.productAdmin.unavailableTitle,
-      },
+      (locale) => messagesForLocale(locale).productAdmin.unavailableTitle,
       staffOrigin()
     )
   } finally {
@@ -61,7 +52,7 @@ test('standalone product-admin denied document adds no product profile calls', a
   }
 })
 
-// Controlled document-state simulation, separate from the real EN/RU Next journeys above.
+// Controlled document-state simulation, separate from the real Next journeys above.
 test('title readiness waits for delayed empty and stale metadata', async ({ page }) => {
   const evidence: Array<{
     initial: string
@@ -72,23 +63,23 @@ test('title readiness waits for delayed empty and stale metadata', async ({ page
     await page.setContent('<!doctype html><html><head></head><body></body></html>')
     await page.evaluate((title) => {
       document.title = title
-    }, en.meta.title)
-    await expectDocumentTitle(page, en.meta.title)
+    }, messages.meta.title)
+    await expectDocumentTitle(page, messages.meta.title)
     for (const initial of ['', 'stale-metadata']) {
       await page.evaluate((title) => {
         document.title = title
       }, initial)
       let completed = false
-      const waiting = expectDocumentTitle(page, en.meta.title).then(() => {
+      const waiting = expectDocumentTitle(page, messages.meta.title).then(() => {
         completed = true
       })
       void waiting.catch(() => undefined)
-      await expect(page).not.toHaveTitle(en.meta.title)
+      await expect(page).not.toHaveTitle(messages.meta.title)
       expect(completed).toBe(false)
       const before = completed
       await page.evaluate((title) => {
         document.title = title
-      }, en.meta.title)
+      }, messages.meta.title)
       await waiting
       expect(completed).toBe(true)
       evidence.push({

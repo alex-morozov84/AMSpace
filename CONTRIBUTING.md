@@ -1,6 +1,6 @@
 # Contributing to AMCore
 
-[Managed local stands and browser tests](docs/operations/local-stands.md). Agents use managed commands for local DB writes and previews.
+[Managed local stands and browser tests](docs/operations/local-stands.md). Agents use managed commands for local DB writes and previews. For reviewer access, see [HTTPS and phone previews](docs/operations/local-stands.md#open-an-https-preview-on-the-mac). For panel links from `pnpm local`, see [local panel hostnames](docs/operations/local-stands.md#local-panel-hostnames).
 
 Thanks for your interest in contributing. This document explains how to set up the project and submit changes.
 
@@ -75,6 +75,7 @@ in that case. The reporter can also be rerun with
 `node scripts/code-size-report.mjs` while the change is staged.
 
 `pnpm init:product` initializes a downstream fork's identity, brand assets and theme.
+[Add a site language](docs/frontend/i18n-and-errors.md#recipe-add-a-third-locale) before selecting it in the wizard.
 For a new product, follow the [fork update guide](docs/operations/updating-a-fork.md) to select and verify the latest supported release before running the command.
 See [`docs/frontend/brand-theme-and-tokens.md` → Configure a new product](docs/frontend/brand-theme-and-tokens.md#configure-a-new-product).
 
@@ -289,7 +290,8 @@ Inspect existing cases first. A passing test is not automatically needed; remove
 a repeated case only with a named replacement, relevant fault proof and explicit
 lost coverage. Do not infer execution from a filename.
 Use the [backend conventions](docs/backend/architecture-and-conventions.md),
-[frontend taxonomy](docs/frontend/testing.md) and [CI gate map](docs/operations/ci-security.md#current-gates).
+[frontend taxonomy](docs/frontend/testing.md), [verification and retry guidance](docs/frontend/testing.md#verification-plan-not-retries)
+and [CI gate map](docs/operations/ci-security.md#current-gates).
 
 ## Before Submitting a PR
 

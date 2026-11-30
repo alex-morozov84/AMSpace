@@ -16,7 +16,7 @@ import { waitForSessionTransitions } from './sessions-readability'
 
 test('the authenticated dashboard has no axe violations', async ({ page }) => {
   const email = uniqueEmail('axe-dashboard')
-  await preparePasswordAccount(email, TEST_PASSWORD)
+  await preparePasswordAccount(email, TEST_PASSWORD, { name: 'E2E Test' })
   await loginViaUi(page, email)
   await expect(page).toHaveURL(isProductHome)
 
@@ -29,7 +29,7 @@ test('the sessions page has no axe violations, including with the row-actions me
   browser,
 }) => {
   const email = uniqueEmail('axe-sessions')
-  await preparePasswordAccount(email, TEST_PASSWORD)
+  await preparePasswordAccount(email, TEST_PASSWORD, { name: 'E2E Test' })
   await loginViaUi(page, email)
   await expect(page).toHaveURL(isProductHome)
 
