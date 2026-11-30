@@ -63,26 +63,24 @@ export async function test(m, lane, token, extra = [], group, auditOnly = false)
     const evidence = process.env.AMCORE_BROWSER_EVIDENCE
       ? JSON.parse(process.env.AMCORE_BROWSER_EVIDENCE)
       : undefined
-    const staffPlan = evidence && productAdminE2ePlans[evidence.lane]
-    const configuredStaff = staffPlan?.configured ? staffPlan : undefined
-    const fixture =
-      evidence?.lane === consoleFixtureLane
-        ? consoleFixture(m.worktree)
-        : configuredStaff && {
-            name: configuredStaff.fixture,
-            project: configuredStaff.lane,
-            args: configuredStaff.files,
-          }
-    const requireConfiguredSettings = evidence?.configured && (!fixture || !!configuredStaff)
-    if (evidence?.configured) options.env.AMCORE_CONFIGURED_CASES = '1'
+    const fixture = evidence?.lane === consoleFixtureLane ? consoleFixture(m.worktree) : undefined
+    const staffPlan = evidence?.configured ? productAdminE2ePlans[evidence.lane] : undefined
+    const staff = staffPlan?.configured ? staffPlan : undefined
+    const configured = evidence?.configured && !staff
+    if (configured) options.env.AMCORE_CONFIGURED_CASES = '1'
     const reportFile = join(tmp, 'browser-evidence.json')
     if (evidence) {
       if (fixture) {
         assert.equal(m.fixtureProfile, fixture.name)
         assert.equal(lane, fixture.project)
         assert.deepEqual(extra, fixture.args)
+      } else if (staff) {
+        assert.equal(m.settingsPolicy, 'preserve')
+        assert.equal(m.fixtureProfile, staff.fixture)
+        assert.equal(lane, staff.lane)
+        assert.deepEqual(extra, staff.files)
       } else assert.equal(m.settingsPolicy, 'preserve', 'S0 evidence requires preserved settings')
-      await assertCompiledSettings(m, requireConfiguredSettings, fixture?.name)
+      await assertCompiledSettings(m, evidence.configured && !fixture, fixture?.name)
       options.env.AMCORE_BROWSER_REPORT = JSON.stringify({ ...evidence, file: reportFile })
     }
     if (!auditOnly && !group) {
@@ -91,8 +89,8 @@ export async function test(m, lane, token, extra = [], group, auditOnly = false)
           options,
           lane,
           evidence.expected,
-          evidence.configured,
-          fixture?.args
+          configured,
+          fixture?.args ?? staff?.files
         )
       else await profileInventory(m, lane, options, extra)
     }
@@ -116,7 +114,7 @@ export async function test(m, lane, token, extra = [], group, auditOnly = false)
         options
       )
     if (evidence) {
-      await assertCompiledSettings(m, requireConfiguredSettings, fixture?.name)
+      await assertCompiledSettings(m, evidence.configured && !fixture, fixture?.name)
       const { expected, ...identity } = evidence
       m.browserEvidence = JSON.parse(await readFile(reportFile, 'utf8'))
       assert.deepEqual(m.browserEvidence, { ...identity, observed: expected })

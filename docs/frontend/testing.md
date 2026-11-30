@@ -173,6 +173,20 @@ seven days; inspect retries separately from clean passes. The unchanged mandator
 
 ### Write a browser test for the product settings
 
+When you split a mandatory case, follow [the fork replacement procedure](../operations/ci-security.md#replace-a-mandatory-browser-case-in-a-fork).
+
+Prepare a test account on the owned E2E stand when account creation is outside
+the scenario. Sign in through the product form. Keep separate browser scenarios
+for any registration and invitation paths the product supports.
+
+Use the product's actual public and protected screens for security checks.
+For a protected home, check guest access to the home and to a second protected
+route in separate contexts. Use the sign-in screen for the guest CSP check.
+For a public home, check guest access to two protected routes and use the
+public screen for the guest CSP check. After sign-in, check CSP again during
+an interaction on the protected screen. Reuse the helpers in
+`e2e/shared/protected-navigation.ts` and `e2e/shared/enforcing-csp.ts`.
+
 Put a live product browser spec in `apps/web/e2e/real-stack/`. The ordinary
 PR workflow discovers new cases there. It assigns the sign-in example below
 to `configured-standard`. The `path-standard` command above runs the separate
@@ -180,6 +194,11 @@ local path variant.
 For product URLs use `productPath` and match text with `messages` or
 `messagesForLocale(locale)`. For example, navigate to `productPath('/login')`
 and use `messages.auth.email` to find the email field.
+
+The managed Playwright and Lighthouse contexts use the stand's default locale.
+For a language negotiation test, override the browser locale explicitly.
+Use the page locale to find form labels and the stored account locale to check
+the post-authentication URL.
 
 For example, create `apps/web/e2e/real-stack/sign-in-email.spec.ts` with this test:
 
@@ -932,14 +951,21 @@ with an application failure.
 
 Before running a suite, write down which changed risk it proves and choose the
 smallest appropriate layer from [Which layer should I add a test at?](#which-layer-should-i-add-a-test-at).
-Run cheap static/unit checks first. Run a Docker-backed or full-browser check
-once per unchanged review iteration, only after the code it covers is settled;
-a passing result remains valid until that behavior changes. This review-time
-execution discipline does not waive repository-required final-delivery or CI
-gates: run those at the workflow stage that owns them even when an earlier
-targeted check passed. Do not restart a broad suite after a sandbox, lock, or
-transport failure — it has no verdict. Diagnose and repair the failed
-prerequisite, then make one observable run of the affected check.
+Run cheap static and unit checks first. If the stand is still getting ready, use
+a focused component test for an interim result on a form change. Before accepting
+the change, verify the affected interaction in a running app. Use the Watch
+stand if it already serves the changed version. Run a
+Docker-backed or full-browser check once per unchanged review iteration, after
+the changes it covers are settled. A passing result remains valid until that
+behavior changes. Run required final delivery and CI checks at their usual stage.
+
+If setup fails, keep the first error. Tell the owner which step failed and which
+product behavior the run never reached. For example, if account preparation
+fails, inspect its output and verify that step on its own when possible.
+Before repeating the full check, report what changed and what evidence shows
+the prerequisite is ready. If the cause remains unknown, continue the narrow
+diagnosis. Follow [observable long-running checks](#observable-long-running-checks)
+when the terminal connection breaks or cleanup is still running.
 
 ## Commands
 

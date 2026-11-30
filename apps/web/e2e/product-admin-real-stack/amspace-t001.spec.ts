@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
 
+import { DEFAULT_LOCALE, SERVED_LOCALES } from '@amcore/shared'
 import { expect, type Page, test } from '@playwright/test'
 
+import { emailMessages } from '../../../api/src/infrastructure/email/messages'
 import { directApi } from '../real-stack/credential-containment.helpers'
 import { postBrowserCredentials } from '../real-stack/helpers'
 import { isProductHome, messages, messagesForLocale, productPath } from '../shared/product-settings'
@@ -16,9 +18,9 @@ import {
 
 test.use({ trace: 'off', screenshot: 'off', video: 'off' })
 
-async function signIn(page: Page, origin: string, email: string, locale?: 'en') {
-  await page.goto(origin + productPath('/login', locale))
-  const { auth } = locale ? messagesForLocale(locale) : messages
+async function signIn(page: Page, origin: string, email: string) {
+  await page.goto(origin + productPath('/login'))
+  const { auth } = messages
   await page.getByRole('textbox', { name: auth.email, exact: true }).fill(email)
   await page.getByLabel(auth.password, { exact: true }).fill(SETUP_PASSWORD)
   await page.getByRole('button', { name: auth.login, exact: true }).click()
@@ -118,6 +120,54 @@ async function inviteWithLostResponse(owner: Page, email: string) {
   await owner.unroute(routePattern)
 }
 
+async function acceptLocalizedInvitation(guest: Page, origin: string, email: string) {
+  const locale = SERVED_LOCALES.find((value) => value !== DEFAULT_LOCALE) ?? DEFAULT_LOCALE
+  const labels = messagesForLocale(locale)
+  const invitation = mailLink(email, origin, '/invite/accept')
+  invitation.pathname = productPath('/invite/accept', locale)
+  await guest.goto(invitation.href)
+  await expect(guest.locator('html')).toHaveAttribute('lang', locale)
+  await guest.getByRole('tab', { name: labels.auth.register, exact: true }).click()
+  const registration = guest.getByRole('tabpanel', { name: labels.auth.register, exact: true })
+  await registration.getByLabel(labels.auth.password, { exact: true }).fill(SETUP_PASSWORD)
+  await registration.getByRole('button', { name: labels.auth.register, exact: true }).click()
+  await expect(
+    guest.getByRole('heading', { name: labels.invitationRecipient.verifyTitle })
+  ).toBeVisible()
+  const invitationState = () =>
+    guardedSql(
+      `SELECT u.locale || ':' || u."emailVerified"::text || ':' || count(m.id)
+       FROM core.users u LEFT JOIN core.org_members m ON m."userId" = u.id
+       WHERE u."emailCanonical" = :'email' GROUP BY u.locale, u."emailVerified";`,
+      { email }
+    ).trim()
+  expect(invitationState()).toBe(`${locale}:false:0`)
+
+  const verification = await guest.context().newPage()
+  const link = mailLink(
+    email,
+    origin,
+    '/verify-email',
+    emailMessages[locale]['emailVerification.buttonText']
+  )
+  expect(link.pathname).toBe(productPath('/verify-email', locale))
+  await verification.goto(link.href)
+  await expect(
+    verification.getByText(labels.auth.verifyEmailSuccess, { exact: true })
+  ).toBeVisible()
+  await verification.close()
+  expect(invitationState()).toBe(`${locale}:true:0`)
+  await guest
+    .getByRole('button', { name: labels.invitationRecipient.checkVerification, exact: true })
+    .click()
+  await guest.getByRole('button', { name: labels.invitationRecipient.accept, exact: true }).click()
+  await expect(
+    guest.getByRole('heading', { name: labels.invitationRecipient.joinedTitle })
+  ).toBeVisible()
+  expect(invitationState()).toBe(`${locale}:true:1`)
+  return locale
+}
+
 test('owner invites on staff, guest accepts on site, live grants change in the same session', async ({
   browser,
 }) => {
@@ -184,35 +234,7 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
     resetBrowserProbeDomainBudget()
     await inviteWithLostResponse(owner, guestEmail)
     await expect(owner.getByText(messages.portal.pending, { exact: true })).toBeVisible()
-    await guest.goto(mailLink(guestEmail, product, '/invite/accept').href)
-    await guest.getByRole('tab', { name: messages.auth.register, exact: true }).click()
-    const registration = guest.getByRole('tabpanel', { name: messages.auth.register, exact: true })
-    await registration.getByLabel(messages.auth.password, { exact: true }).fill(SETUP_PASSWORD)
-    await registration.getByRole('button', { name: messages.auth.register, exact: true }).click()
-    await expect(
-      guest.getByRole('heading', { name: messages.invitationRecipient.verifyTitle })
-    ).toBeVisible()
-    const verification = await guestContext.newPage()
-    const verificationLink = mailLink(guestEmail, product, '/verify-email', 'Подтвердить email')
-    expect(verificationLink.pathname).toBe(productPath('/verify-email'))
-    await verification.goto(verificationLink.href)
-    const verificationLocale =
-      (await verification.locator('html').getAttribute('lang')) === 'en' ? 'en' : 'ru'
-    await expect(
-      verification.getByText(messagesForLocale(verificationLocale).auth.verifyEmailSuccess, {
-        exact: true,
-      })
-    ).toBeVisible()
-    await verification.close()
-    await guest
-      .getByRole('button', { name: messages.invitationRecipient.checkVerification, exact: true })
-      .click()
-    await guest
-      .getByRole('button', { name: messages.invitationRecipient.accept, exact: true })
-      .click()
-    await expect(
-      guest.getByRole('heading', { name: messages.invitationRecipient.joinedTitle })
-    ).toBeVisible()
+    const registrationLocale = await acceptLocalizedInvitation(guest, product, guestEmail)
 
     await guest.goto(product + productPath())
     await expect(
@@ -280,14 +302,18 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
     const separate = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'en-US' })
     try {
       const page = await separate.newPage()
-      await signIn(page, product, guestEmail, 'en')
-      await expect(page).toHaveURL((url) => url.origin === product && isProductHome(url))
-      await expect(page.locator('html')).toHaveAttribute('lang', 'ru')
+      await signIn(page, product, guestEmail)
+      await expect(page).toHaveURL(
+        (url) => url.origin === product && isProductHome(url, registrationLocale)
+      )
+      await expect(page.locator('html')).toHaveAttribute('lang', registrationLocale)
       resetBrowserProbeDomainBudget()
       await expectStaffLoginDenied(page, staff, guestEmail)
-      await page.goto(product + productPath())
-      await expect(page).toHaveURL((url) => url.origin === product && isProductHome(url))
-      await expect(page.locator('html')).toHaveAttribute('lang', 'ru')
+      await page.goto(product + productPath('/', registrationLocale))
+      await expect(page).toHaveURL(
+        (url) => url.origin === product && isProductHome(url, registrationLocale)
+      )
+      await expect(page.locator('html')).toHaveAttribute('lang', registrationLocale)
     } finally {
       await separate.close()
     }

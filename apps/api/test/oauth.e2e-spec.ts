@@ -614,11 +614,11 @@ describe('OAuth (e2e)', () => {
         .set('Cookie', OAUTH_STATE_COOKIE)
         .expect(302)
 
-      expect(res.headers.location).toContain(
-        `${localePathPrefix(accountLocale)}/settings/linked-accounts?linked=google`
-      )
-      expect(res.headers.location).not.toContain('ticket=')
-      expect(res.headers.location).not.toContain('token=')
+      const location = new URL(res.headers.location!)
+      expect(location.pathname).toBe(`${localePathPrefix(accountLocale)}/settings/linked-accounts`)
+      expect(location.searchParams.get('linked')).toBe('google')
+      expect(location.searchParams.has('ticket')).toBe(false)
+      expect(location.searchParams.has('token')).toBe(false)
     })
   })
 
@@ -793,10 +793,10 @@ describe('OAuth (e2e)', () => {
         .send({ code: 'auth-code', state, user: APPLE_USER_FIELD })
         .expect(302)
 
-      expect(res.headers.location).toContain(
-        `${localePathPrefix(accountLocale)}/settings/linked-accounts?linked=apple`
-      )
-      expect(res.headers.location).not.toContain('ticket=')
+      const location = new URL(res.headers.location!)
+      expect(location.pathname).toBe(`${localePathPrefix(accountLocale)}/settings/linked-accounts`)
+      expect(location.searchParams.get('linked')).toBe('apple')
+      expect(location.searchParams.has('ticket')).toBe(false)
 
       const linked = await prisma.user.findUnique({
         where: { id: user.id },

@@ -80,6 +80,7 @@ test('member access: roles, decisions, a veto with its cause, a failed read and 
   await nameRow.getByText(t.whyTitle).click()
   await expect(nameRow).toContainText(t.why.denyWins)
   await expect(dialog.getByText(t.vetoed)).toBeVisible()
+  await expectRenameDenied(email, org)
   await expectNoAxeViolations(page)
 
   // A failed read hides the answer and offers a retry; the next successful read restores it.
@@ -102,3 +103,20 @@ test('member access: roles, decisions, a veto with its cause, a failed read and 
   await expect(page.getByText(capabilities.teamAccessManagement.label)).toBeVisible()
   expect(failures).toEqual([])
 })
+
+async function expectRenameDenied(email: string, organization: { id: string; name: string }) {
+  const { accessToken } = await directApi('auth/login', { email, password: TEST_PASSWORD })
+  const path = `organizations/${organization.id}`
+  const before = await directApi(path, undefined, accessToken)
+  expect(before.name).toBe(organization.name)
+
+  const response = await fetch(`http://127.0.0.1:${activeTarget().ports.api}/api/v1/${path}`, {
+    method: 'PATCH',
+    redirect: 'error',
+    headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'Forbidden rename' }),
+  })
+  expect(response.status).toBe(403)
+  const after = await directApi(path, undefined, accessToken)
+  expect(after.name).toBe(organization.name)
+}

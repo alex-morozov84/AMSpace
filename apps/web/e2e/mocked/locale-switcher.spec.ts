@@ -14,21 +14,48 @@ if (alternate) {
   test('native keyboard typeahead changes locale while focus and Escape do not navigate', async ({
     page,
   }) => {
-    await page.goto(productPath('/login', 'ru'))
+    // Chromium native typeahead needs a key event, which Playwright can send for ASCII.
+    // Start on the other locale when the configured default supplies that key.
+    const start = SERVED_LOCALES.includes('en') && locale === 'en' ? DEFAULT_LOCALE : locale
+    await page.goto(productPath('/login', start))
     await page.locator('html[data-route-progress-ready]').waitFor()
     const selector = page.getByRole('combobox', {
-      name: messagesForLocale('ru').locale.label,
+      name: messagesForLocale(start).locale.label,
       exact: true,
     })
     await selector.focus()
     await page.keyboard.press('Shift+Tab')
     await page.keyboard.press('Tab')
     await expect(selector).toBeFocused()
-    await expect(page.locator('html')).toHaveAttribute('lang', 'ru')
-    await selector.pressSequentially('e')
-    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(page.locator('html')).toHaveAttribute('lang', start)
+    const options = await selector.locator('option').evaluateAll((elements) =>
+      elements.map((option) => ({
+        value: (option as HTMLOptionElement).value,
+        initial: Array.from(option.textContent?.trim().toLowerCase() ?? '')[0],
+      }))
+    )
+    const target = options.find(
+      (option) =>
+        option.value !== start &&
+        /^[a-z]$/.test(option.initial ?? '') &&
+        options.filter((other) => other.initial === option.initial).length === 1
+    )
+    const startIndex = options.findIndex((option) => option.value === start)
+    const adjacent = options[startIndex + 1] ?? options[startIndex - 1]
+    const expected = target?.value ?? adjacent.value
+    if (target?.initial) {
+      await selector.press(target.initial)
+    } else {
+      await selector.press(options[startIndex + 1] ? 'ArrowDown' : 'ArrowUp')
+    }
+    await expect(page.locator('html')).toHaveAttribute('lang', expected)
     await page.getByRole('combobox').press('Escape')
-    await expect(page).toHaveURL(productPath('/login', 'en'))
+    await expect(page).toHaveURL(
+      productPath(
+        '/login',
+        SERVED_LOCALES.find((code) => code === expected)
+      )
+    )
   })
 
   test('a pending locale choice stays selected and disables further selection', async ({

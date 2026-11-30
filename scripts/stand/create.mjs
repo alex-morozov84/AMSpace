@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { root, directory, save } from './state.mjs'
 import { snapshot } from './snapshot.mjs'
 import { allocate } from './ports.mjs'
+import { standHostnames } from './hostnames.mjs'
 import { engine } from './docker.mjs'
 import {
   assertOrganizationSetupFixture,
@@ -18,15 +19,16 @@ import {
   prepareOrganizationSetupSource,
 } from './organization-setup-fixture.mjs'
 
-export async function create(
+export async function create({
   id,
   purpose,
   topology,
   mocked = false,
   fixtureProfile,
   onAllocated,
-  settingsPolicy = 'variant'
-) {
+  settingsPolicy = 'variant',
+  mobileNames = false,
+}) {
   const choices = await projectChoices(root)
   assertPreserveRequest(settingsPolicy, fixtureProfile, topology, choices)
   if (
@@ -57,22 +59,35 @@ export async function create(
   topology ??= consoleSummary ? 'path' : pathOAuth || productAdminHost ? 'host' : choices.topology
   if (productAdminHost && topology !== 'host')
     throw new Error('Staff rehearsal requires HTTPS transport')
+  const forceConsoleHost =
+    settingsPolicy !== 'preserve' &&
+    topology === 'host' &&
+    (!productAdminHost || (choices.consoleEnabled && consoleTopology === 'host'))
+  if (forceConsoleHost) consoleTopology = 'host'
   const mockTls =
     mocked && topology === 'host' ? await readMockTls(process.env.AMCORE_MOCK_TLS_DIR) : undefined
   const uuid = randomUUID()
   const attempt = randomUUID()
   const suffix = uuid.replaceAll('-', '').slice(0, 12)
-  const hostnames = {
-    product: `app-${suffix}.localhost`,
-    console: `console-${suffix}.localhost`,
-    api: `api-${suffix}.localhost`,
-  }
-  if (productAdminHost) {
-    // Separate host-only cookies, with the same site relationship as manage.shop.example.
-    hostnames.staff = `staff.${hostnames.product}`
-    hostnames.console = `console.${hostnames.product}`
-    hostnames.api = `api.${hostnames.product}`
-  }
+  if (mobileNames && (purpose !== 'preview' || topology !== 'host' || mocked))
+    throw new Error('Mobile hostnames require an HTTPS preview')
+  const panelAliases =
+    !mocked && topology === 'host'
+      ? {
+          staff: originalSettings['product-admin'].alias,
+          console: originalSettings['admin-console'].alias,
+        }
+      : undefined
+  const hostnames = standHostnames({
+    uuid,
+    worktree: root,
+    id,
+    productAdminHost,
+    mobileNames,
+    panelAliases,
+    consoleEnabled: choices.consoleEnabled,
+    consoleTopology,
+  })
   if (
     consoleSummary &&
     (purpose !== 'e2e' || mocked || topology !== 'path' || !choices.consoleEnabled)
@@ -129,6 +144,7 @@ export async function create(
       ? { mailCaptureKey: randomBytes(32).toString('hex') }
       : {}),
     mocked,
+    ...(mobileNames && { mobileNames }),
     ...(mockTls ? { mockTls } : {}),
     id,
     uuid,
@@ -139,6 +155,7 @@ export async function create(
     project: `amcore-${createHash('sha256').update(root).digest('hex').slice(0, 8)}-${purpose}-${suffix}`,
     engine: mocked ? undefined : await engine(),
     ports,
+    ...(panelAliases && { panelAliases }),
     hostnames,
     origins,
     dbPassword: randomBytes(24).toString('hex'),
@@ -158,13 +175,8 @@ export async function create(
   if (['support-mail-path', 'support-mail-host'].includes(fixtureProfile)) {
     await setConsoleMode(m.snapshot, consoleTopology, 'Support mail Console disabled')
   }
-  if (
-    settingsPolicy !== 'preserve' &&
-    topology === 'host' &&
-    (!productAdminHost || (choices.consoleEnabled && consoleTopology === 'host'))
-  ) {
-    await setConsoleMode(m.snapshot, 'host', 'Console host lane unavailable in this fork')
-  }
+  if (forceConsoleHost)
+    await setConsoleMode(m.snapshot, consoleTopology, 'Console host lane unavailable in this fork')
   await prepareProductAdminSource(m)
   if (fixtureProfile === closedSignupOAuthProfile && !productAdminHost)
     await prepareAppleOAuthFixture(m)

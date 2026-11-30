@@ -28,15 +28,16 @@ export async function boot(m, fresh, steps = defaults) {
       // identity rebuilds (from the build cache) instead of inheriting images that
       // carry the old stand's ownership labels.
       await steps.cleanup(m, true)
-      const next = await steps.create(
-        m.id,
-        m.purpose,
-        m.topology,
-        m.mocked,
-        m.fixtureProfile,
-        (allocated) => adoptAllocation(m, allocated),
-        m.settingsPolicy
-      )
+      const next = await steps.create({
+        id: m.id,
+        purpose: m.purpose,
+        topology: m.topology,
+        mocked: m.mocked,
+        fixtureProfile: m.fixtureProfile,
+        onAllocated: (allocated) => adoptAllocation(m, allocated),
+        settingsPolicy: m.settingsPolicy,
+        mobileNames: m.mobileNames,
+      })
       if (hash !== next.sourceHash)
         throw new Error('Source changed during bind recovery; start a fresh review iteration')
       adoptAllocation(m, next)
