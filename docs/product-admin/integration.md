@@ -348,6 +348,11 @@ The executable example creates a separate sanitized source fixture:
 node scripts/fixtures/organization-shop-headless.mjs
 ```
 
+Run this example from the AMCore starter with product administration in path mode.
+The browser fixture requires public buyer registration. In AMSpace, the managed
+stand disables public registration and the product uses a separate administration host.
+Use the AMSpace invitation flow to exercise account creation in this product.
+
 The generator preserves the source's build settings. Multi-locale builds prefix
 `/shop-team` with each served locale; single-locale builds use the bare path.
 The shop example independently composes the public organization-context hooks into

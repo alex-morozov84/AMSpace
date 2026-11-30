@@ -4,6 +4,7 @@ import {
   prepareOrganization,
   preparePortalOwner,
 } from '../../apps/web/e2e/support/organization-fixture.ts'
+import { browserLocaleOptions } from '../../apps/web/e2e/support/managed-target.mjs'
 import { preparePasswordAccount } from '../../apps/web/e2e/support/password-account.ts'
 import { invariant, scenarioUrl } from '../lib/lighthouse-plan.mjs'
 
@@ -54,6 +55,7 @@ export async function prepareFixture(context, m, scenario, alias, step = () => {
   // Fresh audience context proves actual password/MFA admission, without copying cookies.
   step('fixture-new-audience-context')
   const session = await context.browser().newContext({
+    ...browserLocaleOptions(m),
     baseURL: new URL(url).origin,
     locale: m.baseLocale,
     proxy: { server: m.relay },

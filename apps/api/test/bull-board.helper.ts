@@ -1,13 +1,11 @@
 import { getQueueToken } from '@nestjs/bullmq'
 import type { INestApplication } from '@nestjs/common'
-import * as argon2 from 'argon2'
 import { type Job, Queue, Worker } from 'bullmq'
 import IORedis from 'ioredis'
 
-import { DEFAULT_LOCALE } from '@amcore/shared'
-
 import type { PrismaService } from '../src/prisma'
 
+import { seedPasswordAccount } from './password-account.fixture.js'
 import { protectedSession } from './protected-session.helper'
 
 /** Mount path of the board in the e2e harness (it applies no global prefix). */
@@ -20,7 +18,7 @@ export function queueOf(app: INestApplication, name: string): Queue {
   return app.get<Queue>(getQueueToken(name), { strict: false })
 }
 
-/** Prepare a test operator, then perform password + MFA and exact publication. */
+/** Create/promote a fixture, then perform password + MFA and exact publication. */
 export async function superAdminSession(
   app: INestApplication,
   prisma: PrismaService,
@@ -28,16 +26,9 @@ export async function superAdminSession(
   prefix = ''
 ): Promise<{ cookie: string; accessToken: string }> {
   const password = 'StrongP@ss123'
-  const user = await prisma.user.create({
-    data: {
-      email,
-      emailCanonical: email.toLowerCase(),
-      passwordHash: await argon2.hash(password),
-      locale: DEFAULT_LOCALE,
-      systemRole: 'SUPER_ADMIN',
-    },
-  })
-  return protectedSession(app, prisma, user.id, email, password, prefix)
+  const { userId } = await seedPasswordAccount(prisma, email, password)
+  await prisma.user.update({ where: { id: userId }, data: { systemRole: 'SUPER_ADMIN' } })
+  return protectedSession(app, prisma, userId, email, password, prefix)
 }
 
 export async function superAdminCookie(

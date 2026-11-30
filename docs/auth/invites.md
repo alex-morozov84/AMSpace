@@ -168,8 +168,10 @@ creates an organization/member or marks email verified. Expiry/reissue before
 its account-creation transaction commits prevents creation. The user, first
 session, authentication handoff and verification token commit in one transaction;
 the final expiry check runs after all of them. If the account was
-committed but the response was lost, sign in or reset its password; do not replay
-registration blindly. A later reissue can leave an ordinary account without access.
+committed but the response was lost, sign in from the ordinary sign-in page.
+Use the same account, then reopen the original invitation email. If you forgot
+the account password, reset it before signing in. A later reissue can leave an
+ordinary account without access.
 
 AMSpace requires `AUTH_PUBLIC_SIGNUP_ENABLED=false`. Existing accounts can still
 sign in. Valid invitation signup remains available; invited OAuth additionally
@@ -231,6 +233,10 @@ Unknown outcomes retain the same operation ID and complete command.
 Before browser login or registration, the typed client completes `POST auth-context`
 and sends its returned `attemptId` as `X-AMCore-Login-Attempt`. Preserve that attempt
 and its cookies; do not invent another attempt to recover an unknown credential result.
+The web invitation form sends the current page language as `locale`. The new
+profile stores that language and uses it for the verification email and later
+portal sign-in.
+
 A login `202` is not a published session or an invitation acknowledgment. Use the
 existing MFA browser flow to complete required proofs and exact combined publication;
 keep backend tokens and restricted continuation secrets in the BFF. A changed

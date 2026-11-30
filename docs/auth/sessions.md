@@ -33,6 +33,13 @@ in Redis and sends it to `apps/api` only on server-to-server calls. The session
 model below is still the backend source of truth; the difference is where the
 raw token lives in the bundled web client.
 
+The web server schedules access-token refresh from the expiry in each token issued
+by the API. When 30 seconds or less remain, a protected request enters the normal
+refresh flow. The web server reads the token expiry for sessions already in Redis,
+even if the stored estimate differs. If it cannot read the expiry from a retained
+token, it uses the same refresh flow after checking the session binding. The API
+still verifies the token and decides whether to grant access.
+
 One user can have many sessions. They're fully independent — a session is one
 login's refresh-token lineage, not "one per device": logging in twice on the
 same device (a second browser profile, an incognito window, a repeated
@@ -85,14 +92,31 @@ The product `amcore_session` and `web:session:v1:*` remain unchanged. Neither
 side reads the other cookie or namespace. Console admission is additionally a
 live `SUPER_ADMIN` policy probe on every protected request, so a role demotion
 takes effect on the next request even when the stored access token is still
-within its normal lifetime. Console logout deletes only this console vault
-entry and cookie.
+within its normal lifetime. Confirmed Console logout ends the selected session.
+The stale cookie no longer grants access.
+
+If the Console shows **Sign-out was not confirmed**, use **Retry sign-out** when
+the button is available. The Console checks the original receipt and can retry
+only for the session that started it. A later session keeps its own access.
+If the message appears by itself, the result is still unconfirmed and the
+Console offers no retry for that receipt.
 
 ---
 
 ## Token rotation
 
-Every time you call `POST /auth/refresh`, the old refresh token is **immediately revoked** and a new one is issued:
+If the refresh transaction exceeds its execution deadline, the API returns
+`503 REFRESH_TRANSACTION_TIMEOUT` without issuing new credentials. The web app
+keeps the session and does not automatically retry the refresh.
+
+Web API handlers that use `authFailureResponse`, including the authenticated proxy,
+return the same error code if they receive it before their own deadline. If
+their deadline expires first, they return `503 SERVICE_UNAVAILABLE`. Server-side
+calls through `resolveAuthHeader` report authentication as unavailable even if
+they receive the specific timeout before their deadline.
+
+When `POST /auth/refresh` successfully rotates a token, the API revokes the
+old refresh token and issues a new one.
 
 ```
 Day 1:  Login → refresh_token = "abc123..."
@@ -131,11 +155,12 @@ A new `refresh_token` cookie is set with the rotated token.
 
 **Errors:**
 
-| Code              | HTTP | When                                                                                                 |
-| ----------------- | ---- | ---------------------------------------------------------------------------------------------------- |
-| `TOKEN_INVALID`   | 401  | Present token not found, reused or expired                                                           |
-| `UNAUTHORIZED`    | 401  | Refresh cookie missing                                                                               |
-| `SESSION_CHANGED` | 409  | Internal family/account/browser authority changed; do not refresh again or select another credential |
+| Code                          | HTTP | When                                                                                                 |
+| ----------------------------- | ---- | ---------------------------------------------------------------------------------------------------- |
+| `TOKEN_INVALID`               | 401  | Present token not found, reused or expired                                                           |
+| `UNAUTHORIZED`                | 401  | Refresh cookie missing                                                                               |
+| `SESSION_CHANGED`             | 409  | Internal family/account/browser authority changed; do not refresh again or select another credential |
+| `REFRESH_TRANSACTION_TIMEOUT` | 503  | The rotation transaction exceeded its execution deadline. The API issued no new credentials.         |
 
 ---
 

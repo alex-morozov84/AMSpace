@@ -72,7 +72,8 @@ export const Eligible: Story = {
     expect(await canvas.findByRole('heading', { name: t.headings.administrator })).toBeVisible()
     expect(canvas.getByRole('button', { name: t.continue })).toBeVisible()
     expect(canvas.getByLabelText(t.email)).toBeVisible()
-    expect(canvas.getByRole('combobox')).toHaveTextContent(t.languages[coerceSupportedLocale('en')])
+    const expectedLocale = coerceSupportedLocale('en')
+    expect(canvas.getByRole('combobox')).toHaveTextContent(t.languages[expectedLocale])
   },
 }
 export const NotReady: Story = {
