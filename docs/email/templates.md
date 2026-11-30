@@ -52,6 +52,7 @@ Rules:
   An emailed link cannot depend on a browser cookie the recipient may not have. A test
   (`frontend-url-coverage.spec.ts`) fails any `FRONTEND_URL` read outside that
   helper. Full rules: [`docs/frontend/i18n-and-errors.md`](../frontend/i18n-and-errors.md).
+- Pass the message locale to both `Html` and `Body` so email clients can identify the language.
 - Render HTML and plaintext from the same React Email component.
 - Notification definitions own their own copy and content policy; they do not
   need to use the infrastructure email message catalog.

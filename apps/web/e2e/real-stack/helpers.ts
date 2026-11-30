@@ -1,8 +1,8 @@
-import { PRODUCT_ADMIN_CONFIG } from '@amcore/shared'
+import { type CatalogueLocale, DEFAULT_LOCALE, PRODUCT_ADMIN_CONFIG } from '@amcore/shared'
 import { type APIRequestContext, type BrowserContext, expect, type Page } from '@playwright/test'
 
 import { completeMfaSignIn } from '../shared/mfa-login'
-import { isProductHome, messages, productPath } from '../shared/product-settings'
+import { isProductHome, messages, messagesForLocale, productPath } from '../shared/product-settings'
 import { activeTarget } from '../support/managed-target.mjs'
 import {
   resetBrowserProbeDomainBudget,
@@ -10,22 +10,23 @@ import {
 } from '../support/mfa-domain-fixture.mjs'
 import { preparePasswordAccount } from '../support/password-account'
 
-/**
- * Real-stack specs register a fresh real account through `apps/api` on
- * every run instead of seeding/cleaning up rows directly — this lane's
- * whole point is exercising the real registration/auth path, and a unique
- * email per run means tests never collide with each other or with a
- * previous run's leftover data. The CI job's Postgres container is
- * ephemeral (destroyed with the job), so there's nothing to clean up
- * there; a persistent local dev database accumulates test accounts the
- * same way any local manual testing would.
- */
+/** Use a new test identity on each attempt, including Playwright retries. */
 export function uniqueEmail(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@e2e.amcore.test`
 }
 
 /** Satisfies `registerSchema`: min 8 chars, an uppercase letter, a digit. */
 export const TEST_PASSWORD = 'Test1234Secure'
+
+/** Prepare an isolated actor when the scenario starts with an existing account. */
+export async function signInPreparedAccount(
+  page: Page,
+  email: string,
+  options: { name?: string } = {}
+) {
+  await preparePasswordAccount(email, TEST_PASSWORD, options)
+  await loginViaUi(page, email)
+}
 
 /**
  * `name` is genuinely optional (`registerSchema`, `packages/shared`) — the
@@ -37,20 +38,21 @@ export const TEST_PASSWORD = 'Test1234Secure'
 export async function registerViaUi(
   page: Page,
   email: string,
-  options: { name?: string } = {}
+  options: { name?: string; pageLocale?: CatalogueLocale } = {}
 ): Promise<void> {
   resetMfaDomainSourceBudgets()
   resetBrowserProbeDomainBudget()
-  await page.goto(productPath('/register'))
+  const labels = messagesForLocale(options.pageLocale ?? DEFAULT_LOCALE).auth
+  await page.goto(productPath('/register', options.pageLocale))
   if (options.name) {
-    await page.getByLabel(messages.auth.name, { exact: true }).fill(options.name)
+    await page.getByLabel(labels.name, { exact: true }).fill(options.name)
   }
-  await page.getByRole('textbox', { name: messages.auth.email, exact: true }).fill(email)
-  await page.getByLabel(messages.auth.password, { exact: true }).fill(TEST_PASSWORD)
+  await page.getByRole('textbox', { name: labels.email, exact: true }).fill(email)
+  await page.getByLabel(labels.password, { exact: true }).fill(TEST_PASSWORD)
   const registration = page.waitForResponse(
     (r) => new URL(r.url()).pathname.endsWith('/auth/register') && r.request().method() === 'POST'
   )
-  await page.getByRole('button', { name: messages.auth.register, exact: true }).click()
+  await page.getByRole('button', { name: labels.register, exact: true }).click()
   const response = await registration
   if (response.status() !== 201) {
     const body = await response.json().catch(() => ({}))
@@ -60,7 +62,8 @@ export async function registerViaUi(
   }
   expect(response.status()).toBe(201)
   // Callers may immediately close this context or assign a role to the new account.
-  await page.waitForURL(isProductHome)
+  const { user } = await response.json()
+  await page.waitForURL((url) => isProductHome(url, user.locale))
 }
 
 export async function prepareAndSignIn(
@@ -85,23 +88,24 @@ export async function loginViaUi(
   options: {
     mfa?: 'complete' | 'manual' | 'required'
     origin?: string
+    pageLocale?: CatalogueLocale
     surface?: 'console'
   } = {}
 ): Promise<number> {
-  await page.goto(
-    options.origin ? new URL(productPath('/login'), options.origin).href : productPath('/login')
-  )
+  const path = productPath('/login', options.pageLocale)
+  const labels = messagesForLocale(options.pageLocale ?? DEFAULT_LOCALE)
+  await page.goto(options.origin ? new URL(path, options.origin).href : path)
   const fields =
     options.surface === 'console'
       ? {
-          email: messages.console.loginEmail,
-          password: messages.console.loginPassword,
-          submit: messages.console.signIn,
+          email: labels.console.loginEmail,
+          password: labels.console.loginPassword,
+          submit: labels.console.signIn,
         }
       : {
-          email: messages.auth.email,
-          password: messages.auth.password,
-          submit: messages.auth.login,
+          email: labels.auth.email,
+          password: labels.auth.password,
+          submit: labels.auth.login,
         }
   await page.getByRole('textbox', { name: fields.email, exact: true }).fill(email)
   await page.getByLabel(fields.password, { exact: true }).fill(TEST_PASSWORD)

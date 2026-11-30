@@ -5,6 +5,7 @@ import { rm, readFile, writeFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { composeArguments, engine } from './docker.mjs'
+import { panelHostnameLabel } from './hostnames.mjs'
 import { create } from './create.mjs'
 import { configuration, validateModel, labels, builtServices } from './config.mjs'
 import { directory } from './state.mjs'
@@ -50,7 +51,7 @@ test('actual Compose rendering replaces poisoned ports/environment with owned lo
   process.env.COMPOSE_PROFILES = 'backup,restore,monitoring'
   process.env.HEALTH_DISK_THRESHOLD_PERCENT = '0.4'
   try {
-    const m = await create(id, 'e2e', 'path')
+    const m = await create({ id, purpose: 'e2e', topology: 'path' })
     const base = join(m.snapshot, 'docker-compose.yml')
     const source = await readFile(base, 'utf8')
     assert.ok(source.includes('${HEALTH_DISK_THRESHOLD_PERCENT:-0.9}'))
@@ -147,7 +148,7 @@ for (const mode of ['path', 'host']) {
   test(`support-mail-${mode} renders its closed, internal-mail topology`, async () => {
     const id = `support-mail-config-${randomUUID()}`
     try {
-      const m = await create(id, 'e2e', undefined, false, `support-mail-${mode}`)
+      const m = await create({ id, purpose: 'e2e', fixtureProfile: `support-mail-${mode}` })
       await configuration(m)
       assert.equal(m.consoleTopology, mode)
       assert.equal(m.topology, 'host')
@@ -173,7 +174,7 @@ for (const mode of ['path', 'host']) {
 test('console summary E2E owns its internal fault source and loopback offline Grafana', async () => {
   const id = `summary-config-${randomUUID()}`
   try {
-    const m = await create(id, 'e2e', undefined, false, 'console-summary')
+    const m = await create({ id, purpose: 'e2e', fixtureProfile: 'console-summary' })
     assert.equal(m.topology, 'path')
     assert.equal(m.productAdminHost, false)
     assert.equal(m.exercisedSettings['product-admin'].mode, 'path')
@@ -198,7 +199,12 @@ test('console summary E2E owns its internal fault source and loopback offline Gr
     wrongApi.model.services.web.environment.API_URL = 'http://foreign.invalid'
     assert.throws(() => validateModel(wrongApi))
     await assert.rejects(() =>
-      create(`summary-preview-${randomUUID()}`, 'preview', 'path', false, 'console-summary')
+      create({
+        id: `summary-preview-${randomUUID()}`,
+        purpose: 'preview',
+        topology: 'path',
+        fixtureProfile: 'console-summary',
+      })
     )
   } finally {
     await rm(directory(id), { recursive: true, force: true })
@@ -255,7 +261,7 @@ for (const [profile, fixture, topology, consoleMode, staffMode, provider, mail] 
     const before = process.env.HEALTH_DISK_THRESHOLD_PERCENT
     process.env.HEALTH_DISK_THRESHOLD_PERCENT = '0.4'
     try {
-      const m = await create(id, 'e2e', topology, false, fixture)
+      const m = await create({ id, purpose: 'e2e', topology, fixtureProfile: fixture })
       const base = join(m.snapshot, 'docker-compose.yml')
       const source = await readFile(base, 'utf8')
       assert.ok(source.includes('${HEALTH_DISK_THRESHOLD_PERCENT:-0.9}'))
@@ -307,8 +313,18 @@ for (const [profile, fixture, topology, consoleMode, staffMode, provider, mail] 
       }
       assert.equal(m.topology, expectedTopology)
       assert.equal(m.productAdminHost, staffMode === 'host')
-      if (profile.startsWith('product-admin-'))
-        assert.equal(m.consoleTopology, profile === 'product-admin-three-host' ? 'host' : 'path')
+      assert.equal(m.consoleTopology, consoleMode)
+      if (consoleMode === 'host' && staffMode === 'path') {
+        const alias = panelHostnameLabel(m.sourceSettings['admin-console'].alias)
+        assert.equal(
+          m.hostnames.console,
+          `${alias}-${m.uuid.replaceAll('-', '').slice(0, 12)}.localhost`
+        )
+        assert.equal(
+          rendered.services.caddy.environment.ADMIN_CONSOLE_HOSTNAME,
+          m.hostnames.console
+        )
+      }
       for (const name of ['api', 'worker']) {
         assert.equal(rendered.services[name].environment.HEALTH_DISK_THRESHOLD_PERCENT, '0.9')
         assert.equal(rendered.services[name].environment.EMAIL_PROVIDER, provider)
@@ -352,7 +368,12 @@ test('preview Watch uses checkout inputs and preserves MFA replacements', async 
   }
   const id = `watch-model-${randomUUID()}`
   try {
-    const stand = await create(id, 'preview', 'path', false, 'account-mfa-ui')
+    const stand = await create({
+      id,
+      purpose: 'preview',
+      topology: 'path',
+      fixtureProfile: 'account-mfa-ui',
+    })
     stand.watchExpected = true
     await configuration(stand)
     for (const name of ['web', 'api', 'worker']) {
@@ -373,6 +394,40 @@ test('preview Watch uses checkout inputs and preserves MFA replacements', async 
     assert.equal(stand.model.services.seed.develop, undefined)
     web.path = stand.snapshot
     assert.throws(() => validateModel(stand), /Unexpected Watch configuration/)
+  } finally {
+    await rm(directory(id), { recursive: true, force: true })
+  }
+})
+
+test('mobile preview renders stable HTTPS origins without publishing Docker ports to Wi-Fi', async () => {
+  const id = `mobile-config-${randomUUID()}`
+  try {
+    const m = await create({
+      id,
+      purpose: 'preview',
+      topology: 'host',
+      fixtureProfile: 'product-admin-three-host',
+      mobileNames: true,
+    })
+    await configuration(m)
+    assert.match(m.origins.product, /^https:\/\/app-[a-f0-9]{16}\.local:\d+$/)
+    assert.equal(
+      m.origins.staff,
+      m.origins.product.replace(
+        'https://',
+        `https://${panelHostnameLabel(m.sourceSettings['product-admin'].alias)}.`
+      )
+    )
+    assert.equal(m.model.services.caddy.ports[0].host_ip, '127.0.0.1')
+    assert.equal(m.model.services.web.environment.FRONTEND_URL, m.origins.product)
+    assert.deepEqual(m.model.services.web.environment.AMCORE_PREVIEW_DEV_HOSTS.split(','), [
+      m.hostnames.product,
+      m.hostnames.console,
+      m.hostnames.staff,
+    ])
+    const changed = globalThis.structuredClone(m)
+    changed.hostnames.product = 'foreign.local'
+    assert.throws(() => validateModel(changed), /Foreign stand hostname/)
   } finally {
     await rm(directory(id), { recursive: true, force: true })
   }

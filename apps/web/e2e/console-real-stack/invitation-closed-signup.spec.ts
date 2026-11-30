@@ -14,6 +14,7 @@ import {
 } from '../real-stack/helpers'
 import { inviteRecipient, membershipCount } from '../real-stack/invitation-recipient.helpers'
 import { activeTarget, guardedSql } from '../support/managed-target.mjs'
+import { prepareAdminOrganization } from '../support/organization-account'
 import { preparePasswordAccount } from '../support/password-account'
 
 test.skip(
@@ -52,7 +53,8 @@ test('deployed closed signup: reject new email/OAuth, allow existing login and i
     readFileSync(join(target.snapshot, `apps/web/messages/${DEFAULT_LOCALE}.json`), 'utf8')
   )
   const email = uniqueEmail('closed-existing')
-  await preparePasswordAccount(email, TEST_PASSWORD)
+  const owner = await preparePasswordAccount(email, TEST_PASSWORD)
+  const org = prepareAdminOrganization(owner, 'Closed signup invitation')
   const register = await postBrowserCredentials(
     context.request,
     target.origins.product,
@@ -94,7 +96,7 @@ test('deployed closed signup: reject new email/OAuth, allow existing login and i
     await oauth.dispose()
   }
   const invited = uniqueEmail('closed-invited')
-  const { org, token } = await inviteRecipient(invited, email)
+  const { token } = await inviteRecipient(invited, { email, org })
   await logoutViaApi(context.request, target.origins.product)
   await page.goto(
     localizedFrontendUrl(target.origins.product, DEFAULT_LOCALE, `invite/accept?token=${token}`)

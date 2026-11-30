@@ -1,15 +1,15 @@
-import type { BrowserAudience } from '@amcore/shared'
+import { AuthErrorCode, type BrowserAudience } from '@amcore/shared'
 
 import { fetchBackendResponse, getBackendBaseUrl } from '../backend-transport'
 
 import { browserSessionHeaders } from './browser-binding.server'
 import { ContextRequestError } from './context-errors'
 import { UpstreamRotationUnprovenError } from './errors'
+import { readAccessTokenExpiry } from './issued-access-token'
 import type { ProductWebContext } from './product-web-context.server'
 import { sessionMetadataHeaders } from './session-metadata-headers'
 import type { UpstreamRefreshFn } from './session-vault.types'
 import { extractCookieValue } from './set-cookie'
-import { ACCESS_TOKEN_LIFETIME_MS } from './vault-constants'
 
 import 'server-only'
 
@@ -26,7 +26,8 @@ const REFRESH_COOKIE_NAME = 'refresh_token'
  * same `401 TOKEN_INVALID` — no separate signal to distinguish reuse from a
  * plain invalid/expired token, so both map to `code: 'invalid'` here, which
  * is exactly the class `ensureFreshSession` treats as "delete the vault."
- * Network failures and non-401 responses carry `code: 'network'`, so callers
+ * A confirmed rotation timeout preserves its API error code. Other transient
+ * responses and network failures carry `code: 'network'`, so callers
  * can distinguish known authentication-infrastructure unavailability from an
  * unrelated implementation defect. Unexpected response shapes stay uncoded.
  */
@@ -62,6 +63,8 @@ export function createUpstreamRefresh(
         body && typeof body === 'object' && 'errorCode' in body ? body.errorCode : null
       if (errorCode === 'AUTH_CONTEXT_CHANGED' || errorCode === 'SESSION_CHANGED')
         throw new ContextRequestError(401, 'AUTH_CONTEXT_CHANGED')
+      if (response.status === 503 && errorCode === AuthErrorCode.REFRESH_TRANSACTION_TIMEOUT)
+        throw new ContextRequestError(503, AuthErrorCode.REFRESH_TRANSACTION_TIMEOUT)
       const code = response.status === 401 ? 'invalid' : 'network'
       throw Object.assign(new Error(`Upstream refresh failed with status ${response.status}`), {
         code,
@@ -70,12 +73,16 @@ export function createUpstreamRefresh(
 
     // From here on the backend has rotated the token: a reply that cannot be read is a rotation
     // that was not published, not a request that never produced an effect.
-    let data: { accessToken: string }
+    let accessToken: string
+    let accessTokenExpiresAt: number
     try {
       const body: unknown = await response.json()
       if (!body || typeof (body as { accessToken?: unknown }).accessToken !== 'string')
         throw new TypeError('Upstream refresh reply has no access token')
-      data = body as { accessToken: string }
+      accessToken = (body as { accessToken: string }).accessToken
+      const expiry = readAccessTokenExpiry(accessToken)
+      if (expiry === null) throw new TypeError('Upstream access token has no usable expiry')
+      accessTokenExpiresAt = expiry
     } catch (cause) {
       throw new UpstreamRotationUnprovenError(cause)
     }
@@ -87,8 +94,8 @@ export function createUpstreamRefresh(
     }
 
     return {
-      accessToken: data.accessToken,
-      accessTokenExpiresAt: Date.now() + ACCESS_TOKEN_LIFETIME_MS,
+      accessToken,
+      accessTokenExpiresAt,
       refreshToken: rotatedRefreshToken,
     }
   }

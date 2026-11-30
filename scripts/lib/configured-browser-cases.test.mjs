@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { configuredBrowserCases, requireConfiguredBaseCases } from './configured-browser-cases.mjs'
-import { proveBrowserCases } from '../stand/browser-case-evidence.mjs'
+import { caseDigest, proveBrowserCases } from '../stand/browser-case-evidence.mjs'
 import { auditPlan } from './lighthouse-plan.mjs'
 import { validateEnvelopes } from './lighthouse-ci-evidence.mjs'
 import { configuredLanes } from '../e2e-ci-plan.mjs'
@@ -259,5 +259,107 @@ test('AMSpace must run the organization creation refusal to replace the four sta
         head
       ),
     /other-case/
+  )
+})
+
+test('password hint case IDs survive renames and still require exactly one runnable case', () => {
+  const lane = 'configured-mocked'
+  const file = 'e2e/mocked/login-validation.spec.ts'
+  const baseline = collection(baseIdentity, [current('standard')], ['de', 'it'])
+  const head = collection(identity, [current('standard')], ['de', 'it'])
+  const scenarios = [
+    ['registration hint is localized in Russian', 'registration-password-hint'],
+    ['reset hint is localized in Russian and absent without a token', 'reset-password-hint'],
+  ]
+  baseline.lanes[lane] = scenarios.map(([title]) => ({ ...current(title), file }))
+  const renamed = scenarios.map(([, stableId]) => ({
+    ...current(`new title for ${stableId}`),
+    file,
+    stableId,
+  }))
+  const verify = (cases, base = baseline) =>
+    requireConfiguredBaseCases(baseIdentity, base, {
+      ...head,
+      lanes: { ...head.lanes, [lane]: cases },
+    })
+
+  assert.doesNotThrow(() => verify(renamed))
+  const annotatedBase = {
+    ...baseline,
+    lanes: { ...baseline.lanes, [lane]: renamed },
+  }
+  assert.doesNotThrow(() =>
+    verify(
+      renamed.map((item) => ({ ...item, caseId: `renamed-${item.caseId}` })),
+      annotatedBase
+    )
+  )
+  for (const item of renamed) {
+    const others = renamed.filter((other) => other !== item)
+    assert.throws(() => verify(others), /Missing mandatory configured browser cases/)
+    const skipped = { ...item, expectedStatus: 'skipped' }
+    assert.throws(() => verify([...others, skipped]), /Missing mandatory configured browser cases/)
+    assert.throws(() => verify([...renamed, skipped]), /Duplicate stable browser case IDs/)
+  }
+})
+
+test('a split replacement requires both collected cases on this PR and the next', () => {
+  const special = 'portal-invitation'
+  const source = { lane: standard, id: 'old' }
+  const successors = [
+    { lane: standard, id: 'login-logout' },
+    { lane: special, id: 'invited-signup' },
+  ]
+  const replacements = [{ source, successors, guarantees: 'Registration, login and logout' }]
+  const before = collection(baseIdentity, [current('old'), current('sessions')])
+  const candidate = {
+    ...collection(identity, [current('login-logout'), current('sessions')]),
+    replacements,
+  }
+  candidate.lanes[special] = [current('invited-signup'), current('another-special-test')]
+  assert.doesNotThrow(() => requireConfiguredBaseCases(baseIdentity, before, candidate))
+  const nextBase = { ...candidate, ...baseIdentity }
+  const copyCandidate = () => JSON.parse(JSON.stringify(candidate))
+  assert.doesNotThrow(() => requireConfiguredBaseCases(baseIdentity, nextBase, candidate))
+
+  for (const { lane, id } of successors) {
+    const ids = candidate.lanes[lane].map(({ caseId }) => caseId)
+    const report = (status) =>
+      ids.map((caseId) => ({
+        id: caseId,
+        expectedStatus: 'passed',
+        results: [{ status: caseId === id ? status : 'passed' }],
+      }))
+    const expected = caseDigest(ids)
+    assert.equal(proveBrowserCases(report('passed'), expected), expected)
+    for (const status of ['skipped', 'failed']) {
+      assert.throws(() => proveBrowserCases(report(status), expected), /did not run/)
+    }
+    const missing = copyCandidate()
+    missing.lanes[lane] = missing.lanes[lane].filter(({ caseId }) => caseId !== id)
+    for (const baseline of [before, nextBase]) {
+      assert.throws(
+        () => requireConfiguredBaseCases(baseIdentity, baseline, missing),
+        /Missing browser replacement successor/
+      )
+    }
+  }
+  const removed = copyCandidate()
+  delete removed.replacements
+  delete removed.lanes[special]
+  assert.throws(
+    () => requireConfiguredBaseCases(baseIdentity, nextBase, removed),
+    /Changed accepted browser replacement/
+  )
+  const renamed = copyCandidate()
+  renamed.lanes[standard][0] = current('member-login-logout')
+  renamed.replacements.push({
+    source: successors[0],
+    successors: [{ lane: standard, id: 'member-login-logout' }],
+    guarantees: 'Login and logout on the current portal',
+  })
+  assert.doesNotThrow(() => requireConfiguredBaseCases(baseIdentity, nextBase, renamed))
+  assert.doesNotThrow(() =>
+    requireConfiguredBaseCases(baseIdentity, { ...renamed, ...baseIdentity }, renamed)
   )
 })

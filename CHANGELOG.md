@@ -12,6 +12,53 @@ versions they name. For current source-update instructions, see
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-11-30
+
+### Updating an existing fork
+
+- After publication, verify the fetched tag against the full commit SHA in the
+  release notes. Merge the verified tag into a product update branch and retain
+  its ancestry with a merge commit. Follow [Updating a fork](docs/operations/updating-a-fork.md).
+- Keep your product locale and panel settings. Check default and alternate
+  locales, invitation registration, and post-sign-in navigation using the
+  product's settings. Check the printed HTTPS URLs on a new managed local stand
+  if you use custom panel aliases. See [Browser testing](docs/frontend/testing.md)
+  and [Local panel hostnames](docs/operations/local-stands.md#local-panel-hostnames).
+- If you replaced mandatory browser cases, declare their successors and verify
+  them in required CI. See [CI security](docs/operations/ci-security.md#replace-a-mandatory-browser-case-in-a-fork).
+- Review custom refresh handling for `503 REFRESH_TRANSACTION_TIMEOUT`. Keep the
+  session and avoid automatic retries for that response. Verify that normal
+  refresh and Console sign-out still work with the updated API and web app.
+  See [Sessions](docs/auth/sessions.md).
+- The update from v0.12.1 adds no upstream SQL migrations. Review and validate
+  your product's migration history and rollback plan before rollout.
+
+### Added
+
+- Open a managed HTTPS portal preview on a private Wi-Fi network from macOS.
+
+- Declare replacements for mandatory browser cases in product forks and verify each successor in CI.
+
+- Select additional registered site languages and edit their metadata in the product setup wizard.
+
+### Fixed
+
+- Use the configured panel aliases for HTTPS addresses on new local stands.
+- Save the invitation registration page language in the new profile.
+- Local development images prepare the pnpm executable during the build so
+  preview services can start without downloading it.
+- Bound waits for shared web Redis records and let operators retry an unconfirmed Console sign-out.
+- Explain rate limits and show the server’s wait when available. The own API
+  keys page lets users retry the session check from the page.
+
+- Replay completed idempotent responses with an empty stored body.
+- Refresh transaction timeouts return a distinct temporary error and preserve the session.
+- Web sessions refresh access tokens according to their API-issued expiry.
+- Scheduled job failure logs use bounded error codes without exception text.
+- Invitation cleanup reports confirmed deletions when a later transaction fails.
+- Load-test measurements now reject failed or incomplete container snapshots.
+- The fork update example checks the release commit SHA before creating the update branch.
+
 ## [0.12.1] - 2026-11-28
 
 ### Fixed
@@ -2930,7 +2977,8 @@ production-readiness work and the platform foundation built so far.
 
 ---
 
-[unreleased]: https://github.com/alex-morozov84/AMCore/compare/v0.12.1...HEAD
+[unreleased]: https://github.com/alex-morozov84/AMCore/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/alex-morozov84/AMCore/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/alex-morozov84/AMCore/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/alex-morozov84/AMCore/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/alex-morozov84/AMCore/compare/v0.10.1...v0.11.0

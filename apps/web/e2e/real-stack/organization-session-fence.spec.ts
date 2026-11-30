@@ -57,7 +57,7 @@ async function fixture(page: Page) {
     origin: adminOrigin,
     separate: adminOrigin !== origin,
     email,
-    actor: api.user,
+    actor: { id: api.user.id },
     organization,
     ui,
   }

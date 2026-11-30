@@ -62,15 +62,15 @@ export function requireBrowserTestOwner(root, files, role) {
     )
       continue
     const folder = file.split('/')[3]
-    if (folder === 'real-stack' && !file.endsWith('/product-admin-oauth-path.spec.ts')) continue
-    if (['mocked', 'server-mocked'].includes(folder)) continue
     if (
       Object.values(productAdminE2ePlans).some(
-        ({ configured, lane, files }) =>
-          configured && files.some((spec) => file === `apps/web/e2e/${lane}/${spec}`)
+        (plan) =>
+          plan.configured && plan.files.some((name) => file === `apps/web/e2e/${plan.lane}/${name}`)
       )
     )
       continue
+    if (folder === 'real-stack' && !file.endsWith('/product-admin-oauth-path.spec.ts')) continue
+    if (['mocked', 'server-mocked'].includes(folder)) continue
     if (folder === 'console-real-stack' && readAdminConsoleSettings(root).mode === 'host') continue
     throw new Error(`No configured browser executor for changed spec: ${file}`)
   }
