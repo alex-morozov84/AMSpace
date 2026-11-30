@@ -18,9 +18,9 @@ import {
 
 test.use({ trace: 'off', screenshot: 'off', video: 'off' })
 
-async function signIn(page: Page, origin: string, email: string, locale?: 'en') {
-  await page.goto(origin + productPath('/login', locale))
-  const { auth } = locale ? messagesForLocale(locale) : messages
+async function signIn(page: Page, origin: string, email: string) {
+  await page.goto(origin + productPath('/login'))
+  const { auth } = messages
   await page.getByRole('textbox', { name: auth.email, exact: true }).fill(email)
   await page.getByLabel(auth.password, { exact: true }).fill(SETUP_PASSWORD)
   await page.getByRole('button', { name: auth.login, exact: true }).click()
@@ -165,6 +165,7 @@ async function acceptLocalizedInvitation(guest: Page, origin: string, email: str
     guest.getByRole('heading', { name: labels.invitationRecipient.joinedTitle })
   ).toBeVisible()
   expect(invitationState()).toBe(`${locale}:true:1`)
+  return locale
 }
 
 test('owner invites on staff, guest accepts on site, live grants change in the same session', async ({
@@ -233,7 +234,7 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
     resetBrowserProbeDomainBudget()
     await inviteWithLostResponse(owner, guestEmail)
     await expect(owner.getByText(messages.portal.pending, { exact: true })).toBeVisible()
-    await acceptLocalizedInvitation(guest, product, guestEmail)
+    const registrationLocale = await acceptLocalizedInvitation(guest, product, guestEmail)
 
     await guest.goto(product + productPath())
     await expect(
@@ -301,14 +302,18 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
     const separate = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'en-US' })
     try {
       const page = await separate.newPage()
-      await signIn(page, product, guestEmail, 'en')
-      await expect(page).toHaveURL((url) => url.origin === product && isProductHome(url))
-      await expect(page.locator('html')).toHaveAttribute('lang', 'ru')
+      await signIn(page, product, guestEmail)
+      await expect(page).toHaveURL(
+        (url) => url.origin === product && isProductHome(url, registrationLocale)
+      )
+      await expect(page.locator('html')).toHaveAttribute('lang', registrationLocale)
       resetBrowserProbeDomainBudget()
       await expectStaffLoginDenied(page, staff, guestEmail)
-      await page.goto(product + productPath())
-      await expect(page).toHaveURL((url) => url.origin === product && isProductHome(url))
-      await expect(page.locator('html')).toHaveAttribute('lang', 'ru')
+      await page.goto(product + productPath('/', registrationLocale))
+      await expect(page).toHaveURL(
+        (url) => url.origin === product && isProductHome(url, registrationLocale)
+      )
+      await expect(page.locator('html')).toHaveAttribute('lang', registrationLocale)
     } finally {
       await separate.close()
     }
