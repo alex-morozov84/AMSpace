@@ -13,6 +13,7 @@ import { type Catalogs, type EditorState, OperationEditor } from './editor'
 import { FilterBar, filterRows, journalFilters, reportFilters } from './filters'
 import { JournalTable, Metrics } from './journal'
 import {
+  currentMoment,
   initialAccounts,
   initialOperations,
   initialPoints,
@@ -22,6 +23,7 @@ import {
   sampleExpense,
 } from './model'
 import { ExportDialog, MonthlyReport } from './reports'
+import { TripModeNotice, useTripMode } from './trip-mode'
 import { TripsPanel } from './trips'
 
 const panels = ['operations', 'trips', 'reports', 'balance'] as const
@@ -75,10 +77,30 @@ export function FinancePreview() {
     income: [],
     merchant: sampleExpense.merchant ? [sampleExpense.merchant.value] : [],
   })
+  const { activeId, setActive, ready } = useTripMode()
+  const [dismissedTrip, setDismissedTrip] = useState('')
+  const today = currentMoment().slice(0, 10)
+  const activeTrip = trips.find((trip) => trip.id === activeId)
+  const ongoing = trips.filter((trip) => trip.start <= today && today <= trip.end)
+  const suggested =
+    ready && ongoing.length === 1 && ongoing[0]?.id !== dismissedTrip ? ongoing[0] : undefined
+  function changeTripMode(id: string) {
+    if (!id && activeId) setDismissedTrip(activeId)
+    setActive(id)
+  }
+  const tripNotice = (
+    <TripModeNotice
+      active={activeTrip}
+      expired={Boolean(activeTrip && activeTrip.end < today)}
+      suggested={suggested}
+      change={changeTripMode}
+    />
+  )
   const shown = filterRows(rows, journal)
   const reportRows = filterRows(rows, report)
   const edit = (operation: Operation) => setEditor({ kind: operation.kind, operation })
-  const open = (kind: Kind, trip?: string) => setEditor({ kind, trip })
+  const open = (kind: Kind, trip?: string) =>
+    setEditor({ kind, trip: kind === 'expense' ? (trip ?? activeTrip?.id) : undefined })
 
   function save(operation: Operation) {
     const { category, merchant } = operation
@@ -122,6 +144,7 @@ export function FinancePreview() {
             <Button variant="outline" className="h-16 text-lg" onClick={() => open('income')}>
               {t('income')}
             </Button>
+            {tripNotice}
             <Button className="finance-preview-action h-16 text-lg" onClick={() => open('expense')}>
               {t('expense')}
             </Button>
@@ -152,6 +175,7 @@ export function FinancePreview() {
             </Button>
           </div>
         </header>
+        {tripNotice}
         <Tabs className="gap-4" value={panel} onValueChange={(value) => setPanel(value as Panel)}>
           <TabsList aria-label={t('title')} className="overflow-x-auto">
             {panels.map((value) => (
@@ -200,6 +224,9 @@ export function FinancePreview() {
               edit={edit}
               addTrip={(trip) => setTrips((previous) => [...previous, trip])}
               openExpense={(trip) => open('expense', trip)}
+              activeTrip={activeTrip?.id}
+              changeTripMode={changeTripMode}
+              tripModeReady={ready}
             />
           </TabsContent>
           <TabsContent value="balance" keepMounted>

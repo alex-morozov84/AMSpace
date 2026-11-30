@@ -25,6 +25,9 @@ import { money, totals, type Trip, tripDates, tripLabel } from './model'
 type Props = Omit<ComponentProps<typeof JournalTable>, 'group'> & {
   addTrip: (trip: Trip) => void
   openExpense: (trip: string) => void
+  activeTrip?: string
+  changeTripMode: (id: string) => void
+  tripModeReady: boolean
 }
 const tripSchema = z.object({
   name: z.string().trim().min(1).max(80),
@@ -33,7 +36,17 @@ const tripSchema = z.object({
   note: z.string().trim(),
 })
 
-export function TripsPanel({ rows, accounts, trips, edit, addTrip, openExpense }: Props) {
+export function TripsPanel({
+  rows,
+  accounts,
+  trips,
+  edit,
+  addTrip,
+  openExpense,
+  activeTrip,
+  changeTripMode,
+  tripModeReady,
+}: Props) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
   const [selected, setSelected] = useState('')
@@ -55,6 +68,14 @@ export function TripsPanel({ rows, accounts, trips, edit, addTrip, openExpense }
               {t('tripExpense')}
             </Button>
           </div>
+          <Button
+            variant="outline"
+            className="self-start max-sm:h-11"
+            disabled={!tripModeReady}
+            onClick={() => changeTripMode(activeTrip === trip.id ? '' : trip.id)}
+          >
+            {t(activeTrip === trip.id ? 'disableTripMode' : 'enableTripMode')}
+          </Button>
           {trip.note && <p>{trip.note}</p>}
           <p>
             {t('tripTotal')} / <strong>{money(totals(tripRows).expense, locale)}</strong>

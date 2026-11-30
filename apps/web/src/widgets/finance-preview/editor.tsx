@@ -189,7 +189,12 @@ export function OperationEditor({
               </div>
             )}
             {selectedTrip && (
-              <p className="rounded-md bg-muted p-2">{tripLabel(selectedTrip, locale)}</p>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted p-2">
+                <span className="text-sm">{tripLabel(selectedTrip, locale)}</span>
+                <Button type="button" variant="outline" onClick={() => setTrip('')}>
+                  {t('noTrip')}
+                </Button>
+              </div>
             )}
             <Disclosure label={t('details')} contentClassName="grid gap-3">
               <div className="grid grid-cols-2 gap-2">
