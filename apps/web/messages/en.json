@@ -41,6 +41,7 @@
     "choose": "Choose",
     "empty": "No transactions match these filters.",
     "noResults": "No results",
+    "resetFilters": "Reset filters",
     "clear": "Clear selection",
     "date": "Date",
     "time": "Time",

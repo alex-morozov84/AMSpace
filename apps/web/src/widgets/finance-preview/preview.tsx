@@ -156,11 +156,16 @@ export function FinancePreview() {
           <TabsContent value="operations" keepMounted className="space-y-4">
             <Metrics rows={shown} />
             <Card className="p-4 sm:p-6">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-lg font-semibold">{t('operations')}</h2>
-                <Button variant="outline" onClick={() => setExporting(true)}>
-                  {t('export')}
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="ghost" onClick={() => setJournal(journalFilters())}>
+                    {t('resetFilters')}
+                  </Button>
+                  <Button variant="outline" onClick={() => setExporting(true)}>
+                    {t('export')}
+                  </Button>
+                </div>
               </div>
               <FilterBar rows={rows} accounts={accounts} value={journal} change={setJournal} />
               <JournalTable rows={shown} accounts={accounts} trips={trips} edit={edit} group />
