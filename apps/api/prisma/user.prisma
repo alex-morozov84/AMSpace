@@ -164,6 +164,7 @@ model User {
   financeOperationReceipts FinanceOperationReceipt[]
   financeAccounts FinanceAccount[]
   financeSnapshots FinanceSnapshot[]
+  financeTrips FinanceTrip[]
 
   @@map("users")
   @@schema("core")

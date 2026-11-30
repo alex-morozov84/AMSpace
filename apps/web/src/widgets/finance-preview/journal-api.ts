@@ -40,6 +40,7 @@ export function asJournalRow(row: FinanceOperation): Operation {
     merchant: row.merchant ? { value: row.merchant } : undefined,
     description: row.description ?? undefined,
     note: row.note ?? undefined,
+    trip: row.tripId ?? undefined,
     files: [],
   }
 }
@@ -61,6 +62,7 @@ function toInput(row: Operation): FinanceOperationInput {
     merchant: row.merchant?.value ?? null,
     description: row.description || null,
     note: row.note || null,
+    tripId: row.trip || null,
   }
 }
 
@@ -68,9 +70,9 @@ export async function listOperations(
   owner: QueryOwner,
   cursor: Cursor,
   signal: AbortSignal,
-  interval?: { after: string; through: string }
+  filters?: { after?: string; through?: string; tripId?: string }
 ) {
-  const search = new URLSearchParams(interval)
+  const search = new URLSearchParams(filters)
   if (cursor) {
     search.set('before', cursor.occurredAt)
     search.set('beforeId', cursor.id)

@@ -10,6 +10,7 @@ export const financeOperationInputSchema = z.strictObject({
   merchant: z.string().trim().min(1).max(120).nullable(),
   description: z.string().trim().max(500).nullable(),
   note: z.string().trim().max(2000).nullable(),
+  tripId: z.uuid().nullable().optional(),
 })
 export const financeOperationIdSchema = z.strictObject({ id: z.uuid() })
 export const financeCreateOperationSchema = financeOperationInputSchema.extend({
@@ -29,6 +30,7 @@ export const financeOperationListQuerySchema = z
   .strictObject({
     before: financeCursorSchema.shape.occurredAt.optional(),
     beforeId: financeCursorSchema.shape.id.optional(),
+    tripId: z.uuid().optional(),
     after: financeCursorSchema.shape.occurredAt.optional(),
     through: financeCursorSchema.shape.occurredAt.optional(),
   })

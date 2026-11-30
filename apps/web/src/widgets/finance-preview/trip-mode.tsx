@@ -21,11 +21,12 @@ function subscribe(callback: () => void) {
   }
 }
 
-export function useTripMode() {
+export function useTripMode(scope: 'preview' | 'journal' = 'preview') {
   const t = useTranslations('financePreview')
   const { data } = useCurrentUser()
   const owner = data?.user?.id
-  const key = `amspace:finance-preview:trip:${owner}`
+  const key =
+    scope === 'preview' ? `amspace:finance-preview:trip:${owner}` : `amspace:finance:trip:${owner}`
   const activeId = useSyncExternalStore(
     subscribe,
     () => {

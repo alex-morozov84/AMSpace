@@ -67,8 +67,11 @@ export class FinanceOperationsController {
   @RequestContextPolicy({ kind: 'personal' })
   @Header('Cache-Control', 'private, no-store')
   @ApiOperation({ summary: 'Create a finance operation with a client-generated identifier' })
-  @ApiResponse({ status: 409, description: 'Identifier used with different operation data' })
-  @ApiResponse({ status: 404, description: 'Operation already deleted' })
+  @ApiResponse({
+    status: 409,
+    description: 'Identifier used with different operation data, or trip linked to income',
+  })
+  @ApiResponse({ status: 404, description: 'Operation already deleted or trip unavailable' })
   @SchemaResponse({ type: OperationDto, status: 201 })
   create(
     @CurrentUser('sub') ownerId: string,
@@ -81,7 +84,8 @@ export class FinanceOperationsController {
   @RequestContextPolicy({ kind: 'personal' })
   @Header('Cache-Control', 'private, no-store')
   @ApiOperation({ summary: 'Update the current account’s finance operation' })
-  @ApiResponse({ status: 404, description: 'Finance operation unavailable' })
+  @ApiResponse({ status: 404, description: 'Finance operation unavailable or trip unavailable' })
+  @ApiResponse({ status: 409, description: 'Trip linked to income' })
   @SchemaResponse({ type: OperationDto, status: 200 })
   update(
     @CurrentUser('sub') ownerId: string,

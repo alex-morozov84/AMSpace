@@ -5,12 +5,18 @@ import { Injectable } from '@nestjs/common'
 import type { FinanceOperation, FinanceOperationInput, FinanceOperationList } from '@amcore/shared'
 
 import { ConflictException, NotFoundException } from '../../common/exceptions/index.js'
-import type { FinanceOperation as OperationRow } from '../../generated/prisma/client.js'
+import type { FinanceOperation as OperationRow, Prisma } from '../../generated/prisma/client.js'
 
 import { FinanceSessionService } from './finance-session.service.js'
 
 const pageSize = 100
-type ListQuery = { before?: string; beforeId?: string; after?: string; through?: string }
+type ListQuery = {
+  tripId?: string
+  before?: string
+  beforeId?: string
+  after?: string
+  through?: string
+}
 
 function toOperation(row: OperationRow): FinanceOperation {
   return {
@@ -24,6 +30,7 @@ function toOperation(row: OperationRow): FinanceOperation {
     merchant: row.merchant,
     description: row.description,
     note: row.note,
+    tripId: row.tripId,
   }
 }
 
@@ -38,7 +45,22 @@ function toColumns(input: FinanceOperationInput): Omit<OperationRow, 'ownerId' |
     merchant: input.merchant,
     description: input.description,
     note: input.note,
+    tripId: input.tripId ?? null,
   }
+}
+
+async function checkTrip(
+  db: Prisma.TransactionClient,
+  ownerId: string,
+  input: FinanceOperationInput
+): Promise<void> {
+  if (!input.tripId) return
+  if (input.kind !== 'expense') throw new ConflictException('Only expenses can belong to a trip')
+  const trip = await db.financeTrip.findUnique({
+    where: { ownerId_id: { ownerId, id: input.tripId } },
+    select: { id: true },
+  })
+  if (!trip) throw new NotFoundException('Finance trip')
 }
 
 @Injectable()
@@ -51,6 +73,7 @@ export class FinanceOperationsService {
       const rows = await db.financeOperation.findMany({
         where: {
           ownerId,
+          tripId: query.tripId,
           occurredAt: {
             gt: query.after ? new Date(query.after) : undefined,
             lte: query.through ? new Date(query.through) : undefined,
@@ -76,7 +99,13 @@ export class FinanceOperationsService {
   create(ownerId: string, { id, ...input }: FinanceOperation): Promise<FinanceOperation> {
     const data = toColumns(input)
     const requestHash = createHash('sha256')
-      .update(JSON.stringify({ ...data, amountMinor: input.amountMinor }))
+      .update(
+        JSON.stringify({
+          ...data,
+          tripId: data.tripId ?? undefined,
+          amountMinor: input.amountMinor,
+        })
+      )
       .digest('hex')
     return this.session.forOwner(ownerId, async (db) => {
       const { count } = await db.financeOperationReceipt.createMany({
@@ -84,8 +113,10 @@ export class FinanceOperationsService {
         skipDuplicates: true,
       })
       const key = { ownerId_id: { ownerId, id } }
-      if (count)
+      if (count) {
+        await checkTrip(db, ownerId, input)
         return toOperation(await db.financeOperation.create({ data: { ...data, ownerId, id } }))
+      }
       const receipt = await db.financeOperationReceipt.findUniqueOrThrow({ where: key })
       if (receipt.requestHash !== requestHash)
         throw new ConflictException('Operation identifier already used')
@@ -97,9 +128,10 @@ export class FinanceOperationsService {
 
   update(ownerId: string, id: string, input: FinanceOperationInput): Promise<FinanceOperation> {
     return this.session.forOwner(ownerId, async (db) => {
+      await checkTrip(db, ownerId, input)
       const [row] = await db.financeOperation.updateManyAndReturn({
         where: { ownerId, id },
-        data: toColumns(input),
+        data: { ...toColumns(input), tripId: input.kind === 'income' ? null : input.tripId },
       })
       if (!row) throw new NotFoundException('Finance operation')
       return toOperation(row)

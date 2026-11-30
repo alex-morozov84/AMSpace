@@ -109,6 +109,7 @@
     "start": "Start",
     "end": "End",
     "invalidDates": "Check the date order.",
+    "tripDatesHint": "Dates distinguish trips. You can also link expenses paid before a trip.",
     "tripCreated": "Trip created",
     "history": "Balance history",
     "newSnapshot": "Record balances",

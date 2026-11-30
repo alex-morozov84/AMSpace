@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from 'next-intl'
 import { z } from 'zod'
 
 import { useLocalizedForm } from '@/shared/hooks/use-localized-form'
+import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
 import {
@@ -23,7 +24,9 @@ import { JournalTable } from './journal'
 import { money, totals, type Trip, tripDates, tripLabel } from './model'
 
 type Props = Omit<ComponentProps<typeof JournalTable>, 'group'> & {
-  addTrip: (trip: Trip) => void
+  addTrip: (trip: Trip) => void | Promise<void>
+  detail?: (trip: Trip) => React.ReactNode
+  total?: (trip: Trip) => string
   openExpense: (trip: string) => void
   activeTrip?: string
   changeTripMode: (id: string) => void
@@ -42,6 +45,8 @@ export function TripsPanel({
   trips,
   edit,
   addTrip,
+  detail,
+  total,
   openExpense,
   activeTrip,
   changeTripMode,
@@ -85,9 +90,12 @@ export function TripsPanel({
           </Button>
           {trip.note && <p>{trip.note}</p>}
           <p>
-            {t('tripTotal')} / <strong>{money(totals(tripRows).expense, locale)}</strong>
+            {t('tripTotal')} /{' '}
+            <strong>{total?.(trip) ?? money(totals(tripRows).expense, locale)}</strong>
           </p>
-          {tripRows.length ? (
+          {detail ? (
+            detail(trip)
+          ) : tripRows.length ? (
             <JournalTable rows={tripRows} accounts={accounts} trips={trips} edit={edit} />
           ) : (
             <p className="text-muted-foreground">{t('tripEmpty')}</p>
@@ -118,7 +126,8 @@ export function TripsPanel({
                     </small>
                   </span>
                   <strong>
-                    {money(totals(rows.filter((row) => row.trip === item.id)).expense, locale)}
+                    {total?.(item) ??
+                      money(totals(rows.filter((row) => row.trip === item.id)).expense, locale)}
                   </strong>
                 </Button>
               ))}
@@ -128,8 +137,9 @@ export function TripsPanel({
       {creating && (
         <TripEditor
           close={() => setCreating(false)}
-          save={(item) => {
-            addTrip(item)
+          description={detail ? t('tripDatesHint') : t('demo')}
+          save={async (item) => {
+            await addTrip(item)
             setSelected(item.id)
             setCreating(false)
             toast.add({ type: 'success', title: t('tripCreated') })
@@ -140,35 +150,51 @@ export function TripsPanel({
   )
 }
 
-function TripEditor({ close, save }: { close: () => void; save: (trip: Trip) => void }) {
+function TripEditor({
+  close,
+  save,
+  description,
+}: {
+  close: () => void
+  save: (trip: Trip) => void | Promise<void>
+  description: string
+}) {
   const t = useTranslations('financePreview')
   const nameErrorId = useId()
   const form = useLocalizedForm(tripSchema, {
     defaultValues: { name: '', start: '', end: '', note: '' },
   })
-  const { errors } = useFormState({ control: form.control })
+  const { errors, isSubmitting } = useFormState({ control: form.control })
+  const [failure, setFailure] = useState<unknown>()
+  const [id] = useState(() => crypto.randomUUID())
   const [badDates, setBadDates] = useState(false)
   const [start, end] = useWatch({ control: form.control, name: ['start', 'end'] })
   return (
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) close()
+        if (!open && !isSubmitting) close()
       }}
     >
       <DialogContent closeLabel={t('close')}>
         <DialogHeader>
           <DialogTitle>{t('newTrip')}</DialogTitle>
-          <DialogDescription>{t('demo')}</DialogDescription>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <form
           className="grid gap-3"
-          onSubmit={form.handleSubmit((values) => {
+          onSubmit={form.handleSubmit(async (values) => {
             if (values.start > values.end) {
               setBadDates(true)
               return
             }
-            save({ id: crypto.randomUUID(), ...values })
+            setBadDates(false)
+            setFailure(undefined)
+            try {
+              await save({ id, ...values })
+            } catch (error) {
+              setFailure(error)
+            }
           })}
         >
           <Label className="grid gap-1.5">
@@ -194,7 +220,7 @@ function TripEditor({ close, save }: { close: () => void; save: (trip: Trip) => 
           <DateField label={t('end')} value={end} change={(value) => form.setValue('end', value)} />
           <Label className="grid gap-1.5">
             {t('note')}
-            <Input {...form.register('note')} />
+            <Input maxLength={2000} {...form.register('note')} />
           </Label>
           {(errors.start || errors.end) && (
             <p role="alert" className="text-danger">
@@ -206,8 +232,13 @@ function TripEditor({ close, save }: { close: () => void; save: (trip: Trip) => 
               {t('invalidDates')}
             </p>
           )}
+          {failure !== undefined && <ApiErrorAlert error={failure} />}
           <DialogFooter>
-            <Button className="finance-preview-action max-sm:h-12" type="submit">
+            <Button
+              className="finance-preview-action max-sm:h-12"
+              type="submit"
+              disabled={isSubmitting}
+            >
               {t('save')}
             </Button>
           </DialogFooter>

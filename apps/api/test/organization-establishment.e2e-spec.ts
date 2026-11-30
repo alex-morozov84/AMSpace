@@ -204,7 +204,7 @@ describe('Organization establishment (e2e)', () => {
     const add = (credential: string, operation = input) =>
       http().post(operations).auth(credential, { type: 'bearer' }).send(operation)
     const first = await add(guestToken).expect(201)
-    expect(first.body).toEqual({ ...input, occurredAt: '2026-11-30T09:00:00.000Z' })
+    expect(first.body).toEqual({ ...input, tripId: null, occurredAt: '2026-11-30T09:00:00.000Z' })
     await add(guestToken).expect(201, first.body)
     await add(guestToken, { ...input, amountMinor: 1 }).expect(409)
     await list(guestToken).expect(200, { items: [first.body], next: null })
@@ -314,10 +314,46 @@ describe('Organization establishment (e2e)', () => {
       1250, 5000,
     ])
 
+    const trip = {
+      id: randomUUID(),
+      name: 'Kazan',
+      start: '2026-12-01',
+      end: '2026-12-08',
+      note: '',
+    }
+    const trips = '/finance/trips'
+    const saveTrip = (credential: string, value: typeof trip) =>
+      http().put(trips).auth(credential, { type: 'bearer' }).send(value)
+    await saveTrip(guestToken, { ...trip, end: '2026-11-29' }).expect(400)
+    await saveTrip(guestToken, trip).expect(200, trip)
+    const secondTrip = { ...trip, id: randomUUID(), start: '2027-01-01', end: '2027-01-04' }
+    await saveTrip(guestToken, secondTrip).expect(200, secondTrip)
+    const linked = { ...input, id: randomUUID(), tripId: trip.id }
+    await add(token, linked).expect(404)
+    await add(guestToken, { ...linked, kind: 'income' }).expect(409)
+    await add(guestToken, linked).expect(201)
+    await add(guestToken, linked).expect(201)
+    await list(token).query({ tripId: trip.id }).expect(200, { items: [], next: null })
+    const tripOps = await list(guestToken).query({ tripId: trip.id }).expect(200)
+    expect(tripOps.body.items.map((row: { id: string }) => row.id)).toEqual([linked.id])
+    await http().get(trips).auth(token, { type: 'bearer' }).expect(200, { items: [] })
+    await http()
+      .get(trips)
+      .auth(guestToken, { type: 'bearer' })
+      .expect(200, {
+        items: [
+          { ...secondTrip, expenseMinor: '0' },
+          { ...trip, expenseMinor: '1234' },
+        ],
+      })
+
     await db.memberRole.deleteMany({ where: { memberId: member.id, roleId } })
     await list(guestToken).expect(403)
     await http().get(balances).auth(guestToken, { type: 'bearer' }).expect(403)
     await add(guestToken, { ...input, id: randomUUID() }).expect(403)
+    await http().get(trips).auth(guestToken, { type: 'bearer' }).expect(403)
+    await db.user.delete({ where: { id: guestId } })
+    expect(await db.financeTrip.count({ where: { ownerId: guestId } })).toBe(0)
   })
 
   const create = (operationId?: string, input = intent) => {

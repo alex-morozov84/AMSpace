@@ -33,6 +33,7 @@ import {
 import type { Kind, Operation } from './model'
 import { FinanceQuickEntry } from './quick-entry'
 import { ServerBalance } from './server-balance'
+import { ServerTrips, tripsKey, useServerTripMode, useServerTrips } from './server-trips'
 
 export function FinanceJournal() {
   const me = useCurrentUser()
@@ -59,6 +60,9 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
     getNextPageParam: (last) => last.next,
     retry: false,
   })
+  const tripResource = useServerTrips(owner)
+  const trips = tripResource.query.data?.items ?? []
+  const mode = useServerTripMode(trips)
   const mutation = useMutation({
     mutationFn: async (command: { row: Operation; editing: boolean } | { id: string }) => {
       if ('row' in command) await saveOperation(owner, command.row, command.editing)
@@ -70,17 +74,25 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
       setEditor(undefined)
       toast.add({ type: 'success', title: t('row' in command ? 'saved' : 'deleted') })
       void client.invalidateQueries({ queryKey: key })
+      void client.invalidateQueries({ queryKey: tripsKey(owner) })
       void client.invalidateQueries({ queryKey: [...financeKey(owner), 'comparison'] })
     },
   })
   const rows = journal.data?.pages.flatMap((page) => page.items.map(asJournalRow)) ?? []
-  function open(kind: Kind, operation?: Operation) {
+  function open(kind: Kind, operation?: Operation, trip?: string) {
     mutation.reset()
-    setEditor({ kind, operation, draftId: operation ? undefined : crypto.randomUUID() })
+    setEditor({
+      kind,
+      operation,
+      trip: kind === 'expense' && !operation ? (trip ?? mode.active?.id) : undefined,
+      draftId: operation ? undefined : crypto.randomUUID(),
+    })
   }
   return (
     <div className="finance-preview space-y-4 max-sm:-mx-2">
-      {!showJournal && <FinanceQuickEntry open={open} showMenu={() => setShowJournal(true)} />}
+      {!showJournal && (
+        <FinanceQuickEntry open={open} showMenu={() => setShowJournal(true)} notice={mode.notice} />
+      )}
       <section className={showJournal ? 'space-y-4' : 'hidden space-y-4 sm:block'}>
         <header className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-3xl font-semibold tracking-tight">{t('title')}</h1>
@@ -93,9 +105,11 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
             </Button>
           </div>
         </header>
+        {mode.notice}
         <Tabs defaultValue="operations" className="gap-4">
           <TabsList aria-label={t('title')}>
             <TabsTrigger value="operations">{t('operations')}</TabsTrigger>
+            <TabsTrigger value="trips">{t('trips')}</TabsTrigger>
             <TabsTrigger value="balance">{t('balance')}</TabsTrigger>
           </TabsList>
           <TabsContent value="operations">
@@ -116,7 +130,8 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
                 <JournalTable
                   rows={rows}
                   accounts={[]}
-                  trips={[]}
+                  trips={trips}
+                  group={!journal.hasNextPage}
                   edit={(row) => open(row.kind, row)}
                 />
               )}
@@ -131,6 +146,15 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
               )}
             </Card>
           </TabsContent>
+          <TabsContent value="trips">
+            <ServerTrips
+              owner={owner}
+              edit={(row) => open(row.kind, row)}
+              openExpense={(id) => open('expense', undefined, id)}
+              resource={tripResource}
+              mode={mode}
+            />
+          </TabsContent>
           <TabsContent value="balance">
             <ServerBalance owner={owner} edit={(row) => open(row.kind, row)} />
           </TabsContent>
@@ -141,7 +165,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
           state={editor}
           initialAt={moscowMinute(new Date())}
           accounts={[]}
-          trips={[]}
+          trips={trips}
           catalogs={{ expense: [], income: [], merchant: [] }}
           favorites={{ expense: [], income: [], merchant: [] }}
           toggleFavorite={() => undefined}

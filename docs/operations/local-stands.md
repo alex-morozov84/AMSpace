@@ -484,6 +484,11 @@ moment is included.
 pnpm stand preview --id finance-pilot --profile amspace-t004-pilot --settings-policy preserve
 ```
 
+To check trip mode, create a trip in the **Trips** tab. Enable its mode,
+return to quick entry, and save an expense. Reopen the trip to see that expense
+and its contribution to the total. Create a second trip with the same name and
+different dates to check that it has its own total.
+
 ## What an agent gives the reviewer
 
 Manual preview always uses `demo.user@preview.amcore.test` (USER) and

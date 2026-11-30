@@ -467,6 +467,7 @@ export {
 } from './bull-board'
 export * from './finance'
 export * from './finance-balances'
+export * from './finance-trips'
 export * from './integrations'
 export {
   type InvitationOAuthCorrelation,
