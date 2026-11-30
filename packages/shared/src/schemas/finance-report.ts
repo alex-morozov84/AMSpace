@@ -12,8 +12,18 @@ export const financeTotalsSchema = z.strictObject({
   count: z.number().int().nonnegative(),
 })
 
+const month = z.string().regex(/^\d{4}-\d{2}$/)
+const tripMonth = z.strictObject({
+  tripId: z.uuid(),
+  month,
+  expense: financeTotalsSchema.shape.expense,
+  count: financeTotalsSchema.shape.count,
+})
+export type FinanceTripMonth = z.infer<typeof tripMonth>
+
 export const financeMonthlyReportSchema = z.strictObject({
-  months: z.array(financeTotalsSchema.extend({ month: z.string().regex(/^\d{4}-\d{2}$/) })),
+  months: z.array(financeTotalsSchema.extend({ month })),
+  trips: z.array(tripMonth),
 })
 
 export type FinanceMonthlyReport = z.infer<typeof financeMonthlyReportSchema>

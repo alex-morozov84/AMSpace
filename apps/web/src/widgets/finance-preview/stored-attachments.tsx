@@ -16,6 +16,7 @@ import { toast } from '@/shared/ui/toast'
 
 import { Attachments } from './attachments'
 import { attachmentQueryKey, deleteAttachment, listAttachments } from './attachments-api'
+import { financeKey } from './journal-api'
 import { usePrivateAttachmentUrl } from './use-private-attachment-url'
 
 export function StoredAttachments({
@@ -44,6 +45,9 @@ export function StoredAttachments({
         (previous) => previous && { items: previous.items.filter((item) => item.id !== id) }
       )
       void client.invalidateQueries({ queryKey: key })
+      void client.invalidateQueries({ queryKey: [...financeKey(owner), 'operations'] })
+      void client.invalidateQueries({ queryKey: [...financeKey(owner), 'trips'] })
+      void client.invalidateQueries({ queryKey: [...financeKey(owner), 'comparison'] })
       setConfirm(undefined)
       toast.add({ type: 'success', title: t('attachmentRemoved') })
     },

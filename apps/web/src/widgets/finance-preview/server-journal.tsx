@@ -12,7 +12,6 @@ import {
 } from '@tanstack/react-query'
 
 import { useCurrentUser } from '@/entities/user'
-import { ApiNetworkError } from '@/shared/api'
 import { ClientErrorCode, ClientStateError } from '@/shared/api/error-codes'
 import {
   captureQuerySession,
@@ -28,7 +27,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs'
 import { toast } from '@/shared/ui/toast'
 
 import { useAttachmentUrls } from './attachment-urls'
-import { attachmentQueryKey, uploadAttachment } from './attachments-api'
+import { attachmentQueryKey } from './attachments-api'
 import { loadBalances } from './balances-api'
 import { useFinanceCatalog } from './catalog'
 import { type EditorState, OperationEditor } from './editor'
@@ -40,19 +39,21 @@ import {
   financeKey,
   listOperations,
   loadFilterOptions,
+  loadMonthlyReport,
   loadOperationTotals,
   moscowMinute,
-  saveOperation,
 } from './journal-api'
 import type { Kind, Operation } from './model'
-import { persistOfflineOperation, useFinanceOffline } from './offline-operations'
+import { useFinanceOffline } from './offline-operations'
 import { FinanceQuickEntry } from './quick-entry'
+import { OfflineSaveError, saveJournalEntry } from './save-journal-entry'
 import { ServerBalance } from './server-balance'
 import { ServerExport } from './server-export'
 import { asOperationFilters, currentJournalFilters, filterCategories } from './server-filters'
-import { ServerReports } from './server-reports'
+import { MonthOperations, ServerReports } from './server-reports'
 import { ServerTrips, tripsKey, useServerTripMode, useServerTrips } from './server-trips'
 import { StoredAttachments } from './stored-attachments'
+import { useStoredFileDownload } from './stored-file-download'
 
 export function FinanceJournal() {
   const me = useCurrentUser()
@@ -70,6 +71,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
   const t = useTranslations('financePreview')
   const client = useQueryClient()
   const offline = useFinanceOffline(owner)
+  const openStoredFile = useStoredFileDownload(owner)
   const catalog = useFinanceCatalog(owner)
   const [editor, setEditor] = useState<EditorState>()
   const [fileError, setFileError] = useState<unknown>()
@@ -84,6 +86,11 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
   const totalsQuery = useQuery({
     queryKey: [...operationsKey, 'totals', search],
     queryFn: ({ signal }) => loadOperationTotals(owner, search, signal),
+    retry: false,
+  })
+  const groups = useQuery({
+    queryKey: [...operationsKey, 'monthly', search],
+    queryFn: ({ signal }) => loadMonthlyReport(owner, search, signal),
     retry: false,
   })
   const filterOptions = useQuery({
@@ -113,42 +120,12 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
         await deleteOperation(owner, command.id)
         return
       }
-      let saved
-      try {
-        saved = await saveOperation(owner, command.row, command.editing)
-      } catch (error) {
-        if (command.editing || !(error instanceof ApiNetworkError)) throw error
-        await persistOfflineOperation(owner, command.row)
-        return { local: true as const }
-      }
-      let error: unknown
-      const uploaded: string[] = []
-      for (const attachment of command.row.files) {
-        if (!attachment.file || !attachment.id) continue
-        try {
-          await uploadAttachment(owner, saved.id, attachment.id, attachment.file)
-          uploaded.push(attachment.id)
-        } catch (failure) {
-          error ??= failure
-        }
-      }
-      if (!command.editing && error instanceof ApiNetworkError) {
-        await persistOfflineOperation(
-          owner,
-          {
-            ...command.row,
-            files: command.row.files.filter(({ id }) => !id || !uploaded.includes(id)),
-          },
-          true
-        )
-        return { local: true as const }
-      }
-      return { saved, error, uploaded }
+      return saveJournalEntry(owner, command.row, command.editing)
     },
     onMutate: () => captureQuerySession(client),
     onSuccess: (result, command, captured) => {
       if (!isCurrentQuerySession(client, captured)) return
-      if (result && 'local' in result && result.local) {
+      if (result?.local) {
         setEditor(undefined)
         toast.add({ type: 'success', title: t('offlineSaved') })
         offline.retry()
@@ -182,6 +159,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
       void client.invalidateQueries({ queryKey: [...financeKey(owner), 'comparison'] })
     },
   })
+  const editorError = mutation.error ?? fileError ?? catalog.error
   const rows = journal.data?.pages.flatMap((page) => page.items.map(asJournalRow)) ?? []
   function open(kind: Kind, operation?: Operation, trip?: string) {
     mutation.reset()
@@ -279,7 +257,20 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
                   rows={rows}
                   accounts={accounts}
                   trips={trips}
-                  group={!journal.hasNextPage}
+                  group={Boolean(groups.data)}
+                  tripGroups={groups.data?.trips}
+                  openStoredFile={openStoredFile}
+                  tripDetail={(trip, month) => (
+                    <MonthOperations
+                      owner={owner}
+                      filters={filters}
+                      month={month}
+                      accounts={accounts}
+                      trips={trips}
+                      edit={(row) => open(row.kind, row)}
+                      tripId={trip.id}
+                    />
+                  )}
                   edit={(row) => open(row.kind, row)}
                 />
               )}
@@ -352,7 +343,8 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
           save={(row) => mutation.mutate({ row, editing: Boolean(editor.operation) })}
           remove={(id) => mutation.mutate({ id })}
           pending={mutation.isPending}
-          error={mutation.error ?? fileError ?? catalog.error}
+          error={editorError instanceof OfflineSaveError ? undefined : editorError}
+          localSaveError={editorError instanceof OfflineSaveError}
         />
       )}
     </div>

@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
+import type { FinanceAttachmentInfo, FinanceTripMonth } from '@amcore/shared'
 import { ChevronDownIcon, PaperclipIcon } from 'lucide-react'
 
 import { Button } from '@/shared/ui/button'
@@ -17,7 +18,10 @@ type TableProps = {
   accounts: Account[]
   trips: Trip[]
   edit: (row: Operation) => void
+  openStoredFile?: (row: Operation, attachment: FinanceAttachmentInfo) => void
   group?: boolean
+  tripGroups?: FinanceTripMonth[]
+  tripDetail?: (trip: Trip, month: string) => React.ReactNode
 }
 
 export function Metrics({
@@ -64,6 +68,9 @@ export function JournalTable({
   trips,
   edit,
   group,
+  openStoredFile,
+  tripGroups,
+  tripDetail,
   inset,
 }: TableProps & { inset?: boolean }) {
   const t = useTranslations('financePreview')
@@ -115,12 +122,23 @@ export function JournalTable({
                 trip={trip}
                 month={row.at.slice(0, 7)}
                 rows={groups.get(key)!}
+                summary={tripGroups?.find(
+                  ({ month, tripId }) => month === row.at.slice(0, 7) && tripId === trip.id
+                )}
+                detail={tripDetail}
+                openStoredFile={openStoredFile}
                 accounts={accounts}
                 trips={trips}
                 edit={edit}
               />
             ) : (
-              <OperationRow key={row.id} row={row} accounts={accounts} edit={edit} />
+              <OperationRow
+                key={row.id}
+                row={row}
+                accounts={accounts}
+                edit={edit}
+                openStoredFile={openStoredFile}
+              />
             )
           )}
         </TableBody>
@@ -136,7 +154,15 @@ function TripRows({
   edit,
   trip,
   month,
-}: TableProps & { trip: Trip; month: string }) {
+  summary,
+  detail,
+  openStoredFile,
+}: TableProps & {
+  trip: Trip
+  month: string
+  summary?: FinanceTripMonth
+  detail?: TableProps['tripDetail']
+}) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
   const id = useId()
@@ -174,7 +200,7 @@ function TripRows({
             <span>
               {trip.name}
               <span className="block text-xs text-muted-foreground">
-                {t('entries', { count: rows.length })}
+                {t('entries', { count: summary?.count ?? rows.length })}
               </span>
             </span>
           </Button>
@@ -188,7 +214,9 @@ function TripRows({
         <TableCell className="hidden md:table-cell">{t('trip')}</TableCell>
         <TableCell className="hidden md:table-cell" />
         <TableCell className="text-end tabular-nums">
-          {money(-totals(rows).expense, locale)}
+          {summary
+            ? exactMoney(-BigInt(summary.expense), locale)
+            : money(-totals(rows).expense, locale)}
         </TableCell>
       </TableRow>
       <TableRow id={id} aria-hidden={!open} inert={!open} className="border-0 hover:bg-transparent">
@@ -202,7 +230,18 @@ function TripRows({
           >
             <div className="min-h-0 overflow-hidden">
               <div className="border-s-2 border-selection/60 bg-selection/5 p-1 sm:p-2">
-                <JournalTable rows={rows} accounts={accounts} trips={trips} edit={edit} inset />
+                {detail ? (
+                  open && detail(trip, month)
+                ) : (
+                  <JournalTable
+                    rows={rows}
+                    accounts={accounts}
+                    trips={trips}
+                    edit={edit}
+                    inset
+                    openStoredFile={openStoredFile}
+                  />
+                )}
               </div>
             </div>
           </div>
@@ -216,7 +255,8 @@ function OperationRow({
   row,
   accounts,
   edit,
-}: Pick<TableProps, 'accounts' | 'edit'> & { row: Operation }) {
+  openStoredFile,
+}: Pick<TableProps, 'accounts' | 'edit' | 'openStoredFile'> & { row: Operation }) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
   const title = row.merchant?.value || row.description || row.category?.value
@@ -244,10 +284,10 @@ function OperationRow({
               </span>
             )}
           </span>
-          {row.files.length > 0 && (
+          {(row.files.length > 0 || Boolean(row.storedFiles?.length)) && (
             <span className="inline-flex items-center gap-0.5 md:hidden" aria-label={t('files')}>
               <PaperclipIcon aria-hidden="true" className="size-3" />
-              {row.files.length}
+              {row.files.length + (row.storedFiles?.length ?? 0)}
             </span>
           )}
         </Button>
@@ -268,7 +308,19 @@ function OperationRow({
                 {file.name}
               </a>
             ))
-          : '-'}
+          : !row.storedFiles?.length && '-'}
+        {openStoredFile &&
+          row.storedFiles?.map((file) => (
+            <Button
+              key={file.id}
+              variant="link"
+              className="h-auto max-w-full justify-start px-0 py-1"
+              type="button"
+              onClick={() => openStoredFile(row, file)}
+            >
+              <span className="truncate">{file.name}</span>
+            </Button>
+          ))}
       </TableCell>
       <TableCell
         className={

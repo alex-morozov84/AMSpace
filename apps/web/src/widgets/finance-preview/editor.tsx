@@ -75,6 +75,7 @@ export function OperationEditor({
   initialAt,
   pending = false,
   error,
+  localSaveError = false,
 }: {
   state: EditorState
   accounts: Account[]
@@ -93,6 +94,7 @@ export function OperationEditor({
   initialAt?: string
   pending?: boolean
   error?: unknown
+  localSaveError?: boolean
 }) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
@@ -316,6 +318,11 @@ export function OperationEditor({
             )}
           </div>
           <ApiErrorAlert error={error} />
+          {localSaveError && (
+            <p role="alert" className="text-sm text-danger">
+              {t('offlineLocalError')}
+            </p>
+          )}
           <DialogFooter className="shrink-0">
             {operation && remove && (
               <Button type="button" variant="outline" onClick={() => setConfirm(true)}>

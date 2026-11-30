@@ -106,6 +106,7 @@
     "privateFileHint": "Фото JPEG, PNG, WebP или PDF. До 5 файлов на операцию, до 10 МБ каждый.",
     "tooManyAttachments": "Можно прикрепить до 5 файлов.",
     "attachmentTooLarge": "Размер файла превышает 10 МБ.",
+    "attachmentDownloadFailed": "Не удалось скачать вложение",
     "attachmentDetails": "{type} · {size}",
     "previewFile": "Посмотреть {name}",
     "downloadAttachment": "Скачать файл",

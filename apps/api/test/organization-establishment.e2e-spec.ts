@@ -386,7 +386,10 @@ describe('Organization establishment (e2e)', () => {
       .get(operations + '/monthly-report')
       .auth(guestToken, { type: 'bearer' })
       .query({ kind: 'expense', accountId: account.id, tripScope: 'with' })
-      .expect(200, { months: [{ month: '2026-11', income: '0', expense: '1234', count: 1 }] })
+      .expect(200, {
+        months: [{ month: '2026-11', income: '0', expense: '1234', count: 1 }],
+        trips: [{ tripId: trip.id, month: '2026-11', expense: '1234', count: 1 }],
+      })
 
     const file = Buffer.from('%PDF-1.7\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n', 'latin1')
     const attachments = operations + '/' + linked.id + '/attachments'
@@ -406,6 +409,8 @@ describe('Organization establishment (e2e)', () => {
       sizeBytes: file.length,
     }
     await upload(guestToken, file).expect(200, savedAttachment)
+    const listedWithAttachment = await list(guestToken).query({ tripId: trip.id }).expect(200)
+    expect(listedWithAttachment.body.items[0].attachments).toEqual([savedAttachment])
     await upload(guestToken, file).expect(200, savedAttachment)
     await upload(guestToken, Buffer.concat([file, Buffer.from('changed')])).expect(409)
     await http()
@@ -449,6 +454,31 @@ describe('Organization establishment (e2e)', () => {
       .expect(200, favorite)
     const savedCatalog = await http().get(catalog).auth(guestToken, { type: 'bearer' }).expect(200)
     expect(savedCatalog.body.items).toContainEqual(favorite)
+
+    await db.financeOperation.createMany({
+      data: Array.from({ length: 101 }, (_, index) => ({
+        ownerId: guestId,
+        id: randomUUID(),
+        kind: 'expense',
+        amountMinor: 100n,
+        currency: 'RUB',
+        occurredAt: new Date(index === 100 ? '2026-12-01T00:00:00Z' : '2026-11-30T00:00:00Z'),
+        needsReview: true,
+        tripId: trip.id,
+      })),
+    })
+    const grouped = await http()
+      .get(operations + '/monthly-report')
+      .auth(guestToken, { type: 'bearer' })
+      .query({ tripId: trip.id })
+      .expect(200)
+    expect(grouped.body.trips).toEqual([
+      { tripId: trip.id, month: '2026-11', expense: '11234', count: 101 },
+      { tripId: trip.id, month: '2026-12', expense: '100', count: 1 },
+    ])
+    const part = await list(guestToken).query({ tripId: trip.id }).expect(200)
+    expect(part.body.items).toHaveLength(100)
+    expect(part.body.next).not.toBeNull()
 
     await db.memberRole.deleteMany({ where: { memberId: member.id, roleId } })
     await list(guestToken).expect(403)

@@ -3,54 +3,24 @@ import { createHash } from 'node:crypto'
 import { Injectable } from '@nestjs/common'
 
 import type {
-  FinanceFilterOptions,
-  FinanceMonthlyReport,
   FinanceOperation,
-  FinanceOperationFilters,
   FinanceOperationInput,
   FinanceOperationList,
   FinanceOperationListQuery,
-  FinanceTotals,
 } from '@amcore/shared'
 
 import { ConflictException, NotFoundException } from '../../common/exceptions/index.js'
 import type { FinanceOperation as OperationRow, Prisma } from '../../generated/prisma/client.js'
 
+import { asAttachment } from './finance-attachment-data.js'
 import { registerOperationChoices } from './finance-catalog.service.js'
+import { operationFilter } from './finance-operation-filter.js'
 import { FinanceSessionService } from './finance-session.service.js'
 
 const pageSize = 100
-export function operationFilter(
-  ownerId: string,
-  query: FinanceOperationFilters
-): Prisma.FinanceOperationWhereInput {
-  const categories = typeof query.category === 'string' ? [query.category] : query.category
-  return {
-    ownerId,
-    kind: query.kind,
-    accountId: query.accountId,
-    tripId:
-      query.tripId ??
-      (query.tripScope === 'with'
-        ? { not: null }
-        : query.tripScope === 'without'
-          ? null
-          : undefined),
-    occurredAt: {
-      gt: query.after ? new Date(query.after) : undefined,
-      lte: query.through ? new Date(query.through) : undefined,
-    },
-    OR:
-      query.review || categories
-        ? [
-            ...(query.review ? [{ needsReview: true }] : []),
-            ...(categories ? [{ category: { in: categories }, needsReview: false }] : []),
-          ]
-        : undefined,
-  }
-}
-
-function toOperation(row: OperationRow): FinanceOperation {
+function toOperation(
+  row: OperationRow & { attachments?: Parameters<typeof asAttachment>[0][] }
+): FinanceOperation {
   return {
     id: row.id,
     kind: row.kind,
@@ -65,6 +35,7 @@ function toOperation(row: OperationRow): FinanceOperation {
     tripId: row.tripId,
     accountId: row.accountId ?? undefined,
     receiptLinks: row.receiptLinks.length ? row.receiptLinks : undefined,
+    attachments: row.attachments?.length ? row.attachments.map(asAttachment) : undefined,
   }
 }
 
@@ -116,71 +87,6 @@ async function checkAccount(
 export class FinanceOperationsService {
   constructor(private readonly session: FinanceSessionService) {}
 
-  filterOptions(ownerId: string): Promise<FinanceFilterOptions> {
-    return this.session.forOwner(ownerId, async (db) => {
-      const groups = await db.financeOperation.groupBy({
-        by: ['kind', 'category', 'needsReview'],
-        where: { ownerId },
-      })
-      const options: FinanceFilterOptions = { expense: [], income: [], review: [] }
-      for (const { kind, category, needsReview } of groups) {
-        if (needsReview && !options.review.includes(kind)) options.review.push(kind)
-        if (!needsReview && category) options[kind].push(category)
-      }
-      return options
-    })
-  }
-
-  totals(ownerId: string, filters: FinanceOperationFilters): Promise<FinanceTotals> {
-    return this.session.forOwner(ownerId, async (db) => {
-      const groups = await db.financeOperation.groupBy({
-        by: ['kind'],
-        where: operationFilter(ownerId, filters),
-        _sum: { amountMinor: true },
-        _count: true,
-      })
-      const totals: FinanceTotals = { income: '0', expense: '0', count: 0 }
-      for (const { kind, _sum, _count } of groups) {
-        totals[kind] = String(_sum.amountMinor ?? 0n)
-        totals.count += _count
-      }
-      return totals
-    })
-  }
-
-  monthly(ownerId: string, filters: FinanceOperationFilters): Promise<FinanceMonthlyReport> {
-    return this.session.forOwner(ownerId, async (db) => {
-      const timeline = await db.financeOperation.groupBy({
-        by: ['kind', 'occurredAt'],
-        where: operationFilter(ownerId, filters),
-        _sum: { amountMinor: true },
-        _count: true,
-        orderBy: { occurredAt: 'asc' },
-      })
-      const format = new Intl.DateTimeFormat('sv-SE', {
-        timeZone: 'Europe/Moscow',
-        year: 'numeric',
-        month: '2-digit',
-      })
-      const months = new Map<string, { income: bigint; expense: bigint; count: number }>()
-      for (const { occurredAt, kind, _sum, _count } of timeline) {
-        const month = format.format(occurredAt)
-        const entry = months.get(month) ?? { income: 0n, expense: 0n, count: 0 }
-        entry[kind] += _sum.amountMinor ?? 0n
-        entry.count += _count
-        months.set(month, entry)
-      }
-      return {
-        months: Array.from(months, ([month, { income, expense, count }]) => ({
-          month,
-          income: String(income),
-          expense: String(expense),
-          count,
-        })),
-      }
-    })
-  }
-
   list(ownerId: string, query: FinanceOperationListQuery): Promise<FinanceOperationList> {
     return this.session.forOwner(ownerId, async (db) => {
       const cursor = query.before && query.beforeId
@@ -200,6 +106,12 @@ export class FinanceOperationsService {
               : []),
           ],
         },
+        include: {
+          attachments: {
+            where: { state: 'ready' },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          },
+        },
         orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
         take: pageSize + 1,
       })
@@ -211,7 +123,10 @@ export class FinanceOperationsService {
     })
   }
 
-  create(ownerId: string, { id, ...input }: FinanceOperation): Promise<FinanceOperation> {
+  create(
+    ownerId: string,
+    { id, ...input }: FinanceOperationInput & { id: string }
+  ): Promise<FinanceOperation> {
     const data = toColumns(input)
     const requestHash = createHash('sha256')
       .update(

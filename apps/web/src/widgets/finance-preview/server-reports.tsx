@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslations } from 'next-intl'
-import type { FinanceFilterOptions, FinanceOperationList } from '@amcore/shared'
+import type { FinanceFilterOptions, FinanceOperationList, FinanceTripMonth } from '@amcore/shared'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 
 import type { QueryOwner } from '@/shared/api/query-session'
@@ -21,6 +21,7 @@ import {
 import type { Account, Operation, Trip } from './model'
 import { MonthlyReport } from './reports'
 import { asOperationFilters, currentJournalFilters, filterCategories } from './server-filters'
+import { useStoredFileDownload } from './stored-file-download'
 
 type Props = {
   owner: QueryOwner
@@ -80,6 +81,7 @@ export function ServerReports({
               owner={owner}
               filters={filters}
               month={month}
+              tripGroups={report.data.trips}
               accounts={accounts}
               trips={trips}
               edit={edit}
@@ -91,15 +93,18 @@ export function ServerReports({
   )
 }
 
-function MonthOperations({
+export function MonthOperations({
   owner,
   filters,
   month,
   accounts,
   trips,
   edit,
-}: Props & { filters: Filters; month: string }) {
+  tripId,
+  tripGroups,
+}: Props & { filters: Filters; month: string; tripId?: string; tripGroups?: FinanceTripMonth[] }) {
   const t = useTranslations('financePreview')
+  const openStoredFile = useStoredFileDownload(owner)
   const bounds = monthInterval(month)
   const from =
     filters.interval.from && filters.interval.from > bounds.from!
@@ -108,6 +113,7 @@ function MonthOperations({
   const to =
     filters.interval.to && filters.interval.to < bounds.to! ? filters.interval.to : bounds.to
   const search = asOperationFilters({ ...filters, interval: { from, to } })
+  if (tripId) search.tripId = tripId
   const rows = useInfiniteQuery({
     queryKey: [...financeKey(owner), 'operations', 'month-rows', search],
     initialPageParam: null as FinanceOperationList['next'],
@@ -124,7 +130,21 @@ function MonthOperations({
         accounts={accounts}
         trips={trips}
         edit={edit}
-        group={!rows.hasNextPage}
+        group={!tripId && Boolean(tripGroups)}
+        tripGroups={tripGroups}
+        inset={Boolean(tripId)}
+        openStoredFile={openStoredFile}
+        tripDetail={(trip) => (
+          <MonthOperations
+            owner={owner}
+            filters={filters}
+            month={month}
+            accounts={accounts}
+            trips={trips}
+            edit={edit}
+            tripId={trip.id}
+          />
+        )}
       />
       {rows.hasNextPage && (
         <Button

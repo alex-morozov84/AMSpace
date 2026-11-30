@@ -16,6 +16,7 @@ import { exactMoney } from './exact-money'
 import { JournalTable } from './journal'
 import { asJournalRow, financeKey, listOperations } from './journal-api'
 import { type Account, momentLabel, type Operation, type Point } from './model'
+import { useStoredFileDownload } from './stored-file-download'
 
 const zero = BigInt(0)
 
@@ -86,6 +87,7 @@ function ComparisonResult({
   through: string
 }) {
   const t = useTranslations('financePreview')
+  const openStoredFile = useStoredFileDownload(owner)
   const locale = useLocale()
   const [expanded, setExpanded] = useState(false)
   const key = [...financeKey(owner), 'comparison', start, end, after, through] as const
@@ -147,6 +149,7 @@ function ComparisonResult({
             rows={operations.data.pages.flatMap(({ items }) => items.map(asJournalRow))}
             accounts={accounts}
             trips={[]}
+            openStoredFile={openStoredFile}
             edit={edit}
           />
         )}

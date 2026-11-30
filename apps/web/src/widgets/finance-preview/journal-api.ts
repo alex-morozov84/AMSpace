@@ -47,6 +47,7 @@ export function asJournalRow(row: FinanceOperation): Operation {
     trip: row.tripId ?? undefined,
     account: row.accountId ?? undefined,
     receiptLinks: row.receiptLinks,
+    storedFiles: row.attachments,
     files: [],
   }
 }

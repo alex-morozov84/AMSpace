@@ -1,3 +1,5 @@
+import type { FinanceAttachmentInfo } from '@amcore/shared'
+
 import fixture from './fixture.json'
 
 export type Kind = 'expense' | 'income'
@@ -22,6 +24,7 @@ export type Operation = {
   trip?: string
   note?: string
   receiptLinks?: string[]
+  storedFiles?: FinanceAttachmentInfo[]
   files: Attachment[]
 }
 export type Trip = { id: string; name: string; start: string; end: string; note?: string }

@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { financeAttachmentListSchema } from './finance-attachments'
+
 export const financeReceiptLinkSchema = z
   .string()
   .trim()
@@ -31,7 +33,9 @@ export const financeOperationIdSchema = z.strictObject({ id: z.uuid() })
 export const financeCreateOperationSchema = financeOperationInputSchema.extend({
   id: financeOperationIdSchema.shape.id,
 })
-export const financeOperationSchema = financeCreateOperationSchema
+export const financeOperationSchema = financeCreateOperationSchema.extend({
+  attachments: financeAttachmentListSchema.shape.items.optional(),
+})
 
 const financeCursorSchema = z.object({
   occurredAt: financeOperationInputSchema.shape.occurredAt,

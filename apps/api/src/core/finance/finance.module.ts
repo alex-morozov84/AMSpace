@@ -13,6 +13,7 @@ import { FinanceCatalogService } from './finance-catalog.service.js'
 import { FinanceComparisonService } from './finance-comparison.service.js'
 import { FinanceOperationsController } from './finance-operations.controller.js'
 import { FinanceOperationsService } from './finance-operations.service.js'
+import { FinanceReportsService } from './finance-reports.service.js'
 import { FinanceSessionService } from './finance-session.service.js'
 import { FinanceTripsController } from './finance-trips.controller.js'
 import { FinanceTripsService } from './finance-trips.service.js'
@@ -34,6 +35,7 @@ import { FinanceTripsService } from './finance-trips.service.js'
     FinanceTripsService,
     FinanceAttachmentsService,
     FinanceCatalogService,
+    FinanceReportsService,
   ],
 })
 export class FinanceModule {}

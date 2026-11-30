@@ -36,6 +36,7 @@ import {
 } from '../auth/organization-context/request-context-policy.js'
 
 import { FinanceOperationsService } from './finance-operations.service.js'
+import { FinanceReportsService } from './finance-reports.service.js'
 
 class CreateOperationDto extends createSchemaDto(financeCreateOperationSchema) {}
 class UpdateOperationDto extends createSchemaDto(financeOperationInputSchema) {}
@@ -56,7 +57,10 @@ class OperationIdDto extends createSchemaDto(financeOperationIdSchema) {}
 @Auth(AuthType.Bearer)
 @OrganizationContextBoundary({ apiRoots: [] })
 export class FinanceOperationsController {
-  constructor(private readonly operations: FinanceOperationsService) {}
+  constructor(
+    private readonly operations: FinanceOperationsService,
+    private readonly reports: FinanceReportsService
+  ) {}
 
   @Get()
   @RequestContextPolicy({ kind: 'personal' })
@@ -77,7 +81,7 @@ export class FinanceOperationsController {
   @ApiOperation({ summary: 'List categories present in personal operations' })
   @SchemaResponse({ type: FinanceFilterOptionsDto, status: 200 })
   options(@CurrentUser('sub') ownerId: string): Promise<FinanceFilterOptionsDto> {
-    return this.operations.filterOptions(ownerId)
+    return this.reports.filterOptions(ownerId)
   }
 
   @Get('totals')
@@ -89,7 +93,7 @@ export class FinanceOperationsController {
     @CurrentUser('sub') ownerId: string,
     @Query({ schema: FinanceFiltersDto.schema }) filters: FinanceFiltersDto
   ): Promise<FinanceTotalsDto> {
-    return this.operations.totals(ownerId, filters)
+    return this.reports.totals(ownerId, filters)
   }
 
   @Get('monthly-report')
@@ -101,7 +105,7 @@ export class FinanceOperationsController {
     @CurrentUser('sub') ownerId: string,
     @Query({ schema: FinanceFiltersDto.schema }) filters: FinanceFiltersDto
   ): Promise<FinanceMonthlyReportDto> {
-    return this.operations.monthly(ownerId, filters)
+    return this.reports.monthly(ownerId, filters)
   }
 
   @Post()

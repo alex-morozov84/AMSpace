@@ -106,6 +106,7 @@
     "privateFileHint": "JPEG, PNG, WebP photos or PDFs. Up to 5 files per operation, 10 MB each.",
     "tooManyAttachments": "You can attach up to 5 files.",
     "attachmentTooLarge": "The file exceeds 10 MB.",
+    "attachmentDownloadFailed": "Could not download the attachment",
     "attachmentDetails": "{type} · {size}",
     "previewFile": "Preview {name}",
     "downloadAttachment": "Download file",
