@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test'
 
-import { registerViaUi, TEST_PASSWORD, uniqueEmail } from '../real-stack/helpers'
+import { TEST_PASSWORD, uniqueEmail } from '../real-stack/helpers'
 import { completeMfaSignIn } from '../shared/mfa-login'
 import { isProductHome, messages, productPath } from '../shared/product-settings'
 import { activeTarget, guardedExec } from '../support/managed-target.mjs'
+import { preparePasswordAccount } from '../support/password-account'
 
 import { setSystemRole } from './helpers'
 
@@ -12,16 +13,12 @@ test.use({ trace: 'off', screenshot: 'off', video: 'off' })
 test('retries an unconfirmed logout for the same Console session', async ({ browser }) => {
   const target = activeTarget()
   const email = uniqueEmail('t117-console')
-  const product = await browser.newContext({
-    baseURL: target.origins.product,
-    ignoreHTTPSErrors: true,
-  })
   const console = await browser.newContext({
     baseURL: target.origins.console,
     ignoreHTTPSErrors: true,
   })
   try {
-    await registerViaUi(await product.newPage(), email)
+    await preparePasswordAccount(email, TEST_PASSWORD)
     setSystemRole(email, 'SUPER_ADMIN')
     const page = await console.newPage()
     await page.goto(productPath('/login'))
@@ -79,6 +76,5 @@ test('retries an unconfirmed logout for the same Console session', async ({ brow
     expect((await page.request.get('/api/access')).status()).toBe(401)
   } finally {
     await console.close()
-    await product.close()
   }
 })

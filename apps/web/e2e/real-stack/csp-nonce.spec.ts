@@ -54,6 +54,13 @@ test('production build: the authenticated dashboard (sidebar style= attributes i
   await expectDocumentCsp(await page.goto(path), new URL(path, activeTarget().origins.product))
   await expect(page).toHaveURL(isProductHome)
 
+  // AMSpace's application list has no sidebar. The settings shell has one.
+  const settings = productPath('/settings/sessions')
+  await expectDocumentCsp(
+    await page.goto(settings),
+    new URL(settings, activeTarget().origins.product)
+  )
+
   // Also exercises the mobile Sheet variant (a second, structurally
   // different sidebar render) while we have a real authenticated session.
   await page.setViewportSize({ width: 375, height: 812 })
