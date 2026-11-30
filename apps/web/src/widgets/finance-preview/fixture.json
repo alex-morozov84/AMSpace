@@ -1,0 +1,399 @@
+{
+  "operations": [
+    {
+      "id": "0",
+      "kind": "expense",
+      "at": "2026-10-31T12:00",
+      "amount": 10000,
+      "category": {
+        "value": "Продукты"
+      },
+      "merchant": {
+        "value": "Пятёрочка"
+      },
+      "account": "bank",
+      "files": []
+    },
+    {
+      "id": "1",
+      "kind": "expense",
+      "at": "2026-10-25T12:00",
+      "amount": 320000,
+      "category": {
+        "value": "Кафе"
+      },
+      "merchant": {
+        "value": "Кофейня"
+      },
+      "files": []
+    },
+    {
+      "id": "2",
+      "kind": "expense",
+      "at": "2026-10-13T12:00",
+      "amount": 200000,
+      "category": {
+        "value": "Кафе"
+      },
+      "merchant": {
+        "value": "Кафе у вокзала"
+      },
+      "trip": "autumn",
+      "files": []
+    },
+    {
+      "id": "3",
+      "kind": "expense",
+      "at": "2026-10-12T12:00",
+      "amount": 600000,
+      "category": {
+        "value": "Жильё"
+      },
+      "merchant": {
+        "value": "Гостиница"
+      },
+      "trip": "autumn",
+      "files": []
+    },
+    {
+      "id": "4",
+      "kind": "expense",
+      "at": "2026-10-11T12:00",
+      "amount": 1000000,
+      "category": {
+        "value": "Транспорт"
+      },
+      "merchant": {
+        "value": "Билеты"
+      },
+      "trip": "autumn",
+      "files": []
+    },
+    {
+      "id": "5",
+      "kind": "expense",
+      "at": "2026-10-08T12:00",
+      "amount": 370000,
+      "category": {
+        "value": "Продукты"
+      },
+      "merchant": {
+        "value": "Супермаркет"
+      },
+      "files": []
+    },
+    {
+      "id": "6",
+      "kind": "expense",
+      "at": "2026-10-05T12:00",
+      "amount": 2000000,
+      "category": {
+        "value": "Жильё"
+      },
+      "merchant": {
+        "value": "Аренда"
+      },
+      "files": []
+    },
+    {
+      "id": "7",
+      "kind": "expense",
+      "at": "2026-11-01T12:00",
+      "amount": 400000,
+      "category": {
+        "value": "Транспорт"
+      },
+      "merchant": {
+        "value": "Обратный билет"
+      },
+      "trip": "autumn",
+      "files": []
+    },
+    {
+      "id": "8",
+      "kind": "expense",
+      "at": "2026-05-04T12:00",
+      "amount": 250000,
+      "category": {
+        "value": "Кафе"
+      },
+      "merchant": {
+        "value": "Завтрак в городе"
+      },
+      "trip": "spring",
+      "files": []
+    },
+    {
+      "id": "salary",
+      "kind": "income",
+      "at": "2026-10-03T12:00",
+      "amount": 6000000,
+      "category": {
+        "value": "Зарплата"
+      },
+      "description": "Основная работа",
+      "files": []
+    },
+    {
+      "id": "project",
+      "kind": "income",
+      "at": "2026-10-30T12:00",
+      "amount": 1000000,
+      "category": {
+        "value": "Manipeni"
+      },
+      "description": "За задачу за декабрь",
+      "files": []
+    },
+    {
+      "id": "cafe-0",
+      "kind": "expense",
+      "at": "2025-03-15T12:00",
+      "amount": 180000,
+      "category": {
+        "value": "Кафе"
+      },
+      "merchant": {
+        "value": "Кофейня"
+      },
+      "files": []
+    },
+    {
+      "id": "cafe-1",
+      "kind": "expense",
+      "at": "2025-11-03T12:00",
+      "amount": 198000,
+      "category": {
+        "value": "Кафе"
+      },
+      "merchant": {
+        "value": "Кофейня"
+      },
+      "files": []
+    },
+    {
+      "id": "cafe-2",
+      "kind": "expense",
+      "at": "2025-12-08T12:00",
+      "amount": 216000,
+      "category": {
+        "value": "Кафе"
+      },
+      "merchant": {
+        "value": "Кофейня"
+      },
+      "files": []
+    },
+    {
+      "id": "cafe-3",
+      "kind": "expense",
+      "at": "2026-01-16T12:00",
+      "amount": 234000,
+      "category": {
+        "value": "Кафе"
+      },
+      "merchant": {
+        "value": "Кофейня"
+      },
+      "files": []
+    },
+    {
+      "id": "cafe-4",
+      "kind": "expense",
+      "at": "2026-02-16T12:00",
+      "amount": 252000,
+      "category": {
+        "value": "Кафе"
+      },
+      "merchant": {
+        "value": "Кофейня"
+      },
+      "files": []
+    },
+    {
+      "id": "cafe-5",
+      "kind": "expense",
+      "at": "2026-03-16T12:00",
+      "amount": 270000,
+      "category": {
+        "value": "Кафе"
+      },
+      "merchant": {
+        "value": "Кофейня"
+      },
+      "files": []
+    },
+    {
+      "id": "cafe-6",
+      "kind": "expense",
+      "at": "2026-04-16T12:00",
+      "amount": 288000,
+      "category": {
+        "value": "Кафе"
+      },
+      "merchant": {
+        "value": "Кофейня"
+      },
+      "files": []
+    },
+    {
+      "id": "cafe-7",
+      "kind": "expense",
+      "at": "2026-05-16T12:00",
+      "amount": 306000,
+      "category": {
+        "value": "Кафе"
+      },
+      "merchant": {
+        "value": "Кофейня"
+      },
+      "files": []
+    },
+    {
+      "id": "cafe-8",
+      "kind": "expense",
+      "at": "2026-06-16T12:00",
+      "amount": 324000,
+      "category": {
+        "value": "Кафе"
+      },
+      "merchant": {
+        "value": "Кофейня"
+      },
+      "files": []
+    },
+    {
+      "id": "cafe-9",
+      "kind": "expense",
+      "at": "2026-07-16T12:00",
+      "amount": 342000,
+      "category": {
+        "value": "Кафе"
+      },
+      "merchant": {
+        "value": "Кофейня"
+      },
+      "files": []
+    },
+    {
+      "id": "cafe-10",
+      "kind": "expense",
+      "at": "2026-08-16T12:00",
+      "amount": 360000,
+      "category": {
+        "value": "Кафе"
+      },
+      "merchant": {
+        "value": "Кофейня"
+      },
+      "files": []
+    },
+    {
+      "id": "cafe-11",
+      "kind": "expense",
+      "at": "2026-09-16T12:00",
+      "amount": 378000,
+      "category": {
+        "value": "Кафе"
+      },
+      "merchant": {
+        "value": "Кофейня"
+      },
+      "files": []
+    }
+  ],
+  "trips": [
+    {
+      "id": "autumn",
+      "name": "Казань",
+      "start": "2026-10-12",
+      "end": "2026-11-10"
+    },
+    {
+      "id": "spring",
+      "name": "Казань",
+      "start": "2026-05-03",
+      "end": "2026-05-08"
+    }
+  ],
+  "accounts": [
+    {
+      "id": "bank",
+      "name": "Т‑Банк"
+    },
+    {
+      "id": "cash",
+      "name": "Наличные"
+    },
+    {
+      "id": "deposit",
+      "name": "Вклад"
+    },
+    {
+      "id": "broker",
+      "name": "Брокерский"
+    }
+  ],
+  "points": [
+    {
+      "id": "0",
+      "at": "2025-01-01T00:00",
+      "balances": {
+        "bank": 2000000,
+        "cash": 500000,
+        "deposit": 4500000,
+        "broker": 1000000
+      }
+    },
+    {
+      "id": "1",
+      "at": "2025-11-01T00:00",
+      "balances": {
+        "bank": 3100000,
+        "cash": 600000,
+        "deposit": 4500000,
+        "broker": 1000000
+      }
+    },
+    {
+      "id": "2",
+      "at": "2026-01-01T00:00",
+      "balances": {
+        "bank": 3500000,
+        "cash": 500000,
+        "deposit": 5000000,
+        "broker": 1000000
+      }
+    },
+    {
+      "id": "3",
+      "at": "2026-10-01T00:00",
+      "balances": {
+        "bank": 3500000,
+        "cash": 500000,
+        "deposit": 5000000,
+        "broker": 1000000
+      }
+    },
+    {
+      "id": "4",
+      "at": "2026-11-01T00:00",
+      "balances": {
+        "bank": 5900000,
+        "cash": 550000,
+        "deposit": 5000000,
+        "broker": 1000000
+      }
+    },
+    {
+      "id": "5",
+      "at": "2026-11-12T00:00",
+      "balances": {
+        "bank": 5500000,
+        "cash": 550000,
+        "deposit": 5000000,
+        "broker": 1000000
+      }
+    }
+  ]
+}

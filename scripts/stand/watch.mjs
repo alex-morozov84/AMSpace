@@ -36,7 +36,7 @@ export function watchDefinition(stand, service) {
           '**/*.spec.*',
           '**/*-spec.*',
           ...(path === shared[0] ? settings.map((name) => `config/${name}.json`) : []),
-          ...(path === api[0][0] && stand.fixtureProfile === 'amspace-t001'
+          ...(path === api[0][0] && ['amspace-t001', 'amspace-t004'].includes(stand.fixtureProfile)
             ? ['infrastructure/email/providers/mock.provider.ts']
             : []),
           ...(path === web[0][0] && stand.fixtureProfile === 'account-mfa-ui'

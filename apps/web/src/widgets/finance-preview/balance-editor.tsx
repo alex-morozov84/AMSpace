@@ -1,0 +1,262 @@
+import { useState } from 'react'
+import { useLocale, useTranslations } from 'next-intl'
+import { z } from 'zod'
+
+import { useLocalizedForm } from '@/shared/hooks/use-localized-form'
+import { Button } from '@/shared/ui/button'
+import { Checkbox } from '@/shared/ui/checkbox'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/shared/ui/dialog'
+import { Input } from '@/shared/ui/input'
+import { Label } from '@/shared/ui/label'
+import { toast } from '@/shared/ui/toast'
+
+import { type Account, currentMoment, money, type Point } from './model'
+
+const pointSchema = z.object({
+  at: z.iso.datetime({ local: true, precision: -1 }),
+  note: z.string().trim(),
+})
+const accountSchema = z.object({ name: z.string().trim().min(1).max(80) })
+function amount(value: string) {
+  return /^-?\d+([.,]\d{1,2})?$/.test(value)
+    ? Math.round(Number(value.replace(',', '.')) * 100)
+    : NaN
+}
+
+export function SnapshotEditor({
+  point,
+  points,
+  accounts,
+  close,
+  save,
+}: {
+  point?: Point
+  points: Point[]
+  accounts: Account[]
+  close: () => void
+  save: (point: Point) => void
+}) {
+  const t = useTranslations('financePreview')
+  const locale = useLocale()
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      point
+        ? Object.entries(point.balances).map(([key, value]) => [key, String(value / 100)])
+        : accounts.filter((account) => !account.archived).map((account) => [account.id, ''])
+    )
+  )
+  const [error, setError] = useState<'invalidBalance' | 'duplicatePoint'>()
+  const form = useLocalizedForm(pointSchema, {
+    defaultValues: { at: point?.at ?? currentMoment(), note: point?.note ?? '' },
+  })
+  const balances = Object.fromEntries(
+    Object.entries(values).map(([key, value]) => [key, amount(value)])
+  )
+  const amounts = Object.values(balances)
+  const complete = amounts.length > 0 && amounts.every(Number.isSafeInteger)
+  function toggle(id: string, included: boolean) {
+    setValues((previous) => {
+      if (included) return { ...previous, [id]: '' }
+      const next = { ...previous }
+      delete next[id]
+      return next
+    })
+  }
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) close()
+      }}
+    >
+      <DialogContent
+        closeLabel={t('close')}
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
+      >
+        <DialogHeader>
+          <DialogTitle>{t(point ? 'editSnapshot' : 'newSnapshot')}</DialogTitle>
+          <DialogDescription>{t('snapshotHint')}</DialogDescription>
+        </DialogHeader>
+        <form
+          className="grid gap-3"
+          onSubmit={form.handleSubmit((details) => {
+            if (!complete) {
+              setError('invalidBalance')
+              return
+            }
+            if (points.some((item) => item.id !== point?.id && item.at === details.at)) {
+              setError('duplicatePoint')
+              return
+            }
+            save({ id: point?.id ?? crypto.randomUUID(), balances, ...details })
+            toast.add({ type: 'success', title: t('snapshotSaved') })
+          })}
+        >
+          <Label className="grid gap-1.5">
+            {t('snapshotDate')}
+            <Input type="datetime-local" required {...form.register('at')} />
+          </Label>
+          {accounts
+            .filter((account) => !account.archived || account.id in (point?.balances ?? {}))
+            .map((account) => (
+              <div key={account.id} className="grid grid-cols-2 items-center gap-2">
+                <Label className="flex gap-2">
+                  <Checkbox
+                    checked={account.id in values}
+                    onCheckedChange={(checked) => toggle(account.id, checked)}
+                  />
+                  {account.name}
+                </Label>
+                <Input
+                  aria-label={account.name + ' / ' + t('sum')}
+                  inputMode="decimal"
+                  disabled={!(account.id in values)}
+                  value={values[account.id] ?? ''}
+                  onChange={(event) => {
+                    const next = event.target.value
+                    setValues((previous) => ({ ...previous, [account.id]: next }))
+                    setError(undefined)
+                  }}
+                />
+              </div>
+            ))}
+          <Label className="grid gap-1.5">
+            {t('note')}
+            <Input {...form.register('note')} />
+          </Label>
+          {complete && (
+            <p>
+              {t('total', {
+                amount: money(
+                  amounts.reduce((a, b) => a + b, 0),
+                  locale
+                ),
+              })}
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="text-danger">
+              {t(error)}
+            </p>
+          )}
+          <DialogFooter>
+            <Button type="submit" className="finance-preview-action">
+              {t('save')}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export function AccountsEditor({
+  accounts,
+  close,
+  save,
+}: {
+  accounts: Account[]
+  close: () => void
+  save: (account: Account) => void
+}) {
+  const t = useTranslations('financePreview')
+  const [editing, setEditing] = useState<Account>()
+  const [duplicate, setDuplicate] = useState(false)
+  const form = useLocalizedForm(accountSchema, { defaultValues: { name: '' } })
+  function update(account: Account) {
+    save(account)
+    toast.add({ type: 'success', title: t('accountSaved') })
+  }
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) close()
+      }}
+    >
+      <DialogContent
+        closeLabel={t('close')}
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
+      >
+        <DialogHeader>
+          <DialogTitle>{t('manage')}</DialogTitle>
+          <DialogDescription>{t('accountHint')}</DialogDescription>
+        </DialogHeader>
+        <ul className="space-y-2">
+          {accounts.map((account) => (
+            <li
+              key={account.id}
+              className="flex flex-wrap items-center justify-between gap-2 border-b pb-2"
+            >
+              <span>
+                {account.name}
+                {account.archived && (
+                  <small className="block text-muted-foreground">{t('archived')}</small>
+                )}
+              </span>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setEditing(account)
+                    form.reset({ name: account.name })
+                    setDuplicate(false)
+                    form.setFocus('name')
+                  }}
+                >
+                  {t('rename')}
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => update({ ...account, archived: !account.archived })}
+                >
+                  {t(account.archived ? 'restore' : 'archive')}
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <form
+          className="grid gap-2"
+          onSubmit={form.handleSubmit(({ name }) => {
+            if (
+              accounts.some(
+                (account) =>
+                  account.id !== editing?.id && account.name.toLowerCase() === name.toLowerCase()
+              )
+            ) {
+              setDuplicate(true)
+              return
+            }
+            update({ id: editing?.id ?? crypto.randomUUID(), name, archived: editing?.archived })
+            setEditing(undefined)
+            setDuplicate(false)
+            form.reset()
+          })}
+        >
+          <Label className="grid gap-1.5">
+            {t('name')}
+            <Input required maxLength={80} {...form.register('name')} />
+          </Label>
+          {duplicate && (
+            <p role="alert" className="text-danger">
+              {t('duplicateAccount')}
+            </p>
+          )}
+          <DialogFooter>
+            <Button type="submit" className="finance-preview-action">
+              {t(editing ? 'save' : 'addAccount')}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}

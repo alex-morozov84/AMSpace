@@ -1,0 +1,166 @@
+import { type ComponentProps, useState } from 'react'
+import { useLocale, useTranslations } from 'next-intl'
+import { z } from 'zod'
+
+import { useLocalizedForm } from '@/shared/hooks/use-localized-form'
+import { Button } from '@/shared/ui/button'
+import { Card } from '@/shared/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/shared/ui/dialog'
+import { Input } from '@/shared/ui/input'
+import { Label } from '@/shared/ui/label'
+import { toast } from '@/shared/ui/toast'
+
+import { JournalTable } from './journal'
+import { money, totals, type Trip, tripLabel } from './model'
+
+type Props = Omit<ComponentProps<typeof JournalTable>, 'group'> & {
+  addTrip: (trip: Trip) => void
+  openExpense: (trip: string) => void
+}
+const tripSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  start: z.iso.date(),
+  end: z.iso.date(),
+  note: z.string().trim(),
+})
+
+export function TripsPanel({ rows, accounts, trips, edit, addTrip, openExpense }: Props) {
+  const t = useTranslations('financePreview')
+  const locale = useLocale()
+  const [selected, setSelected] = useState('')
+  const [creating, setCreating] = useState(false)
+  const trip = trips.find((item) => item.id === selected)
+  const tripRows = rows
+    .filter((row) => row.trip === selected)
+    .sort((a, b) => b.at.localeCompare(a.at))
+  return (
+    <Card className="p-4 sm:p-6">
+      {trip ? (
+        <>
+          <Button variant="outline" className="self-start" onClick={() => setSelected('')}>
+            {t('backTrips')}
+          </Button>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold">{tripLabel(trip, locale)}</h2>
+            <Button className="finance-preview-action" onClick={() => openExpense(trip.id)}>
+              {t('tripExpense')}
+            </Button>
+          </div>
+          {trip.note && <p>{trip.note}</p>}
+          <p>
+            {t('tripTotal')} / <strong>{money(totals(tripRows).expense, locale)}</strong>
+          </p>
+          {tripRows.length ? (
+            <JournalTable rows={tripRows} accounts={accounts} trips={trips} edit={edit} />
+          ) : (
+            <p className="text-muted-foreground">{t('tripEmpty')}</p>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold">{t('trips')}</h2>
+            <Button className="finance-preview-action" onClick={() => setCreating(true)}>
+              {t('newTrip')}
+            </Button>
+          </div>
+          <div className="grid gap-2">
+            {[...trips]
+              .sort((a, b) => b.start.localeCompare(a.start))
+              .map((item) => (
+                <Button
+                  key={item.id}
+                  variant="outline"
+                  className="h-auto justify-between whitespace-normal"
+                  onClick={() => setSelected(item.id)}
+                >
+                  <span className="text-start">{tripLabel(item, locale)}</span>
+                  <strong>
+                    {money(totals(rows.filter((row) => row.trip === item.id)).expense, locale)}
+                  </strong>
+                </Button>
+              ))}
+          </div>
+        </>
+      )}
+      {creating && (
+        <TripEditor
+          close={() => setCreating(false)}
+          save={(item) => {
+            addTrip(item)
+            setSelected(item.id)
+            setCreating(false)
+            toast.add({ type: 'success', title: t('tripCreated') })
+          }}
+        />
+      )}
+    </Card>
+  )
+}
+
+function TripEditor({ close, save }: { close: () => void; save: (trip: Trip) => void }) {
+  const t = useTranslations('financePreview')
+  const form = useLocalizedForm(tripSchema, {
+    defaultValues: { name: '', start: '', end: '', note: '' },
+  })
+  const [badDates, setBadDates] = useState(false)
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) close()
+      }}
+    >
+      <DialogContent closeLabel={t('close')}>
+        <DialogHeader>
+          <DialogTitle>{t('newTrip')}</DialogTitle>
+          <DialogDescription>{t('demo')}</DialogDescription>
+        </DialogHeader>
+        <form
+          className="grid gap-3"
+          onSubmit={form.handleSubmit((values) => {
+            if (values.start > values.end) {
+              setBadDates(true)
+              return
+            }
+            save({ id: crypto.randomUUID(), ...values })
+          })}
+        >
+          <Label className="grid gap-1.5">
+            {t('name')}
+            <Input required maxLength={80} {...form.register('name')} />
+          </Label>
+          <Label className="grid gap-1.5">
+            {t('start')}
+            <Input type="date" required {...form.register('start')} />
+          </Label>
+          <Label className="grid gap-1.5">
+            {t('end')}
+            <Input type="date" required {...form.register('end')} />
+          </Label>
+          <Label className="grid gap-1.5">
+            {t('note')}
+            <Input {...form.register('note')} />
+          </Label>
+          {badDates && (
+            <p role="alert" className="text-danger">
+              {t('invalidDates')}
+            </p>
+          )}
+          <DialogFooter>
+            <Button className="finance-preview-action" type="submit">
+              {t('save')}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}

@@ -361,7 +361,9 @@ ID. It has its own address, data and sign-in session. Keep the ordinary preview
 running if the owner still needs it. After preparing a phone preview, reuse
 that phone preview's ID and settings for updates.
 
-The phone command requires `--profile user`. For panel review on the Mac,
+The phone command uses `--profile user` for ordinary previews. AMSpace
+finance previews use the [finance profile](#review-the-amspace-finance-interface).
+For panel review on the Mac,
 use a separate ordinary preview with its own ID and no `--mobile-ip`. For a
 fork's actual settings, pass `--settings-policy preserve` on that command too.
 Give the owner the checked panel links from the ordinary preview and the
@@ -446,6 +448,23 @@ runs on macOS.
 To remove trust, delete only the verified preview root in `certmgr.msc`. This
 also removes trust for other previews signed by that root.
 [Microsoft Import-Certificate reference](https://learn.microsoft.com/en-us/powershell/module/pki/import-certificate)
+
+## Review the AMSpace finance interface
+
+Run the preview in the finance worktree. Keep the configured portal and staff
+hosts. The profile prepares its own database and uses the normal invitation flow.
+
+```sh
+pnpm --filter shared build
+pnpm stand preview --id finance-review --profile amspace-t004 --settings-policy preserve
+```
+
+For a phone on the same Wi-Fi, add `--mobile-ip <Mac Wi-Fi IPv4>` to the
+command and use a new stand ID. Follow the [phone trust steps](#review-a-preview-from-a-phone-on-the-same-wi-fi).
+Wait for the command to print the finance URL and demo credentials. Sign in as
+the allowed participant and open that URL. The second participant gets HTTP 404.
+Use only invented data. Refreshing the page resets finance edits and attachments.
+CSV downloads a file. Excel and PDF show their positions in the export dialog.
 
 ## What an agent gives the reviewer
 

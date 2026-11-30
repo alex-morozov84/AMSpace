@@ -15,7 +15,7 @@ import {
 } from './organization-roles-fixture.mjs'
 
 export async function preview(m, profile = 'default') {
-  if (profile === 'amspace-t001') {
+  if (profile === 'amspace-t001' || profile === 'amspace-t004') {
     const { previewAmspace } = await import('./amspace-preview.mjs')
     return previewAmspace(m)
   }

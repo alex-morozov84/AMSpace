@@ -13,7 +13,11 @@ const ownerEmail = 'amspace-owner@e2e.amcore.test'
 const ownerPassword = 'SetupPassword123'
 
 function assertPreview(m) {
-  if (m.fixtureProfile !== 'amspace-t001' || m.purpose !== 'preview' || !m.origins.staff)
+  if (
+    !['amspace-t001', 'amspace-t004'].includes(m.fixtureProfile) ||
+    m.purpose !== 'preview' ||
+    !m.origins.staff
+  )
     throw new Error('AMSpace acceptance requires its own managed preview')
 }
 
@@ -74,9 +78,9 @@ async function prepareOwner(m, page, copy) {
   return result.ids
 }
 
-async function signIn(page, origin, prefix, auth) {
+async function signIn(page, origin, prefix, auth, email = ownerEmail) {
   await page.goto(`${origin}${prefix}/login`)
-  await page.getByRole('textbox', { name: auth.email, exact: true }).fill(ownerEmail)
+  await page.getByRole('textbox', { name: auth.email, exact: true }).fill(email)
   await page.getByLabel(auth.password, { exact: true }).fill(ownerPassword)
   await page.getByRole('button', { name: auth.login, exact: true }).click()
   await page.waitForURL((url) => url.origin === origin && !url.pathname.endsWith('/login'))
@@ -116,6 +120,18 @@ export async function previewAmspace(m) {
     const administration = `${m.origins.staff}${m.localePrefix}/organizations/${ids.organizationId}`
     await page.goto(administration)
     await page.getByRole('heading', { name: copy.portal.administration, exact: true }).waitFor()
+    if (m.fixtureProfile === 'amspace-t004') {
+      const { prepareFinanceParticipants } = await import('./amspace-finance-preview.mjs')
+      await prepareFinanceParticipants({
+        m,
+        browser,
+        page,
+        copy,
+        signIn,
+        extractLink,
+        password: ownerPassword,
+      })
+    }
     if (!m.watchExpected) m.state = 'preview-verified'
     await save(m)
     console.log(
