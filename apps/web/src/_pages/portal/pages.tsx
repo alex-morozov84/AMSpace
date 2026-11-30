@@ -11,9 +11,19 @@ import { FinancePreview } from '@/widgets/finance-preview'
 
 import { loadPortalAccess } from './access'
 
-function PortalFrame({ children, header }: { children: ReactNode; header?: ReactNode }) {
+import styles from './portal.module.css'
+
+function PortalFrame({
+  children,
+  header,
+  home,
+}: {
+  children: ReactNode
+  header?: ReactNode
+  home?: boolean
+}) {
   return (
-    <div className="min-h-dvh bg-background">
+    <div className={home ? styles.home : 'min-h-dvh bg-background'}>
       <header className="border-b border-line-soft bg-card">
         <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-8">
           <RouteProgressLink href="/" className="text-xl font-semibold tracking-tight">
@@ -37,14 +47,14 @@ const icons = { finance: Wallet, numismatics: Coins }
 export async function PortalHome() {
   const [access, t] = await Promise.all([loadPortalAccess(), getTranslations('portal')])
   return (
-    <PortalFrame>
-      <h1 className="mb-6 text-3xl font-semibold tracking-tight sm:text-4xl">
+    <PortalFrame home>
+      <h1 className="mb-8 text-3xl font-semibold tracking-tight sm:text-4xl">
         {t('applications')}
       </h1>
       {access.apps.length === 0 ? (
         <p className="text-muted-foreground">{t('empty')}</p>
       ) : (
-        <ul className="grid max-w-3xl grid-cols-1 gap-3 min-[360px]:grid-cols-2 sm:gap-4">
+        <ul className="grid max-w-3xl grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5">
           {access.apps.map((app) => {
             const Icon = icons[app]
             return (
@@ -52,14 +62,16 @@ export async function PortalHome() {
                 <RouteProgressLink
                   href={`/apps/${app}`}
                   prefetch={false}
-                  className="group flex min-h-36 flex-col items-start justify-between gap-4 rounded-xl border border-line-soft bg-card p-4 hover:border-line-strong hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring sm:min-h-44 sm:p-5"
+                  className={styles.appCard}
                 >
-                  <span className="rounded-lg bg-primary p-2.5 text-primary-foreground">
-                    <Icon className="size-5" aria-hidden="true" />
+                  <span className={styles.appIcon}>
+                    <Icon className="size-6" aria-hidden="true" />
                   </span>
-                  <span className="flex w-full items-center justify-between gap-1 font-semibold">
+                  <span className="flex w-full items-center justify-between gap-3 text-xl font-semibold">
                     {t(app)}
-                    <ArrowUpRight className="hidden size-4 shrink-0 sm:block" aria-hidden="true" />
+                    <span className={styles.appArrow} aria-hidden="true">
+                      <ArrowUpRight className="size-5" />
+                    </span>
                   </span>
                 </RouteProgressLink>
               </li>
