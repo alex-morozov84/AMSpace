@@ -3,7 +3,12 @@
 import { useState } from 'react'
 import { useTranslations } from 'next-intl'
 import type { FinanceOperationList } from '@amcore/shared'
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import {
+  type InfiniteData,
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+} from '@tanstack/react-query'
 
 import { useCurrentUser } from '@/entities/user'
 import { ClientErrorCode, ClientStateError } from '@/shared/api/error-codes'
@@ -65,12 +70,27 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
   const mode = useServerTripMode(trips)
   const mutation = useMutation({
     mutationFn: async (command: { row: Operation; editing: boolean } | { id: string }) => {
-      if ('row' in command) await saveOperation(owner, command.row, command.editing)
-      else await deleteOperation(owner, command.id)
+      if ('row' in command) return saveOperation(owner, command.row, command.editing)
+      await deleteOperation(owner, command.id)
     },
     onMutate: () => captureQuerySession(client),
-    onSuccess: (_row, command, captured) => {
+    onSuccess: (saved, command, captured) => {
       if (!isCurrentQuerySession(client, captured)) return
+      if (saved && 'row' in command && command.editing) {
+        client.setQueryData<InfiniteData<FinanceOperationList>>(
+          key,
+          (previous) =>
+            previous && {
+              ...previous,
+              pages: previous.pages.map((page) => ({
+                ...page,
+                items: page.items.map((row) =>
+                  row.id === saved.id && row.occurredAt === saved.occurredAt ? saved : row
+                ),
+              })),
+            }
+        )
+      }
       setEditor(undefined)
       toast.add({ type: 'success', title: t('row' in command ? 'saved' : 'deleted') })
       void client.invalidateQueries({ queryKey: key })
