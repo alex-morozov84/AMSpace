@@ -24,10 +24,14 @@ import {
 import { ExportDialog, MonthlyReport } from './reports'
 import { TripsPanel } from './trips'
 
-const panels = ['operations', 'reports', 'trips', 'balance'] as const
+const panels = ['operations', 'trips', 'reports', 'balance'] as const
 type Panel = (typeof panels)[number]
 const collected = (kind: Kind) => [
-  ...new Set(initialOperations.filter((row) => row.kind === kind).map((row) => row.category.value)),
+  ...new Set(
+    initialOperations.flatMap((row) =>
+      row.kind === kind && row.category ? [row.category.value] : []
+    )
+  ),
 ]
 const initialCatalogs: Catalogs = {
   expense: collected('expense'),
@@ -67,7 +71,7 @@ export function FinancePreview() {
   const [report, setReport] = useState(reportFilters)
   const [catalogs, setCatalogs] = useState(initialCatalogs)
   const [favorites, setFavorites] = useState<Catalogs>({
-    expense: [sampleExpense.category.value],
+    expense: [sampleExpense.category!.value],
     income: [],
     merchant: sampleExpense.merchant ? [sampleExpense.merchant.value] : [],
   })
@@ -81,7 +85,7 @@ export function FinancePreview() {
     setCatalogs((previous) => ({
       ...previous,
       [operation.kind]:
-        category.mode === 'create'
+        category?.mode === 'create'
           ? [...new Set([...previous[operation.kind], category.value])]
           : previous[operation.kind],
       merchant:
@@ -92,12 +96,12 @@ export function FinancePreview() {
     setRows((current) =>
       upsert(current, {
         ...operation,
-        category: category.mode === 'create' ? { value: category.value } : category,
+        category: category?.mode === 'create' ? { value: category.value } : category,
         merchant: merchant?.mode === 'create' ? { value: merchant.value } : merchant,
       })
     )
     if (!editor?.operation && !operation.trip)
-      setJournal({ ...journalFilters, period: 'all', interval: {} })
+      setJournal({ ...journalFilters(), period: 'all', interval: {} })
     setEditor(undefined)
     toast.add({ type: 'success', title: t('saved') })
   }
@@ -141,7 +145,7 @@ export function FinancePreview() {
             </Button>
           </div>
         </header>
-        <Tabs value={panel} onValueChange={(value) => setPanel(value as Panel)}>
+        <Tabs className="gap-4" value={panel} onValueChange={(value) => setPanel(value as Panel)}>
           <TabsList aria-label={t('title')} className="overflow-x-auto">
             {panels.map((value) => (
               <TabsTrigger key={value} value={value} className="px-2 sm:px-3">

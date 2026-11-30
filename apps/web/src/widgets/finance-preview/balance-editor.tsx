@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useWatch } from 'react-hook-form'
 import { useLocale, useTranslations } from 'next-intl'
 import { z } from 'zod'
 
@@ -56,6 +57,11 @@ export function SnapshotEditor({
   const form = useLocalizedForm(pointSchema, {
     defaultValues: { at: point?.at ?? currentMoment(), note: point?.note ?? '' },
   })
+  const at = useWatch({ control: form.control, name: 'at' })
+  const previousBalances = points.reduce<Point | undefined>((previous, item) => {
+    if (item.id === point?.id || item.at >= at) return previous
+    return !previous || item.at > previous.at ? item : previous
+  }, undefined)?.balances
   const balances = Object.fromEntries(
     Object.entries(values).map(([key, value]) => [key, amount(value)])
   )
@@ -105,28 +111,53 @@ export function SnapshotEditor({
           </Label>
           {accounts
             .filter((account) => !account.archived || account.id in (point?.balances ?? {}))
-            .map((account) => (
-              <div key={account.id} className="grid grid-cols-2 items-center gap-2">
-                <Label className="flex gap-2">
-                  <Checkbox
-                    checked={account.id in values}
-                    onCheckedChange={(checked) => toggle(account.id, checked)}
-                  />
-                  {account.name}
-                </Label>
-                <Input
-                  aria-label={account.name + ' / ' + t('sum')}
-                  inputMode="decimal"
-                  disabled={!(account.id in values)}
-                  value={values[account.id] ?? ''}
-                  onChange={(event) => {
-                    const next = event.target.value
-                    setValues((previous) => ({ ...previous, [account.id]: next }))
-                    setError(undefined)
-                  }}
-                />
-              </div>
-            ))}
+            .map((account) => {
+              const previous = previousBalances?.[account.id]
+              const entered = balances[account.id]
+              const delta =
+                previous === undefined || entered === undefined ? NaN : entered - previous
+              return (
+                <div key={account.id} className="grid grid-cols-2 items-start gap-2">
+                  <Label className="min-h-9 gap-2">
+                    <Checkbox
+                      className="data-checked:border-[var(--finance-accent)] data-checked:bg-[var(--finance-accent)] data-checked:text-[var(--finance-accent-foreground)]"
+                      checked={account.id in values}
+                      onCheckedChange={(checked) => {
+                        toggle(account.id, checked)
+                        setError(undefined)
+                      }}
+                    />
+                    {account.name}
+                  </Label>
+                  <div className="grid gap-1">
+                    <Input
+                      aria-label={account.name + ' / ' + t('sum')}
+                      inputMode="decimal"
+                      disabled={!(account.id in values)}
+                      value={values[account.id] ?? ''}
+                      placeholder={previous === undefined ? undefined : money(previous, locale)}
+                      onChange={(event) => {
+                        const next = event.target.value
+                        setValues((current) => ({ ...current, [account.id]: next }))
+                        setError(undefined)
+                      }}
+                    />
+                    {previous !== undefined && (
+                      <span className="text-xs text-muted-foreground">
+                        {t('previousAmount', { amount: money(previous, locale) })}
+                      </span>
+                    )}
+                    {Number.isSafeInteger(delta) && (
+                      <span className="text-xs font-medium tabular-nums">
+                        {t('balanceDelta', {
+                          amount: (delta > 0 ? '+' : '') + money(delta, locale),
+                        })}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
           <Label className="grid gap-1.5">
             {t('note')}
             <Input {...form.register('note')} />

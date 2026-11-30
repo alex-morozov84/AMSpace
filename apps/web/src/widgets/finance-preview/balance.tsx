@@ -5,6 +5,7 @@ import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
 import { Disclosure } from '@/shared/ui/disclosure'
 
+import { BalanceChart } from './balance-chart'
 import { AccountsEditor, SnapshotEditor } from './balance-editor'
 import { FieldSelect } from './controls'
 import { JournalTable } from './journal'
@@ -66,7 +67,7 @@ export function BalancePanel({
           ))}
         </div>
       </Card>
-      <BalanceTrend points={sorted} open={setEditing} />
+      <BalanceTrend points={sorted} />
       <Compare points={sorted} rows={rows} accounts={accounts} trips={trips} edit={edit} />
       {editing && (
         <SnapshotEditor
@@ -102,7 +103,7 @@ function change(first: Point, last: Point, locale: string) {
   )
 }
 
-function BalanceTrend({ points, open }: { points: Point[]; open: (point: Point) => void }) {
+function BalanceTrend({ points }: { points: Point[] }) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
   const [period, setPeriod] = useState('all')
@@ -118,18 +119,6 @@ function BalanceTrend({ points, open }: { points: Point[]; open: (point: Point) 
         ? previous
         : points.filter((point) => point.at.startsWith(year))
   const point = shown.find((item) => item.id === active) ?? shown.at(-1)
-  const actuals = shown.map(balanceTotal)
-  const bottom = Math.min(...actuals)
-  const span = Math.max(1, Math.max(...actuals) - bottom)
-  const firstTime = Date.parse(shown[0]?.at ?? '')
-  const duration = Math.max(1, Date.parse(shown.at(-1)?.at ?? '') - firstTime)
-  const coords = shown.map(
-    (item) =>
-      [
-        5 + (90 * (Date.parse(item.at) - firstTime)) / duration,
-        92 - (84 * (balanceTotal(item) - bottom)) / span,
-      ] as const
-  )
   const lastCutoff = lastYear + today.slice(4)
   function summary(items: Point[]) {
     const first = items[0],
@@ -162,23 +151,7 @@ function BalanceTrend({ points, open }: { points: Point[]; open: (point: Point) 
       </div>
       {point && (
         <>
-          <svg
-            viewBox="0 0 100 100"
-            preserveAspectRatio="none"
-            className="h-28 w-full text-chart-1"
-            aria-hidden="true"
-          >
-            <polyline
-              points={coords.map((entry) => entry.join(',')).join(' ')}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              vectorEffect="non-scaling-stroke"
-            />
-            {coords.map(([x, y], index) => (
-              <circle key={shown[index]?.id} cx={x} cy={y} r="1.1" fill="currentColor" />
-            ))}
-          </svg>
+          <BalanceChart points={shown} active={point.id} locale={locale} />
           <div className="flex flex-wrap gap-1">
             {shown.map((item) => (
               <Button
@@ -192,9 +165,10 @@ function BalanceTrend({ points, open }: { points: Point[]; open: (point: Point) 
               </Button>
             ))}
           </div>
-          <Button variant="outline" className="self-start" onClick={() => open(point)}>
-            {money(balanceTotal(point), locale)} / {t('editSnapshot')}
-          </Button>
+          <p className="text-sm tabular-nums">
+            <strong>{money(balanceTotal(point), locale)}</strong>
+            <span className="ms-2 text-muted-foreground">{momentLabel(point.at, locale)}</span>
+          </p>
         </>
       )}
       <div>

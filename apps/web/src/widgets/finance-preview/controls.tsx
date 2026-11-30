@@ -31,7 +31,7 @@ export function FieldSelect({
 }) {
   const id = useId()
   return (
-    <div className="min-w-0 space-y-1.5">
+    <div className="grid min-w-0 content-start gap-1.5">
       <Label htmlFor={id}>{label}</Label>
       <Select items={items} value={value} onValueChange={(next) => next !== null && change(next)}>
         <SelectTrigger id={id} className="w-full min-w-0">
@@ -62,7 +62,7 @@ export function MultiPicker({
   const label = t('filterCategory')
   const id = useId()
   return (
-    <div className="min-w-0 space-y-1.5">
+    <div className="grid min-w-0 content-start gap-1.5">
       <Label htmlFor={id}>{label}</Label>
       <Combobox
         multiple
@@ -127,7 +127,7 @@ export function ChoicePicker({
   const active =
     choice && items.includes(choice.value) && choice.mode !== 'review' ? choice.value : null
   return (
-    <div className="min-w-0 space-y-1.5">
+    <div className="grid min-w-0 content-start gap-1.5">
       <Label htmlFor={id}>{label}</Label>
       <div className="flex gap-1.5">
         <Combobox
@@ -155,27 +155,15 @@ export function ChoicePicker({
             search={search}
             canCreate={Boolean(canCreate)}
             optional={optional}
+            matches={matches}
+            favorites={favorites}
+            toggleFavorite={toggleFavorite}
             change={(next) => {
               change(next)
               setOpen(false)
             }}
           />
         </Combobox>
-        {active && (
-          <Button
-            type="button"
-            variant="outline"
-            size="icon-lg"
-            aria-pressed={favorites.includes(active)}
-            aria-label={t('favorite', { name: active })}
-            onClick={() => toggleFavorite(active)}
-          >
-            <StarIcon
-              aria-hidden="true"
-              fill={favorites.includes(active) ? 'currentColor' : 'none'}
-            />
-          </Button>
-        )}
       </div>
       {favorites.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
@@ -202,25 +190,53 @@ function ChoicePopup({
   search,
   canCreate,
   optional,
+  matches,
+  favorites,
+  toggleFavorite,
   change,
 }: {
   label: string
   search: string
   canCreate: boolean
   optional?: boolean
+  matches: string[]
+  favorites: string[]
+  toggleFavorite: (value: string) => void
   change: (choice?: Choice) => void
 }) {
   const t = useTranslations('financePreview')
   return (
     <ComboboxContent aria-label={label}>
       <ComboboxInput aria-label={t('search')} placeholder={t('search')} />
-      <ComboboxList className="max-h-40 overflow-y-auto">
-        {(value: string) => (
-          <ComboboxItem key={value} value={value}>
-            {value}
-          </ComboboxItem>
-        )}
-      </ComboboxList>
+      <div className="grid max-h-40 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-1 overflow-y-auto">
+        <ComboboxList>
+          {matches.map((value) => (
+            <ComboboxItem key={value} value={value} className="h-9">
+              <span className="truncate">{value}</span>
+            </ComboboxItem>
+          ))}
+        </ComboboxList>
+        <div className="grid">
+          {matches.map((value) => (
+            <Button
+              key={value}
+              type="button"
+              size="icon"
+              variant="ghost"
+              className="size-9"
+              aria-pressed={favorites.includes(value)}
+              aria-label={t('favorite', { name: value })}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => toggleFavorite(value)}
+            >
+              <StarIcon
+                aria-hidden="true"
+                fill={favorites.includes(value) ? 'currentColor' : 'none'}
+              />
+            </Button>
+          ))}
+        </div>
+      </div>
       {canCreate && (
         <div className="grid gap-1.5">
           <Button

@@ -27,19 +27,19 @@ export function monthInterval(month: string): Interval {
   const day = new Date(Date.UTC(year!, index!, 0)).getUTCDate()
   return { from: month + '-01', to: month + '-' + day }
 }
-export const journalFilters: Filters = {
-  period: '2026-10',
-  interval: monthInterval('2026-10'),
+export const journalFilters = (): Filters => ({
+  period: 'today',
+  interval: monthInterval(currentMoment().slice(0, 7)),
   kind: '',
   categories: [],
   trips: '',
   account: '',
-}
+})
 export const reportFilters: Filters = {
   period: '2026',
   interval: { from: '2026-01-01', to: '2026-12-31' },
   kind: 'expense',
-  categories: [sampleCafe.category.value],
+  categories: [sampleCafe.category!.value],
   trips: 'without',
   account: '',
 }

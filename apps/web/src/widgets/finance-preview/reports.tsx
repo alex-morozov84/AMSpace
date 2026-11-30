@@ -152,7 +152,7 @@ export function ExportDialog({
         row.at.slice(11),
         t(row.kind),
         row.amount / 100,
-        row.category.value,
+        row.category?.value || t('needsReview'),
         row.merchant?.value,
         row.description,
         accounts.find((item) => item.id === row.account)?.name,

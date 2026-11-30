@@ -9,7 +9,7 @@ import { Empty, EmptyHeader, EmptyTitle } from '@/shared/ui/empty'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/ui/table'
 import { Timestamp } from '@/shared/ui/timestamp'
 
-import { type Account, money, type Operation, totals, type Trip, tripLabel } from './model'
+import { type Account, money, numericDate, type Operation, totals, type Trip } from './model'
 
 type TableProps = {
   rows: Operation[]
@@ -125,7 +125,13 @@ function TripRows({
   return (
     <>
       <TableRow className="cursor-pointer bg-selection/5 hover:bg-selection/10" onClick={toggle}>
-        <TableCell>{month}</TableCell>
+        <TableCell>
+          {new Intl.DateTimeFormat(locale, {
+            month: 'short',
+            year: 'numeric',
+            timeZone: 'UTC',
+          }).format(new Date(month + '-01T00:00Z'))}
+        </TableCell>
         <TableCell className="whitespace-normal">
           <Button
             variant="ghost"
@@ -153,7 +159,10 @@ function TripRows({
             </span>
           </Button>
           <div className="max-w-44 text-xs text-muted-foreground sm:max-w-none">
-            {tripLabel(trip, locale)}
+            {t('tripDateRange', {
+              start: numericDate(trip.start, locale),
+              end: numericDate(trip.end, locale),
+            })}
           </div>
         </TableCell>
         <TableCell className="hidden md:table-cell">{t('trip')}</TableCell>
@@ -172,7 +181,7 @@ function TripRows({
             }
           >
             <div className="min-h-0 overflow-hidden">
-              <div className="p-2">
+              <div className="border-s-2 border-selection/60 bg-selection/5 p-2">
                 <JournalTable rows={rows} accounts={accounts} trips={trips} edit={edit} />
               </div>
             </div>
@@ -190,7 +199,7 @@ function OperationRow({
 }: Pick<TableProps, 'accounts' | 'edit'> & { row: Operation }) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
-  const title = row.merchant?.value || row.description || row.category.value
+  const title = row.merchant?.value || row.description || row.category?.value
   return (
     <TableRow>
       <TableCell className="text-xs sm:text-sm">
@@ -203,12 +212,17 @@ function OperationRow({
           onClick={() => edit(row)}
         >
           <span className="min-w-0 break-words">
-            {title}
-            <small className="block text-muted-foreground">
-              {row.category.value}
-              {(row.category.mode === 'review' || row.merchant?.mode === 'review') &&
-                ' / ' + t('needsReview')}
-            </small>
+            {title || t(row.kind)}
+            {row.category?.value && (
+              <small className="block text-muted-foreground">{row.category.value}</small>
+            )}
+            {(!row.category ||
+              row.category.mode === 'review' ||
+              row.merchant?.mode === 'review') && (
+              <span className="mt-0.5 inline-block rounded-sm bg-warning-soft px-1.5 text-xs text-warning">
+                {t('needsReview')}
+              </span>
+            )}
           </span>
           {row.files.length > 0 && (
             <span className="inline-flex items-center gap-0.5 md:hidden" aria-label={t('files')}>

@@ -18,7 +18,7 @@ import { Label } from '@/shared/ui/label'
 import { toast } from '@/shared/ui/toast'
 
 import { JournalTable } from './journal'
-import { money, totals, type Trip, tripLabel } from './model'
+import { money, totals, type Trip, tripDates, tripLabel } from './model'
 
 type Props = Omit<ComponentProps<typeof JournalTable>, 'group'> & {
   addTrip: (trip: Trip) => void
@@ -78,10 +78,15 @@ export function TripsPanel({ rows, accounts, trips, edit, addTrip, openExpense }
                 <Button
                   key={item.id}
                   variant="outline"
-                  className="h-auto justify-between whitespace-normal"
+                  className="h-auto min-h-16 justify-between gap-3 px-4 py-3 whitespace-normal"
                   onClick={() => setSelected(item.id)}
                 >
-                  <span className="text-start">{tripLabel(item, locale)}</span>
+                  <span className="text-start">
+                    {item.name}
+                    <small className="block font-normal text-muted-foreground">
+                      {tripDates(item, locale)}
+                    </small>
+                  </span>
                   <strong>
                     {money(totals(rows.filter((row) => row.trip === item.id)).expense, locale)}
                   </strong>

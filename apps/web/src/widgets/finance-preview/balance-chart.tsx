@@ -1,0 +1,74 @@
+import { balanceTotal, dateLabel, money, type Point } from './model'
+
+export function BalanceChart({
+  points,
+  active,
+  locale,
+}: {
+  points: Point[]
+  active: string
+  locale: string
+}) {
+  const values = points.map(balanceTotal)
+  const min = Math.min(...values)
+  const max = Math.max(...values)
+  const step = Math.max(1, Math.round((max - min) / 3))
+  const bottom = min === max ? min - step : min
+  const top = min === max ? max + step : max
+  const ticks = [top, Math.round((top + bottom) / 2), bottom]
+  const times = points.map((point) => Date.parse(point.at))
+  const first = times[0]!
+  const duration = times.at(-1)! - first
+  const coords = points.map((point, index) => ({
+    id: point.id,
+    x: duration ? 2 + (96 * (times[index]! - first)) / duration : 50,
+    y: 96 - (92 * (balanceTotal(point) - bottom)) / (top - bottom),
+  }))
+  return (
+    <div aria-hidden="true" className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2">
+      <div className="flex flex-col justify-between py-1 text-end text-xs text-muted-foreground tabular-nums">
+        {ticks.map((value, index) => (
+          <span key={index}>{money(value, locale)}</span>
+        ))}
+      </div>
+      <svg
+        viewBox="0 0 100 100"
+        preserveAspectRatio="none"
+        className="h-40 w-full overflow-visible text-[var(--finance-accent)] sm:h-52"
+      >
+        {[4, 50, 96].map((y) => (
+          <path
+            key={y}
+            d={`M0 ${y} H100`}
+            stroke="var(--border)"
+            vectorEffect="non-scaling-stroke"
+          />
+        ))}
+        {coords.length > 1 && (
+          <polyline
+            points={coords.map(({ x, y }) => `${x},${y}`).join(' ')}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+          />
+        )}
+        {coords.map(({ id, x, y }) => (
+          <path
+            key={id}
+            d={`M${x} ${y} h0.001`}
+            stroke="currentColor"
+            strokeWidth={id === active ? 11 : 6}
+            strokeLinecap="round"
+            vectorEffect="non-scaling-stroke"
+          />
+        ))}
+      </svg>
+      <div className="col-start-2 flex justify-between gap-2 text-xs text-muted-foreground">
+        <span>{dateLabel(points[0]!.at.slice(0, 10), locale)}</span>
+        {points.length > 1 && <span>{dateLabel(points.at(-1)!.at.slice(0, 10), locale)}</span>}
+      </div>
+    </div>
+  )
+}

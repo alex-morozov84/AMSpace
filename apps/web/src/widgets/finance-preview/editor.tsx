@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
-import { PaperclipIcon, XIcon } from 'lucide-react'
+import { PaperclipIcon, UploadCloudIcon, XIcon } from 'lucide-react'
 import { z } from 'zod'
 
 import { useLocalizedForm } from '@/shared/hooks/use-localized-form'
@@ -79,7 +79,6 @@ export function OperationEditor({
   const [files, setFiles] = useState(operation?.files ?? [])
   const [account, setAccount] = useState(operation?.account ?? '')
   const [trip, setTrip] = useState(operation?.trip ?? state.trip ?? '')
-  const [categoryError, setCategoryError] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const form = useLocalizedForm(schema, {
     defaultValues: {
@@ -119,10 +118,6 @@ export function OperationEditor({
         <form
           className="flex min-h-0 flex-col gap-4"
           onSubmit={form.handleSubmit((values) => {
-            if (!category) {
-              setCategoryError(true)
-              return
-            }
             save({
               id: operation?.id ?? crypto.randomUUID(),
               kind,
@@ -170,16 +165,9 @@ export function OperationEditor({
               choice={category}
               favorites={favorites[kind]}
               toggleFavorite={(value) => toggleFavorite(kind, value)}
-              change={(value) => {
-                setCategory(value)
-                setCategoryError(false)
-              }}
+              change={setCategory}
+              optional
             />
-            {categoryError && (
-              <p role="alert" className="text-danger">
-                {t('requiredCategory')}
-              </p>
-            )}
             {kind === 'expense' ? (
               <ChoicePicker
                 label={t('shop')}
@@ -240,9 +228,16 @@ export function OperationEditor({
                 <Input {...form.register('note')} />
               </Label>
             </Disclosure>
-            <Label className="grid gap-1.5">
-              {t('chooseFiles')}
+            <div className="relative grid justify-items-center gap-1 rounded-lg border border-dashed border-line-strong bg-muted/40 px-4 py-4 text-center shadow-xs hover:bg-muted focus-within:ring-2 focus-within:ring-ring">
+              <UploadCloudIcon aria-hidden="true" className="size-5 text-muted-foreground" />
+              <Label htmlFor={id + '-files'}>{t('chooseFiles')}</Label>
+              <p id={id + '-file-hint'} className="text-xs text-muted-foreground">
+                {t('fileHint')}
+              </p>
               <Input
+                id={id + '-files'}
+                aria-describedby={id + '-file-hint'}
+                className="absolute inset-0 h-full cursor-pointer opacity-0"
                 type="file"
                 multiple
                 accept="image/*,application/pdf"
@@ -251,10 +246,13 @@ export function OperationEditor({
                   event.currentTarget.value = ''
                 }}
               />
-            </Label>
+            </div>
             <ul className="space-y-1">
               {files.map((file, index) => (
-                <li key={file.url} className="flex items-center gap-2">
+                <li
+                  key={file.url}
+                  className="flex items-center gap-2 rounded-md border border-line-soft bg-muted/40 px-3 py-1.5"
+                >
                   <PaperclipIcon aria-hidden="true" className="size-4 shrink-0" />
                   <a
                     href={file.url}

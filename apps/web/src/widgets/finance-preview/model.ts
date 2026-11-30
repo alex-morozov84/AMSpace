@@ -8,7 +8,7 @@ export type Operation = {
   kind: Kind
   at: string
   amount: number
-  category: Choice
+  category?: Choice
   merchant?: Choice
   description?: string
   account?: string
@@ -43,7 +43,7 @@ export function totals(rows: Operation[]) {
 export const balanceTotal = (point: Point) =>
   Object.values(point.balances).reduce((a, b) => a + b, 0)
 export const categoryLabel = (row: Operation) =>
-  row.category.mode === 'review' ? 'needsReview' : row.category.value
+  !row.category || row.category.mode === 'review' ? 'needsReview' : row.category.value
 export const money = (amount: number, locale: string) =>
   new Intl.NumberFormat(locale, {
     style: 'currency',
@@ -55,7 +55,15 @@ export const dateLabel = (date: string, locale: string) =>
   new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(
     new Date(date + 'T00:00Z')
   )
+export const numericDate = (date: string, locale: string) =>
+  new Intl.DateTimeFormat(locale, {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(date + 'T00:00Z'))
+export const tripDates = (trip: Trip, locale: string) =>
+  numericDate(trip.start, locale) + ' - ' + numericDate(trip.end, locale)
 export const momentLabel = (at: string, locale: string) =>
   dateLabel(at.slice(0, 10), locale) + ' / ' + at.slice(11, 16)
-export const tripLabel = (trip: Trip, locale: string) =>
-  trip.name + ' / ' + dateLabel(trip.start, locale) + ' - ' + dateLabel(trip.end, locale)
+export const tripLabel = (trip: Trip, locale: string) => trip.name + ' / ' + tripDates(trip, locale)
