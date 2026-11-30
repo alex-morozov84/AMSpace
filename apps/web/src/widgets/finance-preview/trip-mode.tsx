@@ -77,7 +77,7 @@ export function TripModeNotice({
       {active && expired && <p className="text-sm text-muted-foreground">{t('tripModeExpired')}</p>}
       <Button
         variant="outline"
-        className="justify-self-start max-sm:h-11"
+        className="w-full max-sm:h-11 sm:w-auto sm:justify-self-start"
         onClick={() => change(active ? '' : trip.id)}
       >
         {t(active ? 'disableTripMode' : 'enableTripMode')}

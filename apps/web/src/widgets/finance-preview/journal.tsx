@@ -49,7 +49,14 @@ export function Metrics({ rows }: { rows: Operation[] }) {
   )
 }
 
-export function JournalTable({ rows, accounts, trips, edit, group }: TableProps) {
+export function JournalTable({
+  rows,
+  accounts,
+  trips,
+  edit,
+  group,
+  inset,
+}: TableProps & { inset?: boolean }) {
   const t = useTranslations('financePreview')
   if (!rows.length)
     return (
@@ -76,7 +83,11 @@ export function JournalTable({ rows, accounts, trips, edit, group }: TableProps)
     }
   }
   return (
-    <DataTableSurface>
+    <DataTableSurface
+      className={
+        inset ? undefined : 'max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0 max-sm:shadow-none'
+      }
+    >
       <Table>
         <TableHeader>
           <TableRow>
@@ -181,8 +192,8 @@ function TripRows({
             }
           >
             <div className="min-h-0 overflow-hidden">
-              <div className="border-s-2 border-selection/60 bg-selection/5 p-2">
-                <JournalTable rows={rows} accounts={accounts} trips={trips} edit={edit} />
+              <div className="border-s-2 border-selection/60 bg-selection/5 p-1 sm:p-2">
+                <JournalTable rows={rows} accounts={accounts} trips={trips} edit={edit} inset />
               </div>
             </div>
           </div>

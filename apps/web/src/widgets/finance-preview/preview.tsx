@@ -134,7 +134,7 @@ export function FinancePreview() {
   }
 
   return (
-    <div className="finance-preview space-y-4">
+    <div className="finance-preview space-y-4 max-sm:-mx-2">
       {!showJournal && (
         <div className="grid min-h-[65dvh] place-items-center pt-12 sm:hidden">
           <div className="grid w-full max-w-72 gap-3">

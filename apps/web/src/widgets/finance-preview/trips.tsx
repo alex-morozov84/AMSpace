@@ -70,7 +70,7 @@ export function TripsPanel({
           </div>
           <Button
             variant="outline"
-            className="self-start max-sm:h-11"
+            className="w-full self-start max-sm:h-11 sm:w-auto"
             disabled={!tripModeReady}
             onClick={() => changeTripMode(activeTrip === trip.id ? '' : trip.id)}
           >
