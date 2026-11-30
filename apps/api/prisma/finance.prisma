@@ -20,6 +20,7 @@ model FinanceOperation {
   receiptLinks String[]             @default([])
   tripId       String?              @db.Uuid
   trip         FinanceTrip?         @relation(fields: [ownerId, tripId], references: [ownerId, id], onDelete: NoAction)
+  attachments  FinanceAttachment[]
   owner        User                 @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 
   @@id([ownerId, id])
@@ -97,5 +98,41 @@ model FinanceTrip {
   @@id([ownerId, id])
   @@index([ownerId, start(sort: Desc), id])
   @@map("trips")
+  @@schema("finance")
+}
+
+model FinanceAttachment {
+  ownerId       String
+  operationId   String           @db.Uuid
+  id            String           @db.Uuid
+  name          String
+  contentType   String
+  sizeBytes     Int
+  contentHash   String           @db.Char(64)
+  storageKey    String           @unique
+  state         FinanceAttachmentState @default(pending)
+  createdAt     DateTime         @default(now())
+  operation     FinanceOperation @relation(fields: [ownerId, operationId], references: [ownerId, id], onDelete: Cascade)
+
+  @@id([ownerId, operationId, id])
+  @@index([state, createdAt])
+  @@map("attachments")
+  @@schema("finance")
+}
+
+enum FinanceAttachmentState {
+  pending
+  ready
+  deleting
+
+  @@schema("finance")
+}
+
+model FinanceAttachmentRemoval {
+  storageKey String   @id
+  removedAt  DateTime @default(now())
+
+  @@index([removedAt])
+  @@map("attachment_removals")
   @@schema("finance")
 }

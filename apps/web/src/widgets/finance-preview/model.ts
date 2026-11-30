@@ -2,7 +2,14 @@ import fixture from './fixture.json'
 
 export type Kind = 'expense' | 'income'
 export type Choice = { value: string; mode?: 'create' | 'review' }
-export type Attachment = { name: string; url: string; type?: string; size?: number }
+export type Attachment = {
+  name: string
+  url: string
+  type?: string
+  size?: number
+  id?: string
+  file?: File
+}
 export type Operation = {
   id: string
   kind: Kind

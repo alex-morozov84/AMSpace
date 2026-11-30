@@ -90,6 +90,10 @@
     "previousAmount": "Прошлый остаток: {amount}",
     "balanceDelta": "Изменение: {amount}",
     "chooseFiles": "Прикрепить файлы",
+    "attachmentRemoved": "Вложение удалено",
+    "privateFileHint": "Фото JPEG, PNG, WebP или PDF. До 5 файлов на операцию, до 10 МБ каждый.",
+    "tooManyAttachments": "Можно прикрепить до 5 файлов.",
+    "attachmentTooLarge": "Размер файла превышает 10 МБ.",
     "attachmentDetails": "{type} · {size}",
     "previewFile": "Посмотреть {name}",
     "downloadAttachment": "Скачать файл",
@@ -1667,6 +1671,10 @@
         "details": "Подробности:"
       },
       "jobs": {
+        "finance-attachment-cleanup": {
+          "name": "Очистка вложений «Финансов»",
+          "purpose": "Удаляет приватные файлы после удаления вложения или операции."
+        },
         "mfa-retention": {
           "name": "Очистка MFA",
           "purpose": "Удаляет истёкшие черновики MFA и устаревшие записи сессий ограниченными порциями."

@@ -1,8 +1,11 @@
 import { Module } from '@nestjs/common'
 
+import { StorageModule } from '../../infrastructure/storage/index.js'
 import { PrismaModule } from '../../prisma/index.js'
 import { OrganizationsModule } from '../organizations/organizations.module.js'
 
+import { FinanceAttachmentsController } from './finance-attachments.controller.js'
+import { FinanceAttachmentsService } from './finance-attachments.service.js'
 import { FinanceBalancesController } from './finance-balances.controller.js'
 import { FinanceBalancesService } from './finance-balances.service.js'
 import { FinanceComparisonService } from './finance-comparison.service.js'
@@ -13,14 +16,20 @@ import { FinanceTripsController } from './finance-trips.controller.js'
 import { FinanceTripsService } from './finance-trips.service.js'
 
 @Module({
-  imports: [PrismaModule, OrganizationsModule],
-  controllers: [FinanceOperationsController, FinanceBalancesController, FinanceTripsController],
+  imports: [PrismaModule, OrganizationsModule, StorageModule],
+  controllers: [
+    FinanceOperationsController,
+    FinanceBalancesController,
+    FinanceTripsController,
+    FinanceAttachmentsController,
+  ],
   providers: [
     FinanceOperationsService,
     FinanceBalancesService,
     FinanceComparisonService,
     FinanceSessionService,
     FinanceTripsService,
+    FinanceAttachmentsService,
   ],
 })
 export class FinanceModule {}

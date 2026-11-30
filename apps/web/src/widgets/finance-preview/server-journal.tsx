@@ -25,6 +25,8 @@ import { Skeleton } from '@/shared/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs'
 import { toast } from '@/shared/ui/toast'
 
+import { useAttachmentUrls } from './attachment-urls'
+import { attachmentQueryKey, uploadAttachment } from './attachments-api'
 import { type EditorState, OperationEditor } from './editor'
 import { JournalTable } from './journal'
 import {
@@ -39,6 +41,7 @@ import type { Kind, Operation } from './model'
 import { FinanceQuickEntry } from './quick-entry'
 import { ServerBalance } from './server-balance'
 import { ServerTrips, tripsKey, useServerTripMode, useServerTrips } from './server-trips'
+import { StoredAttachments } from './stored-attachments'
 
 export function FinanceJournal() {
   const me = useCurrentUser()
@@ -56,6 +59,9 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
   const t = useTranslations('financePreview')
   const client = useQueryClient()
   const [editor, setEditor] = useState<EditorState>()
+  const [fileError, setFileError] = useState<unknown>()
+  const [uploadedIds, setUploadedIds] = useState<string[]>([])
+  const urls = useAttachmentUrls([], Boolean(editor))
   const [showJournal, setShowJournal] = useState(false)
   const key = [...financeKey(owner), 'operations'] as const
   const journal = useInfiniteQuery({
@@ -70,12 +76,28 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
   const mode = useServerTripMode(trips)
   const mutation = useMutation({
     mutationFn: async (command: { row: Operation; editing: boolean } | { id: string }) => {
-      if ('row' in command) return saveOperation(owner, command.row, command.editing)
-      await deleteOperation(owner, command.id)
+      if (!('row' in command)) {
+        await deleteOperation(owner, command.id)
+        return
+      }
+      const saved = await saveOperation(owner, command.row, command.editing)
+      let error: unknown
+      const uploaded: string[] = []
+      for (const attachment of command.row.files) {
+        if (!attachment.file || !attachment.id) continue
+        try {
+          await uploadAttachment(owner, saved.id, attachment.id, attachment.file)
+          uploaded.push(attachment.id)
+        } catch (failure) {
+          error ??= failure
+        }
+      }
+      return { saved, error, uploaded }
     },
     onMutate: () => captureQuerySession(client),
-    onSuccess: (saved, command, captured) => {
+    onSuccess: (result, command, captured) => {
       if (!isCurrentQuerySession(client, captured)) return
+      const saved = result?.saved
       if (saved && 'row' in command && command.editing) {
         client.setQueryData<InfiniteData<FinanceOperationList>>(
           key,
@@ -91,7 +113,11 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
             }
         )
       }
-      setEditor(undefined)
+      if (saved) void client.invalidateQueries({ queryKey: attachmentQueryKey(owner, saved.id) })
+      setFileError(result?.error)
+      if (result?.uploaded.length) setUploadedIds((prior) => [...prior, ...result.uploaded])
+      if (result?.error && saved) setEditor({ kind: saved.kind, operation: asJournalRow(saved) })
+      else setEditor(undefined)
       toast.add({ type: 'success', title: t('row' in command ? 'saved' : 'deleted') })
       void client.invalidateQueries({ queryKey: key })
       void client.invalidateQueries({ queryKey: tripsKey(owner) })
@@ -101,6 +127,8 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
   const rows = journal.data?.pages.flatMap((page) => page.items.map(asJournalRow)) ?? []
   function open(kind: Kind, operation?: Operation, trip?: string) {
     mutation.reset()
+    setFileError(undefined)
+    setUploadedIds([])
     setEditor({
       kind,
       operation,
@@ -184,6 +212,15 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
         <OperationEditor
           state={editor}
           initialAt={moscowMinute(new Date())}
+          serverFiles
+          uploadedIds={uploadedIds}
+          createAttachment={(file) => ({ ...urls.create(file), id: crypto.randomUUID(), file })}
+          discardAttachment={urls.discard}
+          storedAttachments={
+            editor.operation && (
+              <StoredAttachments owner={owner} operationId={editor.operation.id} />
+            )
+          }
           accounts={[]}
           trips={trips}
           catalogs={{ expense: [], income: [], merchant: [] }}
@@ -193,7 +230,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
           save={(row) => mutation.mutate({ row, editing: Boolean(editor.operation) })}
           remove={(id) => mutation.mutate({ id })}
           pending={mutation.isPending}
-          error={mutation.error}
+          error={mutation.error ?? fileError}
         />
       )}
     </div>

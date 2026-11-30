@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react'
 import { useFormState, useWatch } from 'react-hook-form'
 import { useLocale, useTranslations } from 'next-intl'
+import { FINANCE_ATTACHMENT_COUNT_LIMIT, FINANCE_ATTACHMENT_MAX_BYTES } from '@amcore/shared'
 import { UploadCloudIcon } from 'lucide-react'
 import { z } from 'zod'
 
@@ -68,6 +69,9 @@ export function OperationEditor({
   remove,
   createAttachment,
   discardAttachment,
+  storedAttachments,
+  serverFiles = false,
+  uploadedIds,
   initialAt,
   pending = false,
   error,
@@ -83,6 +87,9 @@ export function OperationEditor({
   remove?: (id: string) => void
   createAttachment?: (file: File) => Attachment
   discardAttachment?: (url: string) => void
+  storedAttachments?: React.ReactNode
+  serverFiles?: boolean
+  uploadedIds?: readonly string[]
   initialAt?: string
   pending?: boolean
   error?: unknown
@@ -97,7 +104,9 @@ export function OperationEditor({
   const [merchant, setMerchant] = useState<Choice | undefined>(operation?.merchant)
   const [receiptLinks, setReceiptLinks] = useState(operation?.receiptLinks ?? [])
   const [linkDraft, setLinkDraft] = useState('')
-  const [files, setFiles] = useState(operation?.files ?? [])
+  const [fileIssue, setFileIssue] = useState<'tooManyAttachments' | 'attachmentTooLarge'>()
+  const [draftFiles, setFiles] = useState(operation?.files ?? [])
+  const files = draftFiles.filter((file) => !file.id || !uploadedIds?.includes(file.id))
   const [account, setAccount] = useState(operation?.account ?? '')
   const [trip, setTrip] = useState(operation?.trip ?? state.trip ?? '')
   const [confirm, setConfirm] = useState(false)
@@ -117,7 +126,17 @@ export function OperationEditor({
   const amount = form.register('amount')
   function attach(list: FileList | null) {
     if (!list || !createAttachment) return
-    const additions = Array.from(list, createAttachment)
+    setFileIssue(undefined)
+    const chosen = Array.from(list)
+    if (serverFiles && files.length + chosen.length > FINANCE_ATTACHMENT_COUNT_LIMIT) {
+      setFileIssue('tooManyAttachments')
+      return
+    }
+    if (serverFiles && chosen.some((file) => file.size > FINANCE_ATTACHMENT_MAX_BYTES)) {
+      setFileIssue('attachmentTooLarge')
+      return
+    }
+    const additions = chosen.map(createAttachment)
     setFiles((current) => [...current, ...additions])
   }
   return (
@@ -134,7 +153,9 @@ export function OperationEditor({
       >
         <DialogHeader>
           <DialogTitle>{t(kind)}</DialogTitle>
-          <DialogDescription>{t(createAttachment ? 'demo' : 'journalEntryHint')}</DialogDescription>
+          <DialogDescription>
+            {t(createAttachment && !serverFiles ? 'demo' : 'journalEntryHint')}
+          </DialogDescription>
         </DialogHeader>
         <form
           className="flex min-h-0 flex-col gap-4"
@@ -151,7 +172,7 @@ export function OperationEditor({
               note: values.note.trim(),
               account,
               trip,
-              receiptLinks: createAttachment ? undefined : receiptLinks,
+              receiptLinks: createAttachment && !serverFiles ? undefined : receiptLinks,
               files,
             })
           })}
@@ -258,7 +279,7 @@ export function OperationEditor({
                 <UploadCloudIcon aria-hidden="true" className="size-5 text-muted-foreground" />
                 <Label htmlFor={id + '-files'}>{t('chooseFiles')}</Label>
                 <p id={id + '-file-hint'} className="text-xs text-muted-foreground">
-                  {t('fileHint')}
+                  {t(serverFiles ? 'privateFileHint' : 'fileHint')}
                 </p>
                 <Input
                   id={id + '-files'}
@@ -266,7 +287,11 @@ export function OperationEditor({
                   className="absolute inset-0 h-full cursor-pointer opacity-0"
                   type="file"
                   multiple
-                  accept="image/*,application/pdf"
+                  accept={
+                    serverFiles
+                      ? 'image/jpeg,image/png,image/webp,application/pdf'
+                      : 'image/*,application/pdf'
+                  }
                   onChange={(event) => {
                     attach(event.currentTarget.files)
                     event.currentTarget.value = ''
@@ -274,8 +299,14 @@ export function OperationEditor({
                 />
               </div>
             )}
+            {fileIssue && (
+              <p role="alert" className="text-sm text-danger">
+                {t(fileIssue)}
+              </p>
+            )}
             <Attachments files={files} remove={setPendingFile} />
-            {!createAttachment && (
+            {storedAttachments}
+            {(!createAttachment || serverFiles) && (
               <ReceiptLinksEditor
                 links={receiptLinks}
                 change={setReceiptLinks}

@@ -201,7 +201,7 @@ describe('Organization establishment (e2e)', () => {
       description: null,
       note: null,
     }
-    const add = (credential: string, operation = input) =>
+    const add = (credential: string, operation: object = input) =>
       http().post(operations).auth(credential, { type: 'bearer' }).send(operation)
     const first = await add(guestToken).expect(201)
     expect(first.body).toEqual({ ...input, tripId: null, occurredAt: '2026-11-30T09:00:00.000Z' })
@@ -360,6 +360,42 @@ describe('Organization establishment (e2e)', () => {
           { ...trip, expenseMinor: '1234' },
         ],
       })
+
+    const file = Buffer.from('%PDF-1.7\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n', 'latin1')
+    const attachments = operations + '/' + linked.id + '/attachments'
+    const attachmentId = randomUUID()
+    const attachment = attachments + '/' + attachmentId
+    const upload = (credential: string, bytes: Buffer) =>
+      http()
+        .put(attachment)
+        .auth(credential, { type: 'bearer' })
+        .attach('file', bytes, 'receipt.pdf')
+    await upload(token, file).expect(404)
+    await upload(guestToken, Buffer.from('fake PDF')).expect(400)
+    const savedAttachment = {
+      id: attachmentId,
+      name: 'receipt.pdf',
+      contentType: 'application/pdf',
+      sizeBytes: file.length,
+    }
+    await upload(guestToken, file).expect(200, savedAttachment)
+    await upload(guestToken, file).expect(200, savedAttachment)
+    await upload(guestToken, Buffer.concat([file, Buffer.from('changed')])).expect(409)
+    await http()
+      .get(attachments)
+      .auth(guestToken, { type: 'bearer' })
+      .expect(200, { items: [savedAttachment] })
+    await http().get(attachment).auth(token, { type: 'bearer' }).expect(404)
+    const download = await http()
+      .get(attachment)
+      .auth(guestToken, { type: 'bearer' })
+      .responseType('blob')
+      .expect(200)
+    expect(download.headers['content-disposition']).toContain('attachment')
+    expect(download.body).toEqual(file)
+    await http().delete(attachment).auth(guestToken, { type: 'bearer' }).expect(204)
+    await http().get(attachment).auth(guestToken, { type: 'bearer' }).expect(404)
+    await upload(guestToken, file).expect(404)
 
     await db.memberRole.deleteMany({ where: { memberId: member.id, roleId } })
     await list(guestToken).expect(403)

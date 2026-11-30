@@ -260,6 +260,19 @@ const EXPECTED: Record<string, Expected> = {
   'put /finance/balances/snapshot': { status: '200', kind: 'json' },
   'get /finance/trips': { status: '200', kind: 'json' },
   'put /finance/trips': { status: '200', kind: 'json' },
+  'get /finance/operations/{operationId}/attachments': { status: '200', kind: 'json' },
+  'put /finance/operations/{operationId}/attachments/{attachmentId}': {
+    status: '200',
+    kind: 'json',
+  },
+  'get /finance/operations/{operationId}/attachments/{attachmentId}': {
+    status: '200',
+    kind: 'binary',
+  },
+  'delete /finance/operations/{operationId}/attachments/{attachmentId}': {
+    status: '204',
+    kind: 'none',
+  },
   'get /finance/operations': { status: '200', kind: 'json' },
   'post /finance/operations': { status: '201', kind: 'json' },
   'patch /finance/operations/{id}': { status: '200', kind: 'json' },
@@ -1620,10 +1633,11 @@ describe('OpenAPI success surface (e2e)', () => {
     )
   })
 
-  it('documents a multipart/form-data request body with a binary file field for both upload operations', () => {
+  it('documents a multipart/form-data request body with a binary file field for the upload operations', () => {
     const MULTIPART_UPLOADS = [
       'post /auth/me/avatar',
       'post /ai/conversations/{id}/artifacts',
+      'put /finance/operations/{operationId}/attachments/{attachmentId}',
     ] as const
 
     interface RequestBodyLike {

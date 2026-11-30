@@ -83,6 +83,11 @@ const EVERY_30S = {
 } as const
 const EVERY_MIN = { kind: 'cron', expression: CronExpression.EVERY_MINUTE, timeZone: null } as const
 
+export const FINANCE_ATTACHMENT_CLEANUP_JOB = frequent(
+  'finance-attachment-cleanup',
+  EVERY_MIN,
+  MINUTE
+)
 export const NOTIFICATION_RECOVERY_JOB = frequent('notification-recovery', EVERY_30S, 30_000)
 export const AI_RUN_RECOVERY_JOB = frequent('ai-run-recovery', EVERY_30S, 30_000)
 export const AI_APPROVAL_EXPIRY_JOB = frequent('ai-approval-expiry', EVERY_MIN, MINUTE)
@@ -109,6 +114,7 @@ export const BACKGROUND_CONTROL_JOB = frequent(
 /** The only inventory. The Console, the recorder and the contract test all read this list. */
 export const SCHEDULED_JOBS: readonly ScheduledJobDefinition[] = Object.freeze([
   CLEANUP_JOB,
+  FINANCE_ATTACHMENT_CLEANUP_JOB,
   INVITATION_RETENTION_JOB,
   NOTIFICATION_RETENTION_JOB,
   GEOIP_UPDATE_JOB,

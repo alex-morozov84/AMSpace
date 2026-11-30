@@ -90,6 +90,10 @@
     "previousAmount": "Previous: {amount}",
     "balanceDelta": "Change: {amount}",
     "chooseFiles": "Attach files",
+    "attachmentRemoved": "Attachment removed",
+    "privateFileHint": "JPEG, PNG, WebP photos or PDFs. Up to 5 files per operation, 10 MB each.",
+    "tooManyAttachments": "You can attach up to 5 files.",
+    "attachmentTooLarge": "The file exceeds 10 MB.",
     "attachmentDetails": "{type} · {size}",
     "previewFile": "Preview {name}",
     "downloadAttachment": "Download file",
@@ -1667,6 +1671,10 @@
         "details": "Details:"
       },
       "jobs": {
+        "finance-attachment-cleanup": {
+          "name": "Finance attachment cleanup",
+          "purpose": "Removes private files queued after deletion."
+        },
         "mfa-retention": {
           "name": "MFA cleanup",
           "purpose": "Removes expired MFA drafts and retained session records in bounded batches."

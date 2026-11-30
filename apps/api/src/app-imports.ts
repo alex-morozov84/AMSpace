@@ -200,6 +200,9 @@ export const webImports: Imports = [
  */
 export function workerImports(): Imports {
   return [
+    import('./core/finance/finance-attachments-worker.module.js').then(
+      ({ FinanceAttachmentsWorkerModule }) => ({ module: FinanceAttachmentsWorkerModule })
+    ),
     import('./core/auth/mfa/mfa-maintenance.module.js').then(({ MfaMaintenanceModule }) => ({
       module: MfaMaintenanceModule,
     })),

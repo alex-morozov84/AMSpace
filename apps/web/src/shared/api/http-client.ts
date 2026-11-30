@@ -38,7 +38,8 @@ async function safeJson(response: Response): Promise<ApiErrorResponse | undefine
 async function request<T>(
   path: string,
   init: RequestInit,
-  onResponseHeaders?: (headers: Headers) => void
+  onResponseHeaders?: (headers: Headers) => void,
+  decode: (response: Response) => Promise<T> = (response) => response.json() as Promise<T>
 ): Promise<T> {
   let response: Response
   try {
@@ -62,7 +63,7 @@ async function request<T>(
     return undefined as T
   }
 
-  return (await response.json()) as T
+  return decode(response)
 }
 
 function jsonInit(method: string, body?: unknown): RequestInit {
@@ -140,6 +141,21 @@ export const apiClient = {
   },
   delete: <T>(path: string, options?: { headers?: Record<string, string> }): Promise<T> =>
     request<T>(path, { method: 'DELETE', headers: options?.headers }),
+  getBlob: (
+    path: string,
+    options?: { headers?: Record<string, string>; signal?: AbortSignal }
+  ): Promise<Blob> =>
+    request(
+      path,
+      { method: 'GET', headers: options?.headers, signal: options?.signal },
+      undefined,
+      (response) => response.blob()
+    ),
+  putForm: <T>(
+    path: string,
+    body: FormData,
+    options?: { headers?: Record<string, string> }
+  ): Promise<T> => request<T>(path, { ...formInit('PUT', body), headers: options?.headers }),
   postForm: <T>(path: string, body: FormData): Promise<T> =>
     request<T>(path, formInit('POST', body)),
 }
