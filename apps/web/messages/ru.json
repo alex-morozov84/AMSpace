@@ -1,5 +1,17 @@
 {
   "financePreview": {
+    "offlineTitle": "Финансы без сети",
+    "offlineIntro": "Запиши расход или доход. Приложение отправит запись при следующем подключении.",
+    "offlineUntrusted": "Подключись к сети и открой «Финансы» на этом устройстве.",
+    "offlineSaved": "Запись сохранена на устройстве",
+    "offlineLocalError": "Запись не сохранилась. Введённые данные остались в форме.",
+    "offlineTryOnline": "Попробовать открыть «Финансы»",
+    "offlinePending": "Записи ждут отправки",
+    "offlineSync": "Отправить записи",
+    "offlineSyncError": "Не все записи удалось отправить. Попробуй ещё раз.",
+    "offlineLogoutTitle": "Удалить неотправленные записи?",
+    "offlineLogoutDescription": "После выхода записи и файлы с этого устройства будут удалены.",
+    "offlineLogoutConfirm": "Удалить и выйти",
     "chooseDate": "Выбрать дату",
     "chosenDates": "{from} – {to}",
     "chooseDates": "Выбрать даты",

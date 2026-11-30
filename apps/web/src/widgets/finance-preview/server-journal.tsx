@@ -12,6 +12,7 @@ import {
 } from '@tanstack/react-query'
 
 import { useCurrentUser } from '@/entities/user'
+import { ApiNetworkError } from '@/shared/api'
 import { ClientErrorCode, ClientStateError } from '@/shared/api/error-codes'
 import {
   captureQuerySession,
@@ -43,6 +44,7 @@ import {
   saveOperation,
 } from './journal-api'
 import type { Kind, Operation } from './model'
+import { persistOfflineOperation, useFinanceOffline } from './offline-operations'
 import { FinanceQuickEntry } from './quick-entry'
 import { ServerBalance } from './server-balance'
 import { ServerExport } from './server-export'
@@ -66,6 +68,7 @@ export function FinanceJournal() {
 function OwnedJournal({ owner }: { owner: QueryOwner }) {
   const t = useTranslations('financePreview')
   const client = useQueryClient()
+  const offline = useFinanceOffline(owner)
   const [editor, setEditor] = useState<EditorState>()
   const [fileError, setFileError] = useState<unknown>()
   const [uploadedIds, setUploadedIds] = useState<string[]>([])
@@ -108,7 +111,14 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
         await deleteOperation(owner, command.id)
         return
       }
-      const saved = await saveOperation(owner, command.row, command.editing)
+      let saved
+      try {
+        saved = await saveOperation(owner, command.row, command.editing)
+      } catch (error) {
+        if (command.editing || !(error instanceof ApiNetworkError)) throw error
+        await persistOfflineOperation(owner, command.row)
+        return { local: true as const }
+      }
       let error: unknown
       const uploaded: string[] = []
       for (const attachment of command.row.files) {
@@ -120,11 +130,28 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
           error ??= failure
         }
       }
+      if (!command.editing && error instanceof ApiNetworkError) {
+        await persistOfflineOperation(
+          owner,
+          {
+            ...command.row,
+            files: command.row.files.filter(({ id }) => !id || !uploaded.includes(id)),
+          },
+          true
+        )
+        return { local: true as const }
+      }
       return { saved, error, uploaded }
     },
     onMutate: () => captureQuerySession(client),
     onSuccess: (result, command, captured) => {
       if (!isCurrentQuerySession(client, captured)) return
+      if (result && 'local' in result && result.local) {
+        setEditor(undefined)
+        toast.add({ type: 'success', title: t('offlineSaved') })
+        offline.retry()
+        return
+      }
       const saved = result?.saved
       if (saved && 'row' in command && command.editing) {
         client.setQueryData<InfiniteData<FinanceOperationList>>(
@@ -166,6 +193,21 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
   }
   return (
     <div className="finance-preview space-y-4 max-sm:-mx-2">
+      {(offline.pending > 0 || offline.failed) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
+          <p role="status">
+            {t(offline.failed ? 'offlineSyncError' : 'offlinePending')} · {offline.pending}
+          </p>
+          <Button
+            variant="outline"
+            type="button"
+            disabled={offline.sending}
+            onClick={offline.retry}
+          >
+            {t('offlineSync')}
+          </Button>
+        </div>
+      )}
       {!showJournal && (
         <FinanceQuickEntry open={open} showMenu={() => setShowJournal(true)} notice={mode.notice} />
       )}

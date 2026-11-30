@@ -489,6 +489,12 @@ return to quick entry, and save an expense. Reopen the trip to see that expense
 and its contribution to the total. Create a second trip with the same name and
 different dates to check that it has its own total.
 
+To check offline finance entry, open **Finance** while online. Disable the
+connection, close the page, then reopen the portal on the same device. Enter an
+expense with sample files, close the page again and reopen it offline. Verify
+the saved amount and files. Restore the connection and open **Finance** to sync
+the queue. Check that the journal contains one operation and the original files.
+
 ## What an agent gives the reviewer
 
 Manual preview always uses `demo.user@preview.amcore.test` (USER) and

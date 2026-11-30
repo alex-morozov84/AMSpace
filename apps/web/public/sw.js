@@ -1,7 +1,21 @@
-const CACHE_NAME = 'amcore-v2'
+importScripts('/finance-offline-db.js')
+
+const CACHE_NAME = 'amcore-v3'
 
 // Assets to cache on install
 const STATIC_ASSETS = ['/icons/icon-192x192.png', '/icons/icon-512x512.png']
+const OFFLINE_ASSETS = ['/finance-offline-shell.js', '/finance-offline.css']
+const FINANCE_PATH = /^(.*)\/apps\/finance\/?$/
+const OFFLINE_ACTIONS = new Set([
+  'active',
+  'trust',
+  'list',
+  'enqueue',
+  'replace',
+  'remove',
+  'pending',
+  'logout',
+])
 
 // Install event - cache static assets
 self.addEventListener('install', (event) => {
@@ -25,6 +39,46 @@ self.addEventListener('activate', (event) => {
   self.clients.claim()
 })
 
+async function warmFinanceShell(client) {
+  const match = new URL(client.url).pathname.match(FINANCE_PATH)
+  if (!match) throw new Error('not-finance')
+  const shell = match[1] + '/finance-offline'
+  const cache = await caches.open(CACHE_NAME)
+  const cached = await Promise.all([shell, ...OFFLINE_ASSETS].map((path) => cache.match(path)))
+  if (!cached.every(Boolean)) await cache.addAll([shell, ...OFFLINE_ASSETS])
+  return shell
+}
+
+self.addEventListener('message', (event) => {
+  const { scope, command, args } = event.data ?? {}
+  const port = event.ports[0]
+  if (
+    scope !== 'finance-offline' ||
+    !port ||
+    !event.source ||
+    new URL(event.source.url).origin !== self.location.origin
+  )
+    return
+  event.waitUntil(
+    (async () => {
+      try {
+        if (!OFFLINE_ACTIONS.has(command)) throw new Error('unknown-command')
+        const parameters =
+          command === 'trust'
+            ? { ...args, shell: await warmFinanceShell(event.source) }
+            : (args ?? {})
+        const value = await self.financeOfflineDb[command](parameters)
+        port.postMessage({ ok: true, value })
+      } catch (error) {
+        port.postMessage({
+          ok: false,
+          code: error.message === 'not-trusted' ? 'not-trusted' : 'storage-failed',
+        })
+      }
+    })()
+  )
+})
+
 // Only public install icons have an offline fallback. Documents, RSC, API and
 // Next build assets stay on the network so cached old code cannot revive a tab.
 self.addEventListener('fetch', (event) => {
@@ -32,7 +86,29 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return
 
   const url = new URL(event.request.url)
-  if (url.origin !== self.location.origin || !STATIC_ASSETS.includes(url.pathname)) return
+  if (url.origin !== self.location.origin) return
+  const finance = url.pathname.match(FINANCE_PATH)
+  const portalEntry = url.pathname === '/' || /^\/[^/]+\/?$/.test(url.pathname)
+  if (event.request.mode === 'navigate' && (finance || portalEntry)) {
+    event.respondWith(
+      fetch(event.request).catch(async () => {
+        const shell = finance
+          ? finance[1] + '/finance-offline'
+          : await self.financeOfflineDb.shell()
+        if (
+          !shell ||
+          (!finance &&
+            url.pathname !== '/' &&
+            url.pathname.replace(/\/$/, '') + '/finance-offline' !== shell)
+        ) {
+          return Response.error()
+        }
+        return (await caches.match(shell)) ?? Response.error()
+      })
+    )
+    return
+  }
+  if (!STATIC_ASSETS.includes(url.pathname) && !OFFLINE_ASSETS.includes(url.pathname)) return
 
   event.respondWith(
     fetch(event.request)

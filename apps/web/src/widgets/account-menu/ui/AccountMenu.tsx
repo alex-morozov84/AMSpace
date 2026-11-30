@@ -27,7 +27,11 @@ import { ProfileDialog } from './ProfileDialog'
  */
 export function AccountMenu({
   logoutOptions,
+  requestLogout,
+  logoutDisabled,
 }: {
+  requestLogout?: (proceed: () => void) => void
+  logoutDisabled?: boolean
   logoutOptions?: { submit(contextSession?: string): Promise<unknown>; loginHref: string }
 } = {}) {
   const t = useTranslations('account')
@@ -69,8 +73,12 @@ export function AccountMenu({
             {t('profile')}
           </DropdownMenuItem>
           <DropdownMenuItem
-            onClick={() => logout.mutate(data?.contextSession)}
-            disabled={logout.isPending}
+            onClick={() => {
+              const proceed = () => logout.mutate(data?.contextSession)
+              if (requestLogout) requestLogout(proceed)
+              else proceed()
+            }}
+            disabled={logout.isPending || logoutDisabled}
           >
             <LogOut className="size-4" />
             {tAuth('logout')}

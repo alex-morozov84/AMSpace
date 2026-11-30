@@ -1,0 +1,62 @@
+:root {
+  color-scheme: light dark;
+  font:
+    16px system-ui,
+    sans-serif;
+  --accent: #6d28d9;
+}
+
+body {
+  margin: 0;
+}
+main {
+  margin: auto;
+  max-width: 34rem;
+  padding: 1.5rem;
+}
+form {
+  display: grid;
+  gap: 1rem;
+}
+form[hidden] {
+  display: none;
+}
+label {
+  display: grid;
+  gap: 0.375rem;
+}
+input,
+textarea,
+button {
+  box-sizing: border-box;
+  font: inherit;
+  max-width: 100%;
+}
+input,
+textarea,
+button {
+  min-height: 2.75rem;
+  border: 1px solid GrayText;
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.75rem;
+}
+button {
+  background: var(--accent);
+  color: white;
+  cursor: pointer;
+}
+.actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+form[aria-busy='true'] {
+  opacity: 0.7;
+}
+a,
+li {
+  overflow-wrap: anywhere;
+}
+[role='alert'] {
+  color: light-dark(#a21c15, #f8a69e);
+}

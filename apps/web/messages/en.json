@@ -1,5 +1,17 @@
 {
   "financePreview": {
+    "offlineTitle": "Finance offline",
+    "offlineIntro": "Enter an expense or income. The app will send it after you reconnect.",
+    "offlineUntrusted": "Connect to the internet and open Finance on this device.",
+    "offlineSaved": "Saved on this device",
+    "offlineLocalError": "The operation was not saved. Your input is still in the form.",
+    "offlineTryOnline": "Try opening Finance",
+    "offlinePending": "Operations waiting to sync",
+    "offlineSync": "Sync operations",
+    "offlineSyncError": "Some operations could not sync. Try again.",
+    "offlineLogoutTitle": "Delete unsent operations?",
+    "offlineLogoutDescription": "Signing out will delete the operations and files on this device.",
+    "offlineLogoutConfirm": "Delete and sign out",
     "chooseDate": "Select date",
     "chosenDates": "{from} – {to}",
     "chooseDates": "Select dates",
