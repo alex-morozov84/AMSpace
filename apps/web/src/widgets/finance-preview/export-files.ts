@@ -25,8 +25,8 @@ function csv({ headers, rows }: ExportDocument): Blob {
 }
 
 async function xlsx({ title, scope, totals, headers, rows }: ExportDocument): Promise<Blob> {
-  const { Workbook } = await import('exceljs')
-  const workbook = new Workbook()
+  const { default: excel } = await import('exceljs')
+  const workbook = new excel.Workbook()
   const sheet = workbook.addWorksheet(title.slice(0, 31))
   sheet.addRow(headers).font = { bold: true }
   sheet.addRows(rows)
