@@ -424,6 +424,32 @@ describe('Organization establishment (e2e)', () => {
     await http().get(attachment).auth(guestToken, { type: 'bearer' }).expect(404)
     await upload(guestToken, file).expect(404)
 
+    const catalog = '/finance/catalog'
+    const choice = { group: 'expense', value: 'Groceries', favorite: false }
+    await add(guestToken, {
+      ...input,
+      id: randomUUID(),
+      category: choice.value,
+      merchant: 'Market',
+      catalogCategory: true,
+      catalogMerchant: true,
+      needsReview: false,
+    }).expect(201)
+    await http().get(catalog).auth(token, { type: 'bearer' }).expect(200, { items: [] })
+    const catalogItems = await http().get(catalog).auth(guestToken, { type: 'bearer' }).expect(200)
+    expect(catalogItems.body.items).toEqual([
+      choice,
+      { group: 'merchant', value: 'Market', favorite: false },
+    ])
+    const favorite = { ...choice, favorite: true }
+    await http()
+      .put(catalog + '/favorite')
+      .auth(guestToken, { type: 'bearer' })
+      .send(favorite)
+      .expect(200, favorite)
+    const savedCatalog = await http().get(catalog).auth(guestToken, { type: 'bearer' }).expect(200)
+    expect(savedCatalog.body.items).toContainEqual(favorite)
+
     await db.memberRole.deleteMany({ where: { memberId: member.id, roleId } })
     await list(guestToken).expect(403)
     await http().get(balances).auth(guestToken, { type: 'bearer' }).expect(403)

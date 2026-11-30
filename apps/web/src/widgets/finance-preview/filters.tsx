@@ -8,7 +8,15 @@ import { Label } from '@/shared/ui/label'
 
 import { FieldSelect, MultiPicker } from './controls'
 import { type DateInterval as Interval, RangeField } from './date-fields'
-import { categoryLabel, currentMoment, dateLabel, type Operation, sampleCafe } from './model'
+import {
+  categoryLabel,
+  currentMoment,
+  dateLabel,
+  type Operation,
+  sampleCafe,
+  type Trip,
+  tripLabel,
+} from './model'
 export type Filters = {
   period: string
   interval: Interval
@@ -66,6 +74,7 @@ export function FilterBar({
   report,
   availableCategories,
   currentMonth,
+  trips,
 }: {
   rows: Operation[]
   accounts: { id: string; name: string }[]
@@ -74,6 +83,7 @@ export function FilterBar({
   report?: boolean
   availableCategories?: string[]
   currentMonth?: string
+  trips?: Trip[]
 }) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
@@ -169,6 +179,7 @@ export function FilterBar({
               { value: '', label: t('all') },
               { value: 'without', label: t('withoutTrips') },
               { value: 'only', label: t('onlyTrips') },
+              ...(trips?.map((trip) => ({ value: trip.id, label: tripLabel(trip, locale) })) ?? []),
             ]}
           />
           <FieldSelect

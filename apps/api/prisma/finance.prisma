@@ -140,3 +140,24 @@ model FinanceAttachmentRemoval {
   @@map("attachment_removals")
   @@schema("finance")
 }
+
+enum FinanceCatalogGroup {
+  expense
+  income
+  merchant
+
+  @@schema("finance")
+}
+
+model FinanceCatalogChoice {
+  ownerId  String
+  group    FinanceCatalogGroup
+  nameKey  String
+  value    String
+  favorite Boolean             @default(false)
+  owner    User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@id([ownerId, group, nameKey])
+  @@map("catalog_choices")
+  @@schema("finance")
+}

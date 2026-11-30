@@ -8,6 +8,8 @@ import { FinanceAttachmentsController } from './finance-attachments.controller.j
 import { FinanceAttachmentsService } from './finance-attachments.service.js'
 import { FinanceBalancesController } from './finance-balances.controller.js'
 import { FinanceBalancesService } from './finance-balances.service.js'
+import { FinanceCatalogController } from './finance-catalog.controller.js'
+import { FinanceCatalogService } from './finance-catalog.service.js'
 import { FinanceComparisonService } from './finance-comparison.service.js'
 import { FinanceOperationsController } from './finance-operations.controller.js'
 import { FinanceOperationsService } from './finance-operations.service.js'
@@ -22,6 +24,7 @@ import { FinanceTripsService } from './finance-trips.service.js'
     FinanceBalancesController,
     FinanceTripsController,
     FinanceAttachmentsController,
+    FinanceCatalogController,
   ],
   providers: [
     FinanceOperationsService,
@@ -30,6 +33,7 @@ import { FinanceTripsService } from './finance-trips.service.js'
     FinanceSessionService,
     FinanceTripsService,
     FinanceAttachmentsService,
+    FinanceCatalogService,
   ],
 })
 export class FinanceModule {}

@@ -23,7 +23,7 @@ import {
   moscowMinute,
   sessionHeaders,
 } from './journal-api'
-import type { Operation, Trip } from './model'
+import type { Account, Operation, Trip } from './model'
 import { TripModeNotice, useTripMode } from './trip-mode'
 import { TripsPanel } from './trips'
 
@@ -94,13 +94,14 @@ export function useServerTripMode(trips: Trip[]) {
 
 type Props = {
   owner: QueryOwner
+  accounts: Account[]
   edit: (row: Operation) => void
   openExpense: (id: string) => void
   resource: ReturnType<typeof useServerTrips>
   mode: ReturnType<typeof useServerTripMode>
 }
 
-export function ServerTrips({ owner, edit, openExpense, resource, mode }: Props) {
+export function ServerTrips({ owner, accounts, edit, openExpense, resource, mode }: Props) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
   const { query, save } = resource
@@ -118,7 +119,7 @@ export function ServerTrips({ owner, edit, openExpense, resource, mode }: Props)
   return (
     <TripsPanel
       rows={[]}
-      accounts={[]}
+      accounts={accounts}
       trips={trips}
       edit={edit}
       addTrip={save}
@@ -129,7 +130,9 @@ export function ServerTrips({ owner, edit, openExpense, resource, mode }: Props)
       total={(trip) =>
         exactMoney(BigInt(trips.find(({ id }) => id === trip.id)?.expenseMinor ?? '0'), locale)
       }
-      detail={(trip) => <TripOperations key={trip.id} owner={owner} trip={trip} edit={edit} />}
+      detail={(trip) => (
+        <TripOperations key={trip.id} owner={owner} trip={trip} edit={edit} accounts={accounts} />
+      )}
     />
   )
 }
@@ -138,10 +141,12 @@ function TripOperations({
   owner,
   trip,
   edit,
+  accounts,
 }: {
   owner: QueryOwner
   trip: Trip
   edit: Props['edit']
+  accounts: Account[]
 }) {
   const t = useTranslations('financePreview')
   const query = useInfiniteQuery({
@@ -158,7 +163,7 @@ function TripOperations({
     <>
       <JournalTable
         rows={query.data.pages.flatMap(({ items }) => items.map(asJournalRow))}
-        accounts={[]}
+        accounts={accounts}
         trips={[trip]}
         edit={edit}
       />

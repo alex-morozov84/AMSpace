@@ -62,6 +62,7 @@ export function ServerReports({
         change={setFilters}
         currentMonth={moscowMinute(new Date()).slice(0, 7)}
         availableCategories={filterCategories(options, filters.kind)}
+        trips={trips}
         report
       />
       {report.isError && <ApiErrorAlert error={report.error} />}

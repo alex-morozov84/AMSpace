@@ -16,6 +16,7 @@ import type {
 import { ConflictException, NotFoundException } from '../../common/exceptions/index.js'
 import type { FinanceOperation as OperationRow, Prisma } from '../../generated/prisma/client.js'
 
+import { registerOperationChoices } from './finance-catalog.service.js'
 import { FinanceSessionService } from './finance-session.service.js'
 
 const pageSize = 100
@@ -219,6 +220,8 @@ export class FinanceOperationsService {
           tripId: data.tripId ?? undefined,
           accountId: data.accountId ?? undefined,
           receiptLinks: data.receiptLinks.length ? data.receiptLinks : undefined,
+          catalogCategory: input.catalogCategory || undefined,
+          catalogMerchant: input.catalogMerchant || undefined,
           amountMinor: input.amountMinor,
         })
       )
@@ -232,6 +235,7 @@ export class FinanceOperationsService {
       if (count) {
         await checkTrip(db, ownerId, input)
         await checkAccount(db, ownerId, input.accountId)
+        await registerOperationChoices(db, ownerId, input)
         return toOperation(await db.financeOperation.create({ data: { ...data, ownerId, id } }))
       }
       const receipt = await db.financeOperationReceipt.findUniqueOrThrow({ where: key })
@@ -257,6 +261,7 @@ export class FinanceOperationsService {
         },
       })
       if (!row) throw new NotFoundException('Finance operation')
+      await registerOperationChoices(db, ownerId, input)
       return toOperation(row)
     })
   }

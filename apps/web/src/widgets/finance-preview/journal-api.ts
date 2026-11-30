@@ -71,6 +71,8 @@ function toInput(row: Operation): FinanceOperationInput {
     tripId: row.trip || null,
     accountId: row.account || null,
     receiptLinks: row.receiptLinks,
+    catalogCategory: row.category?.mode === 'create' || undefined,
+    catalogMerchant: row.merchant?.mode === 'create' || undefined,
   }
 }
 

@@ -30,6 +30,7 @@ import { toast } from '@/shared/ui/toast'
 import { useAttachmentUrls } from './attachment-urls'
 import { attachmentQueryKey, uploadAttachment } from './attachments-api'
 import { loadBalances } from './balances-api'
+import { useFinanceCatalog } from './catalog'
 import { type EditorState, OperationEditor } from './editor'
 import { FilterBar } from './filters'
 import { JournalTable, Metrics } from './journal'
@@ -69,6 +70,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
   const t = useTranslations('financePreview')
   const client = useQueryClient()
   const offline = useFinanceOffline(owner)
+  const catalog = useFinanceCatalog(owner)
   const [editor, setEditor] = useState<EditorState>()
   const [fileError, setFileError] = useState<unknown>()
   const [uploadedIds, setUploadedIds] = useState<string[]>([])
@@ -175,6 +177,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
       else setEditor(undefined)
       toast.add({ type: 'success', title: t('row' in command ? 'saved' : 'deleted') })
       void client.invalidateQueries({ queryKey: operationsKey })
+      void client.invalidateQueries({ queryKey: [...financeKey(owner), 'catalog'] })
       void client.invalidateQueries({ queryKey: tripsKey(owner) })
       void client.invalidateQueries({ queryKey: [...financeKey(owner), 'comparison'] })
     },
@@ -258,6 +261,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
                 change={setFilters}
                 currentMonth={moscowMinute(new Date()).slice(0, 7)}
                 availableCategories={filterCategories(filterOptions.data, filters.kind)}
+                trips={trips}
               />
               {journal.isPending && <Skeleton className="h-16 w-full" />}
               {journal.isError && <ApiErrorAlert error={journal.error} />}
@@ -293,6 +297,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
           <TabsContent value="trips">
             <ServerTrips
               owner={owner}
+              accounts={accounts}
               edit={(row) => open(row.kind, row)}
               openExpense={(id) => open('expense', undefined, id)}
               resource={tripResource}
@@ -340,14 +345,14 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
             (account) => !account.archived || account.id === editor.operation?.account
           )}
           trips={trips}
-          catalogs={{ expense: [], income: [], merchant: [] }}
-          favorites={{ expense: [], income: [], merchant: [] }}
-          toggleFavorite={() => undefined}
+          catalogs={catalog.catalogs}
+          favorites={catalog.favorites}
+          toggleFavorite={catalog.toggleFavorite}
           close={() => setEditor(undefined)}
           save={(row) => mutation.mutate({ row, editing: Boolean(editor.operation) })}
           remove={(id) => mutation.mutate({ id })}
           pending={mutation.isPending}
-          error={mutation.error ?? fileError}
+          error={mutation.error ?? fileError ?? catalog.error}
         />
       )}
     </div>

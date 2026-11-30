@@ -24,6 +24,8 @@ export const financeOperationInputSchema = z.strictObject({
   tripId: z.uuid().nullable().optional(),
   accountId: z.uuid().nullable().optional(),
   receiptLinks: z.array(financeReceiptLinkSchema).max(10).optional(),
+  catalogCategory: z.boolean().optional(),
+  catalogMerchant: z.boolean().optional(),
 })
 export const financeOperationIdSchema = z.strictObject({ id: z.uuid() })
 export const financeCreateOperationSchema = financeOperationInputSchema.extend({
