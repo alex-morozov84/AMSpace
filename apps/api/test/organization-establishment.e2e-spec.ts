@@ -227,8 +227,53 @@ describe('Organization establishment (e2e)', () => {
     await add(guestToken).expect(404)
     await list(guestToken).expect(200, { items: [], next: null })
 
+    const balances = '/finance/balances'
+    const account = { id: randomUUID(), name: 'Cash', archived: false }
+    const foreign = { id: randomUUID(), name: 'Savings', archived: false }
+    const put = (credential: string, resource: string, value: object) =>
+      http()
+        .put(balances + '/' + resource)
+        .auth(credential, { type: 'bearer' })
+        .send(value)
+    await put(guestToken, 'account', account).expect(200, account)
+    await put(token, 'account', foreign).expect(200, foreign)
+    await put(guestToken, 'account', { ...account, id: randomUUID(), name: 'cash' }).expect(409)
+    const snapshot = {
+      id: randomUUID(),
+      capturedAt: '2026-11-30T09:00:00.000Z',
+      note: null,
+      balances: [{ accountId: account.id, amountMinor: 0 }],
+    }
+    await put(guestToken, 'snapshot', snapshot).expect(200, snapshot)
+    await put(guestToken, 'snapshot', {
+      ...snapshot,
+      balances: [{ accountId: foreign.id, amountMinor: 500 }],
+    }).expect(404)
+    const updatedSnapshot = {
+      ...snapshot,
+      balances: [{ accountId: account.id, amountMinor: -250 }],
+    }
+    await put(guestToken, 'snapshot', updatedSnapshot).expect(200, updatedSnapshot)
+    const archived = { ...account, archived: true }
+    await put(guestToken, 'account', archived).expect(200, archived)
+    await http()
+      .get(balances)
+      .auth(guestToken, { type: 'bearer' })
+      .expect(200, {
+        accounts: [archived],
+        snapshots: [updatedSnapshot],
+      })
+    await http()
+      .get(balances)
+      .auth(token, { type: 'bearer' })
+      .expect(200, {
+        accounts: [foreign],
+        snapshots: [],
+      })
+
     await db.memberRole.deleteMany({ where: { memberId: member.id, roleId } })
     await list(guestToken).expect(403)
+    await http().get(balances).auth(guestToken, { type: 'bearer' }).expect(403)
     await add(guestToken, { ...input, id: randomUUID() }).expect(403)
   })
 

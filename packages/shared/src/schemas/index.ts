@@ -466,6 +466,7 @@ export {
   parseBoardRenderContext,
 } from './bull-board'
 export * from './finance'
+export * from './finance-balances'
 export * from './integrations'
 export {
   type InvitationOAuthCorrelation,

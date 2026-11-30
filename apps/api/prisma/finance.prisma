@@ -36,3 +36,46 @@ model FinanceOperationReceipt {
   @@map("operation_receipts")
   @@schema("finance")
 }
+
+model FinanceAccount {
+  ownerId  String
+  id       String           @db.Uuid
+  name     String
+  nameKey  String
+  archived Boolean          @default(false)
+  owner    User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  balances FinanceBalance[]
+
+  @@id([ownerId, id])
+  @@unique([ownerId, nameKey])
+  @@map("accounts")
+  @@schema("finance")
+}
+
+model FinanceSnapshot {
+  ownerId    String
+  id         String           @db.Uuid
+  capturedAt DateTime         @db.Timestamptz(3)
+  note       String?
+  owner      User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  balances   FinanceBalance[]
+
+  @@id([ownerId, id])
+  @@unique([ownerId, capturedAt])
+  @@map("snapshots")
+  @@schema("finance")
+}
+
+model FinanceBalance {
+  ownerId     String
+  snapshotId  String          @db.Uuid
+  accountId   String          @db.Uuid
+  amountMinor BigInt
+  snapshot    FinanceSnapshot @relation(fields: [ownerId, snapshotId], references: [ownerId, id], onDelete: Cascade)
+  account     FinanceAccount  @relation(fields: [ownerId, accountId], references: [ownerId, id], onDelete: Cascade)
+
+  @@id([ownerId, snapshotId, accountId])
+  @@index([ownerId, accountId])
+  @@map("balances")
+  @@schema("finance")
+}

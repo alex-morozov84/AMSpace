@@ -162,6 +162,8 @@ model User {
   @@index([email(ops: raw("gin_trgm_ops"))], type: Gin)
   financeOperations FinanceOperation[]
   financeOperationReceipts FinanceOperationReceipt[]
+  financeAccounts FinanceAccount[]
+  financeSnapshots FinanceSnapshot[]
 
   @@map("users")
   @@schema("core")

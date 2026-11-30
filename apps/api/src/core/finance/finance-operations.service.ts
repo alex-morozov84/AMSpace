@@ -4,14 +4,10 @@ import { Injectable } from '@nestjs/common'
 
 import type { FinanceOperation, FinanceOperationInput, FinanceOperationList } from '@amcore/shared'
 
-import {
-  ConflictException,
-  ForbiddenException,
-  NotFoundException,
-} from '../../common/exceptions/index.js'
-import type { FinanceOperation as OperationRow, Prisma } from '../../generated/prisma/client.js'
-import { PrismaService } from '../../prisma/index.js'
-import { PortalAccessService } from '../organizations/portal-access.service.js'
+import { ConflictException, NotFoundException } from '../../common/exceptions/index.js'
+import type { FinanceOperation as OperationRow } from '../../generated/prisma/client.js'
+
+import { FinanceSessionService } from './finance-session.service.js'
 
 const pageSize = 100
 type ListQuery = { before?: string; beforeId?: string }
@@ -47,25 +43,10 @@ function toColumns(input: FinanceOperationInput): Omit<OperationRow, 'ownerId' |
 
 @Injectable()
 export class FinanceOperationsService {
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly portalAccess: PortalAccessService
-  ) {}
-
-  private forOwner<T>(
-    ownerId: string,
-    operation: (db: Prisma.TransactionClient) => Promise<T>
-  ): Promise<T> {
-    return this.prisma.$transaction(async (db) => {
-      if (!(await this.portalAccess.read(ownerId, db)).apps.includes('finance')) {
-        throw new ForbiddenException('Finance application access is required')
-      }
-      return operation(db)
-    })
-  }
+  constructor(private readonly session: FinanceSessionService) {}
 
   list(ownerId: string, query: ListQuery): Promise<FinanceOperationList> {
-    return this.forOwner(ownerId, async (db) => {
+    return this.session.forOwner(ownerId, async (db) => {
       const cursor = query.before && query.beforeId
       const rows = await db.financeOperation.findMany({
         where: {
@@ -93,7 +74,7 @@ export class FinanceOperationsService {
     const requestHash = createHash('sha256')
       .update(JSON.stringify({ ...data, amountMinor: input.amountMinor }))
       .digest('hex')
-    return this.forOwner(ownerId, async (db) => {
+    return this.session.forOwner(ownerId, async (db) => {
       const { count } = await db.financeOperationReceipt.createMany({
         data: { ownerId, id, requestHash },
         skipDuplicates: true,
@@ -111,7 +92,7 @@ export class FinanceOperationsService {
   }
 
   update(ownerId: string, id: string, input: FinanceOperationInput): Promise<FinanceOperation> {
-    return this.forOwner(ownerId, async (db) => {
+    return this.session.forOwner(ownerId, async (db) => {
       const [row] = await db.financeOperation.updateManyAndReturn({
         where: { ownerId, id },
         data: toColumns(input),
@@ -122,7 +103,7 @@ export class FinanceOperationsService {
   }
 
   remove(ownerId: string, id: string): Promise<void> {
-    return this.forOwner(ownerId, async (db) => {
+    return this.session.forOwner(ownerId, async (db) => {
       const { count } = await db.financeOperation.deleteMany({ where: { ownerId, id } })
       if (!count) throw new NotFoundException('Finance operation')
     })
