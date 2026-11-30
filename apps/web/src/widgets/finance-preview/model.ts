@@ -47,7 +47,9 @@ export function totals(rows: Operation[]) {
   )
 }
 export const balanceTotal = (point: Point) =>
-  Number(Object.values(point.balances).reduce((total, balance) => total + BigInt(balance), 0n))
+  Number(
+    Object.values(point.balances).reduce((total, balance) => total + BigInt(balance), BigInt(0))
+  )
 export const categoryLabel = (row: Operation) =>
   !row.category || row.category.mode === 'review' ? 'needsReview' : row.category.value
 export const money = (amount: number, locale: string) =>

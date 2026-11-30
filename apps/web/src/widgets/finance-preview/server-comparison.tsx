@@ -16,9 +16,12 @@ import { JournalTable } from './journal'
 import { asJournalRow, financeKey, listOperations } from './journal-api'
 import { type Account, momentLabel, type Operation, type Point } from './model'
 
+const zero = BigInt(0)
+const kopecksPerRuble = BigInt(100)
+
 function exactMoney(value: bigint, locale: string) {
-  const cents = Number((value < 0n ? -value : value) % 100n)
-  const whole = value / 100n
+  const cents = Number((value < zero ? -value : value) % kopecksPerRuble)
+  const whole = value / kopecksPerRuble
   const amount = new Intl.NumberFormat(locale, {
     style: 'currency',
     currency: 'RUB',
@@ -27,7 +30,7 @@ function exactMoney(value: bigint, locale: string) {
   })
   const fraction = new Intl.NumberFormat(locale, { minimumIntegerDigits: 2, useGrouping: false })
   return amount
-    .formatToParts(value < 0n && whole === 0n ? -0 : whole)
+    .formatToParts(value < zero && whole === zero ? -0 : whole)
     .map((part) => (part.type === 'fraction' ? fraction.format(cents) : part.value))
     .join('')
 }
@@ -135,7 +138,7 @@ function ComparisonResult({
             <dt>{t(label)}</dt>
             <dd
               className={
-                label === 'difference' && amount !== 0n
+                label === 'difference' && amount !== zero
                   ? 'font-semibold text-danger'
                   : 'font-semibold'
               }
