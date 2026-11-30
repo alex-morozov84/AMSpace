@@ -211,23 +211,24 @@ async function execute() {
         m = await refreshAuditTools(id, root)
       } else await refresh(m)
     } else
-      m = await create(
+      m = await create({
         id,
-        action === 'e2e' ? 'e2e' : 'preview',
+        purpose: action === 'e2e' ? 'e2e' : 'preview',
         topology,
-        action === 'e2e' && lane === 'mocked',
-        action === 'preview'
-          ? value('--profile', 'default')
-          : watch
-            ? 'amspace-t001'
-            : (fixture ??
-              (lane === 'product-admin-real-stack' ? 'product-admin-three-host' : undefined)),
-        (allocated) => {
+        mocked: action === 'e2e' && lane === 'mocked',
+        fixtureProfile:
+          action === 'preview'
+            ? value('--profile', 'default')
+            : watch
+              ? 'amspace-t001'
+              : (fixture ??
+                (lane === 'product-admin-real-stack' ? 'product-admin-three-host' : undefined)),
+        onAllocated: (allocated) => {
           m = allocated
         },
         settingsPolicy,
-        mobileNames
-      )
+        mobileNames,
+      })
     if (watch !== Boolean(m.watchExpected)) delete m.images
     m.watchExpected = watch
     if (lane !== 'mocked') await boot(m, !existing)

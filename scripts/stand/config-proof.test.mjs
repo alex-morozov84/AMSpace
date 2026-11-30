@@ -51,7 +51,7 @@ test('actual Compose rendering replaces poisoned ports/environment with owned lo
   process.env.COMPOSE_PROFILES = 'backup,restore,monitoring'
   process.env.HEALTH_DISK_THRESHOLD_PERCENT = '0.4'
   try {
-    const m = await create(id, 'e2e', 'path')
+    const m = await create({ id, purpose: 'e2e', topology: 'path' })
     const base = join(m.snapshot, 'docker-compose.yml')
     const source = await readFile(base, 'utf8')
     assert.ok(source.includes('${HEALTH_DISK_THRESHOLD_PERCENT:-0.9}'))
@@ -148,7 +148,7 @@ for (const mode of ['path', 'host']) {
   test(`support-mail-${mode} renders its closed, internal-mail topology`, async () => {
     const id = `support-mail-config-${randomUUID()}`
     try {
-      const m = await create(id, 'e2e', undefined, false, `support-mail-${mode}`)
+      const m = await create({ id, purpose: 'e2e', fixtureProfile: `support-mail-${mode}` })
       await configuration(m)
       assert.equal(m.consoleTopology, mode)
       assert.equal(m.topology, 'host')
@@ -174,7 +174,7 @@ for (const mode of ['path', 'host']) {
 test('console summary E2E owns its internal fault source and loopback offline Grafana', async () => {
   const id = `summary-config-${randomUUID()}`
   try {
-    const m = await create(id, 'e2e', undefined, false, 'console-summary')
+    const m = await create({ id, purpose: 'e2e', fixtureProfile: 'console-summary' })
     assert.equal(m.topology, 'path')
     assert.equal(m.productAdminHost, false)
     assert.equal(m.exercisedSettings['product-admin'].mode, 'path')
@@ -199,7 +199,12 @@ test('console summary E2E owns its internal fault source and loopback offline Gr
     wrongApi.model.services.web.environment.API_URL = 'http://foreign.invalid'
     assert.throws(() => validateModel(wrongApi))
     await assert.rejects(() =>
-      create(`summary-preview-${randomUUID()}`, 'preview', 'path', false, 'console-summary')
+      create({
+        id: `summary-preview-${randomUUID()}`,
+        purpose: 'preview',
+        topology: 'path',
+        fixtureProfile: 'console-summary',
+      })
     )
   } finally {
     await rm(directory(id), { recursive: true, force: true })
@@ -256,7 +261,7 @@ for (const [profile, fixture, topology, consoleMode, staffMode, provider, mail] 
     const before = process.env.HEALTH_DISK_THRESHOLD_PERCENT
     process.env.HEALTH_DISK_THRESHOLD_PERCENT = '0.4'
     try {
-      const m = await create(id, 'e2e', topology, false, fixture)
+      const m = await create({ id, purpose: 'e2e', topology, fixtureProfile: fixture })
       const base = join(m.snapshot, 'docker-compose.yml')
       const source = await readFile(base, 'utf8')
       assert.ok(source.includes('${HEALTH_DISK_THRESHOLD_PERCENT:-0.9}'))
@@ -363,7 +368,12 @@ test('preview Watch uses checkout inputs and preserves MFA replacements', async 
   }
   const id = `watch-model-${randomUUID()}`
   try {
-    const stand = await create(id, 'preview', 'path', false, 'account-mfa-ui')
+    const stand = await create({
+      id,
+      purpose: 'preview',
+      topology: 'path',
+      fixtureProfile: 'account-mfa-ui',
+    })
     stand.watchExpected = true
     await configuration(stand)
     for (const name of ['web', 'api', 'worker']) {
@@ -392,16 +402,13 @@ test('preview Watch uses checkout inputs and preserves MFA replacements', async 
 test('mobile preview renders stable HTTPS origins without publishing Docker ports to Wi-Fi', async () => {
   const id = `mobile-config-${randomUUID()}`
   try {
-    const m = await create(
+    const m = await create({
       id,
-      'preview',
-      'host',
-      false,
-      'product-admin-three-host',
-      undefined,
-      'variant',
-      true
-    )
+      purpose: 'preview',
+      topology: 'host',
+      fixtureProfile: 'product-admin-three-host',
+      mobileNames: true,
+    })
     await configuration(m)
     assert.match(m.origins.product, /^https:\/\/app-[a-f0-9]{16}\.local:\d+$/)
     assert.equal(

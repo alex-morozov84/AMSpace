@@ -19,7 +19,7 @@ import {
   prepareOrganizationSetupSource,
 } from './organization-setup-fixture.mjs'
 
-export async function create(
+export async function create({
   id,
   purpose,
   topology,
@@ -27,8 +27,8 @@ export async function create(
   fixtureProfile,
   onAllocated,
   settingsPolicy = 'variant',
-  mobileNames = false
-) {
+  mobileNames = false,
+}) {
   const choices = await projectChoices(root)
   assertPreserveRequest(settingsPolicy, fixtureProfile, topology, choices)
   if (

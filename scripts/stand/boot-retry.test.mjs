@@ -110,7 +110,7 @@ test('interrupted replacement preparation retains the new allocation for outer c
         cleanup: async (old) => {
           assert.equal(old.uuid, 'old-uuid')
         },
-        create: async (id, purpose, topology, mocked, profile, onAllocated) => {
+        create: async ({ id, purpose, onAllocated }) => {
           onAllocated({
             id,
             purpose,

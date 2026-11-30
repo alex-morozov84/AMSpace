@@ -92,6 +92,8 @@ describe('email templates — render robustness (EQS-08)', () => {
 
         expect(html).toBeTruthy()
         expect(html).toContain(expectedWord[locale])
+        expect(html).toMatch(new RegExp(`<html[^>]* lang="${locale}"`))
+        expect(html).toMatch(new RegExp(`<body[^>]* lang="${locale}"`))
         // A missing translation would render the literal id (e.g. "welcome.title").
         for (const id of localeIds(namespace)) {
           expect(html, `unresolved message id "${id}" leaked into HTML`).not.toContain(id)
