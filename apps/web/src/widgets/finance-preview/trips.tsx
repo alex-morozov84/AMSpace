@@ -59,12 +59,19 @@ export function TripsPanel({
     <Card className="p-4 sm:p-6">
       {trip ? (
         <>
-          <Button variant="outline" className="self-start" onClick={() => setSelected('')}>
+          <Button
+            variant="outline"
+            className="self-center max-sm:h-11 sm:self-start"
+            onClick={() => setSelected('')}
+          >
             {t('backTrips')}
           </Button>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-semibold">{tripLabel(trip, locale)}</h2>
-            <Button className="finance-preview-action" onClick={() => openExpense(trip.id)}>
+            <Button
+              className="finance-preview-action max-sm:h-11 max-sm:w-full"
+              onClick={() => openExpense(trip.id)}
+            >
               {t('tripExpense')}
             </Button>
           </div>

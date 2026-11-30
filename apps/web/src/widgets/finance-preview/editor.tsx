@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from 'react'
 import { useWatch } from 'react-hook-form'
 import { useLocale, useTranslations } from 'next-intl'
-import { PaperclipIcon, UploadCloudIcon, XIcon } from 'lucide-react'
+import { UploadCloudIcon } from 'lucide-react'
 import { z } from 'zod'
 
 import { useLocalizedForm } from '@/shared/hooks/use-localized-form'
@@ -19,6 +19,7 @@ import { Disclosure } from '@/shared/ui/disclosure'
 import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
 
+import { Attachments } from './attachments'
 import { ChoicePicker, FieldSelect } from './controls'
 import { DateField } from './date-fields'
 import {
@@ -99,6 +100,8 @@ export function OperationEditor({
     if (!list) return
     const additions: Attachment[] = Array.from(list, (file) => ({
       name: file.name,
+      type: file.type,
+      size: file.size,
       url: URL.createObjectURL(file),
     }))
     setFiles((current) => [...current, ...additions])
@@ -257,33 +260,7 @@ export function OperationEditor({
                 }}
               />
             </div>
-            <ul className="space-y-1">
-              {files.map((file) => (
-                <li
-                  key={file.url}
-                  className="flex items-center gap-2 rounded-md border border-line-soft bg-muted/40 px-3 py-1.5"
-                >
-                  <PaperclipIcon aria-hidden="true" className="size-4 shrink-0" />
-                  <a
-                    href={file.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="min-w-0 break-all underline"
-                  >
-                    {file.name}
-                  </a>
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={t('removeFile', { name: file.name })}
-                    onClick={() => setPendingFile(file)}
-                  >
-                    <XIcon />
-                  </Button>
-                </li>
-              ))}
-            </ul>
+            <Attachments files={files} remove={setPendingFile} />
           </div>
           <DialogFooter className="shrink-0">
             {operation && (

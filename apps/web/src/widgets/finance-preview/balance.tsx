@@ -44,11 +44,14 @@ export function BalancePanel({
       <Card className="p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">{t('history')}</h2>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => setManaging(true)}>
+          <div className="grid w-full gap-2 sm:flex sm:w-auto sm:flex-wrap">
+            <Button variant="outline" className="max-sm:h-11" onClick={() => setManaging(true)}>
               {t('manage')}
             </Button>
-            <Button className="finance-preview-action" onClick={() => setEditing('new')}>
+            <Button
+              className="finance-preview-action max-sm:h-11"
+              onClick={() => setEditing('new')}
+            >
               {t('newSnapshot')}
             </Button>
           </div>
