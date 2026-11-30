@@ -39,3 +39,20 @@ export const financeBalancesSchema = z.strictObject({
 export type FinanceAccount = z.infer<typeof financeAccountSchema>
 export type FinanceSnapshot = z.infer<typeof financeSnapshotSchema>
 export type FinanceBalances = z.infer<typeof financeBalancesSchema>
+
+export const financeComparisonQuerySchema = z.strictObject({
+  start: z.uuid(),
+  end: z.uuid(),
+})
+
+const integerText = z.string().regex(/^-?\d+$/)
+export const financeComparisonSchema = z.strictObject({
+  changeMinor: integerText,
+  incomeMinor: integerText,
+  expenseMinor: integerText,
+  differenceMinor: integerText,
+  accountsChanged: z.boolean(),
+  operationCount: z.number().int().nonnegative(),
+})
+
+export type FinanceComparison = z.infer<typeof financeComparisonSchema>

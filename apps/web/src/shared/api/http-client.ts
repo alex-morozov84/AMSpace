@@ -127,7 +127,17 @@ export const apiClient = {
       headers: options?.headers ? { ...init.headers, ...options.headers } : init.headers,
     })
   },
-  put: <T>(path: string, body?: unknown): Promise<T> => request<T>(path, jsonInit('PUT', body)),
+  put: <T>(
+    path: string,
+    body?: unknown,
+    options?: { headers?: Record<string, string> }
+  ): Promise<T> => {
+    const init = jsonInit('PUT', body)
+    return request<T>(path, {
+      ...init,
+      headers: options?.headers ? { ...init.headers, ...options.headers } : init.headers,
+    })
+  },
   delete: <T>(path: string, options?: { headers?: Record<string, string> }): Promise<T> =>
     request<T>(path, { method: 'DELETE', headers: options?.headers }),
   postForm: <T>(path: string, body: FormData): Promise<T> =>

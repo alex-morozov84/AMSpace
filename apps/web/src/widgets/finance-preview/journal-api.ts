@@ -7,13 +7,14 @@ import {
 } from '@amcore/shared'
 
 import { apiClient } from '@/shared/api'
-import type { QueryOwner } from '@/shared/api/query-session'
+import { personalKey, type QueryOwner } from '@/shared/api/query-session'
 
 import type { Operation } from './model'
 
 import 'client-only'
 
 const path = '/finance/operations'
+export const financeKey = (owner: QueryOwner) => [...personalKey(owner), 'finance'] as const
 const timeZone = 'Europe/Moscow'
 type Cursor = FinanceOperationList['next']
 
@@ -43,12 +44,16 @@ export function asJournalRow(row: FinanceOperation): Operation {
   }
 }
 
-function toInput(row: Operation): FinanceOperationInput {
-  const local = new Date(row.at + ':00.000Z')
+export function moscowInstant(minute: string): string {
+  const local = new Date(minute + ':00.000Z')
   const offset = new Date(moscowMinute(local) + ':00.000Z').getTime() - local.getTime()
+  return new Date(local.getTime() - offset).toISOString()
+}
+
+function toInput(row: Operation): FinanceOperationInput {
   return {
     kind: row.kind,
-    occurredAt: new Date(local.getTime() - offset).toISOString(),
+    occurredAt: moscowInstant(row.at),
     amountMinor: row.amount,
     currency: 'RUB',
     category: row.category?.value ?? null,
@@ -59,10 +64,18 @@ function toInput(row: Operation): FinanceOperationInput {
   }
 }
 
-export async function listOperations(owner: QueryOwner, cursor: Cursor, signal: AbortSignal) {
-  const query = cursor
-    ? '?' + new URLSearchParams({ before: cursor.occurredAt, beforeId: cursor.id })
-    : ''
+export async function listOperations(
+  owner: QueryOwner,
+  cursor: Cursor,
+  signal: AbortSignal,
+  interval?: { after: string; through: string }
+) {
+  const search = new URLSearchParams(interval)
+  if (cursor) {
+    search.set('before', cursor.occurredAt)
+    search.set('beforeId', cursor.id)
+  }
+  const query = search.size ? '?' + search.toString() : ''
   return financeOperationListSchema.parse(
     await apiClient.get(path + query, {
       signal,
@@ -71,7 +84,7 @@ export async function listOperations(owner: QueryOwner, cursor: Cursor, signal: 
   )
 }
 
-function sessionHeaders(owner: QueryOwner) {
+export function sessionHeaders(owner: QueryOwner) {
   return { 'x-amcore-context-session': owner.contextSession }
 }
 

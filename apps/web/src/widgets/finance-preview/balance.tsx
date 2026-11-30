@@ -1,4 +1,4 @@
-import { type ComponentProps, useState } from 'react'
+import { type ComponentProps, type ReactNode, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 
 import { Button } from '@/shared/ui/button'
@@ -21,8 +21,10 @@ import {
 
 type Props = Omit<ComponentProps<typeof JournalTable>, 'group'> & {
   points: Point[]
-  savePoint: (point: Point) => void
-  saveAccount: (account: Account) => void
+  savePoint: (point: Point) => void | Promise<void>
+  saveAccount: (account: Account) => void | Promise<void>
+  comparison?: ReactNode
+  initialAt?: string
 }
 
 export function BalancePanel({
@@ -33,11 +35,14 @@ export function BalancePanel({
   edit,
   savePoint,
   saveAccount,
+  comparison,
+  initialAt,
 }: Props) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
   const [editing, setEditing] = useState<Point | 'new'>()
   const [managing, setManaging] = useState(false)
+  const hasActiveAccounts = accounts.some((account) => !account.archived)
   const sorted = [...points].sort((a, b) => a.at.localeCompare(b.at))
   return (
     <div className="space-y-4">
@@ -51,11 +56,15 @@ export function BalancePanel({
             <Button
               className="finance-preview-action max-sm:h-11"
               onClick={() => setEditing('new')}
+              disabled={!hasActiveAccounts}
             >
               {t('newSnapshot')}
             </Button>
           </div>
         </div>
+        {!hasActiveAccounts && (
+          <p className="text-sm text-muted-foreground">{t('noActiveAccounts')}</p>
+        )}
         <div className="grid gap-1.5 sm:grid-cols-2">
           {[...sorted].reverse().map((point) => (
             <Button
@@ -71,15 +80,18 @@ export function BalancePanel({
         </div>
       </Card>
       <BalanceTrend points={sorted} />
-      <Compare points={sorted} rows={rows} accounts={accounts} trips={trips} edit={edit} />
+      {comparison ?? (
+        <Compare points={sorted} rows={rows} accounts={accounts} trips={trips} edit={edit} />
+      )}
       {editing && (
         <SnapshotEditor
           point={editing === 'new' ? undefined : editing}
+          initialAt={initialAt}
           points={points}
           accounts={accounts}
           close={() => setEditing(undefined)}
-          save={(point) => {
-            savePoint(point)
+          save={async (point) => {
+            await savePoint(point)
             setEditing(undefined)
           }}
         />

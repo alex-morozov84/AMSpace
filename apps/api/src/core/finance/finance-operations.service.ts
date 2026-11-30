@@ -10,7 +10,7 @@ import type { FinanceOperation as OperationRow } from '../../generated/prisma/cl
 import { FinanceSessionService } from './finance-session.service.js'
 
 const pageSize = 100
-type ListQuery = { before?: string; beforeId?: string }
+type ListQuery = { before?: string; beforeId?: string; after?: string; through?: string }
 
 function toOperation(row: OperationRow): FinanceOperation {
   return {
@@ -51,6 +51,10 @@ export class FinanceOperationsService {
       const rows = await db.financeOperation.findMany({
         where: {
           ownerId,
+          occurredAt: {
+            gt: query.after ? new Date(query.after) : undefined,
+            lte: query.through ? new Date(query.through) : undefined,
+          },
           OR: cursor
             ? [
                 { occurredAt: { lt: new Date(query.before!) } },

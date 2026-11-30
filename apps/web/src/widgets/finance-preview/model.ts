@@ -18,7 +18,13 @@ export type Operation = {
 }
 export type Trip = { id: string; name: string; start: string; end: string; note?: string }
 export type Account = { id: string; name: string; archived?: boolean }
-export type Point = { id: string; at: string; balances: Record<string, number>; note?: string }
+export type Point = {
+  id: string
+  at: string
+  instant?: string
+  balances: Record<string, number>
+  note?: string
+}
 
 export const initialOperations = fixture.operations as Operation[]
 export const initialTrips: Trip[] = fixture.trips
@@ -41,7 +47,7 @@ export function totals(rows: Operation[]) {
   )
 }
 export const balanceTotal = (point: Point) =>
-  Object.values(point.balances).reduce((a, b) => a + b, 0)
+  Number(Object.values(point.balances).reduce((total, balance) => total + BigInt(balance), 0n))
 export const categoryLabel = (row: Operation) =>
   !row.category || row.category.mode === 'review' ? 'needsReview' : row.category.value
 export const money = (amount: number, locale: string) =>

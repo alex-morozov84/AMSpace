@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from 'next-intl'
 import { z } from 'zod'
 
 import { useLocalizedForm } from '@/shared/hooks/use-localized-form'
+import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
 import {
@@ -34,16 +35,18 @@ function amount(value: string) {
 
 export function SnapshotEditor({
   point,
+  initialAt,
   points,
   accounts,
   close,
   save,
 }: {
   point?: Point
+  initialAt?: string
   points: Point[]
   accounts: Account[]
   close: () => void
-  save: (point: Point) => void
+  save: (point: Point) => void | Promise<void>
 }) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
@@ -55,9 +58,11 @@ export function SnapshotEditor({
     )
   )
   const [error, setError] = useState<'invalidBalance' | 'duplicatePoint'>()
+  const [apiError, setApiError] = useState<unknown>()
   const form = useLocalizedForm(pointSchema, {
-    defaultValues: { at: point?.at ?? currentMoment(), note: point?.note ?? '' },
+    defaultValues: { at: point?.at ?? initialAt ?? currentMoment(), note: point?.note ?? '' },
   })
+  const { isSubmitting } = useFormState({ control: form.control })
   const at = useWatch({ control: form.control, name: 'at' })
   const previousBalances = points.reduce<Point | undefined>((previous, item) => {
     if (item.id === point?.id || item.at >= at) return previous
@@ -80,7 +85,7 @@ export function SnapshotEditor({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) close()
+        if (!open && !isSubmitting) close()
       }}
     >
       <DialogContent
@@ -93,7 +98,8 @@ export function SnapshotEditor({
         </DialogHeader>
         <form
           className="grid gap-3"
-          onSubmit={form.handleSubmit((details) => {
+          onSubmit={form.handleSubmit(async (details) => {
+            setApiError(undefined)
             if (!complete) {
               setError('invalidBalance')
               return
@@ -102,8 +108,17 @@ export function SnapshotEditor({
               setError('duplicatePoint')
               return
             }
-            save({ id: point?.id ?? crypto.randomUUID(), balances, ...details })
-            toast.add({ type: 'success', title: t('snapshotSaved') })
+            try {
+              await save({
+                id: point?.id ?? crypto.randomUUID(),
+                balances,
+                ...details,
+                instant: details.at === point?.at ? point.instant : undefined,
+              })
+              toast.add({ type: 'success', title: t('snapshotSaved') })
+            } catch (failure) {
+              setApiError(failure)
+            }
           })}
         >
           <div className="grid grid-cols-2 gap-2">
@@ -192,8 +207,13 @@ export function SnapshotEditor({
               {t(error)}
             </p>
           )}
+          <ApiErrorAlert error={apiError} />
           <DialogFooter>
-            <Button type="submit" className="finance-preview-action max-sm:h-12">
+            <Button
+              type="submit"
+              disabled={isSubmitting}
+              className="finance-preview-action max-sm:h-12"
+            >
               {t('save')}
             </Button>
           </DialogFooter>
@@ -210,23 +230,35 @@ export function AccountsEditor({
 }: {
   accounts: Account[]
   close: () => void
-  save: (account: Account) => void
+  save: (account: Account) => void | Promise<void>
 }) {
   const t = useTranslations('financePreview')
   const nameErrorId = useId()
   const [editing, setEditing] = useState<Account>()
   const [duplicate, setDuplicate] = useState(false)
+  const [apiError, setApiError] = useState<unknown>()
+  const [busy, setBusy] = useState(false)
   const form = useLocalizedForm(accountSchema, { defaultValues: { name: '' } })
   const { errors } = useFormState({ control: form.control })
-  function update(account: Account) {
-    save(account)
-    toast.add({ type: 'success', title: t('accountSaved') })
+  async function update(account: Account): Promise<boolean> {
+    setBusy(true)
+    setApiError(undefined)
+    try {
+      await save(account)
+      toast.add({ type: 'success', title: t('accountSaved') })
+      return true
+    } catch (failure) {
+      setApiError(failure)
+      return false
+    } finally {
+      setBusy(false)
+    }
   }
   return (
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) close()
+        if (!open && !busy) close()
       }}
     >
       <DialogContent
@@ -263,7 +295,8 @@ export function AccountsEditor({
                 </Button>
                 <Button
                   variant="outline"
-                  onClick={() => update({ ...account, archived: !account.archived })}
+                  disabled={busy}
+                  onClick={() => void update({ ...account, archived: !account.archived })}
                 >
                   {t(account.archived ? 'restore' : 'archive')}
                 </Button>
@@ -273,7 +306,7 @@ export function AccountsEditor({
         </ul>
         <form
           className="grid gap-2"
-          onSubmit={form.handleSubmit(({ name }) => {
+          onSubmit={form.handleSubmit(async ({ name }) => {
             if (
               accounts.some(
                 (account) =>
@@ -283,7 +316,14 @@ export function AccountsEditor({
               setDuplicate(true)
               return
             }
-            update({ id: editing?.id ?? crypto.randomUUID(), name, archived: editing?.archived })
+            if (
+              !(await update({
+                id: editing?.id ?? crypto.randomUUID(),
+                name,
+                archived: editing?.archived,
+              }))
+            )
+              return
             setEditing(undefined)
             setDuplicate(false)
             form.reset()
@@ -309,8 +349,9 @@ export function AccountsEditor({
               {t('duplicateAccount')}
             </p>
           )}
+          <ApiErrorAlert error={apiError} />
           <DialogFooter>
-            <Button type="submit" className="finance-preview-action max-sm:h-12">
+            <Button type="submit" disabled={busy} className="finance-preview-action max-sm:h-12">
               {t(editing ? 'save' : 'addAccount')}
             </Button>
           </DialogFooter>

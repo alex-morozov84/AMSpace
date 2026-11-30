@@ -29,8 +29,11 @@ export const financeOperationListQuerySchema = z
   .strictObject({
     before: financeCursorSchema.shape.occurredAt.optional(),
     beforeId: financeCursorSchema.shape.id.optional(),
+    after: financeCursorSchema.shape.occurredAt.optional(),
+    through: financeCursorSchema.shape.occurredAt.optional(),
   })
   .refine(({ before, beforeId }) => Boolean(before) === Boolean(beforeId))
+  .refine(({ after, through }) => !after || !through || Date.parse(after) < Date.parse(through))
 
 export type FinanceOperationInput = z.infer<typeof financeOperationInputSchema>
 export type FinanceOperation = z.infer<typeof financeOperationSchema>

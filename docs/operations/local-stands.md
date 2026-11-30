@@ -474,6 +474,12 @@ Sign in again and check that the same operation appears. The second fixture
 account still receives HTTP 404. The pilot profile and interface preview use
 different databases. Use made-up data on both stands.
 
+To check reconciliation, open **Balances**, add an account and record two
+snapshots with different times. Record one expense between those times.
+Select both snapshots and expand the operations. Check the balance change
+against income minus expenses. The initial moment is excluded. The final
+moment is included.
+
 ```sh
 pnpm stand preview --id finance-pilot --profile amspace-t004-pilot --settings-policy preserve
 ```

@@ -10,7 +10,6 @@ import { ClientErrorCode, ClientStateError } from '@/shared/api/error-codes'
 import {
   captureQuerySession,
   isCurrentQuerySession,
-  personalKey,
   type QueryOwner,
   queryOwner,
 } from '@/shared/api/query-session'
@@ -18,6 +17,7 @@ import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
 import { Skeleton } from '@/shared/ui/skeleton'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs'
 import { toast } from '@/shared/ui/toast'
 
 import { type EditorState, OperationEditor } from './editor'
@@ -25,12 +25,14 @@ import { JournalTable } from './journal'
 import {
   asJournalRow,
   deleteOperation,
+  financeKey,
   listOperations,
   moscowMinute,
   saveOperation,
 } from './journal-api'
 import type { Kind, Operation } from './model'
 import { FinanceQuickEntry } from './quick-entry'
+import { ServerBalance } from './server-balance'
 
 export function FinanceJournal() {
   const me = useCurrentUser()
@@ -49,7 +51,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
   const client = useQueryClient()
   const [editor, setEditor] = useState<EditorState>()
   const [showJournal, setShowJournal] = useState(false)
-  const key = [...personalKey(owner), 'finance-operations'] as const
+  const key = [...financeKey(owner), 'operations'] as const
   const journal = useInfiniteQuery({
     queryKey: key,
     initialPageParam: null as FinanceOperationList['next'],
@@ -68,6 +70,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
       setEditor(undefined)
       toast.add({ type: 'success', title: t('row' in command ? 'saved' : 'deleted') })
       void client.invalidateQueries({ queryKey: key })
+      void client.invalidateQueries({ queryKey: [...financeKey(owner), 'comparison'] })
     },
   })
   const rows = journal.data?.pages.flatMap((page) => page.items.map(asJournalRow)) ?? []
@@ -90,33 +93,48 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
             </Button>
           </div>
         </header>
-        <Card className="p-4 sm:p-6">
-          <h2 className="text-lg font-semibold">{t('operations')}</h2>
-          {journal.isPending && <Skeleton className="h-16 w-full" />}
-          {journal.isError && <ApiErrorAlert error={journal.error} />}
-          {journal.isError && (
-            <Button variant="outline" className="self-start" onClick={() => void journal.refetch()}>
-              {t('retryJournal')}
-            </Button>
-          )}
-          {!journal.isError && journal.data && (
-            <JournalTable
-              rows={rows}
-              accounts={[]}
-              trips={[]}
-              edit={(row) => open(row.kind, row)}
-            />
-          )}
-          {!journal.isError && journal.hasNextPage && (
-            <Button
-              variant="outline"
-              disabled={journal.isFetchingNextPage}
-              onClick={() => void journal.fetchNextPage()}
-            >
-              {t('loadMoreJournal')}
-            </Button>
-          )}
-        </Card>
+        <Tabs defaultValue="operations" className="gap-4">
+          <TabsList aria-label={t('title')}>
+            <TabsTrigger value="operations">{t('operations')}</TabsTrigger>
+            <TabsTrigger value="balance">{t('balance')}</TabsTrigger>
+          </TabsList>
+          <TabsContent value="operations">
+            <Card className="p-4 sm:p-6">
+              <h2 className="text-lg font-semibold">{t('operations')}</h2>
+              {journal.isPending && <Skeleton className="h-16 w-full" />}
+              {journal.isError && <ApiErrorAlert error={journal.error} />}
+              {journal.isError && (
+                <Button
+                  variant="outline"
+                  className="self-start"
+                  onClick={() => void journal.refetch()}
+                >
+                  {t('retryJournal')}
+                </Button>
+              )}
+              {!journal.isError && journal.data && (
+                <JournalTable
+                  rows={rows}
+                  accounts={[]}
+                  trips={[]}
+                  edit={(row) => open(row.kind, row)}
+                />
+              )}
+              {!journal.isError && journal.hasNextPage && (
+                <Button
+                  variant="outline"
+                  disabled={journal.isFetchingNextPage}
+                  onClick={() => void journal.fetchNextPage()}
+                >
+                  {t('loadMoreJournal')}
+                </Button>
+              )}
+            </Card>
+          </TabsContent>
+          <TabsContent value="balance">
+            <ServerBalance owner={owner} edit={(row) => open(row.kind, row)} />
+          </TabsContent>
+        </Tabs>
       </section>
       {editor && (
         <OperationEditor

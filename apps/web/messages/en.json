@@ -115,6 +115,7 @@
     "editSnapshot": "Edit balances",
     "snapshotSaved": "Balances saved",
     "snapshotDate": "Date and time",
+    "noActiveAccounts": "Add or restore an account to record balances.",
     "snapshotHint": "Uncheck accounts that did not exist at that time.",
     "total": "Total: {amount}",
     "duplicatePoint": "A snapshot already exists at this time.",

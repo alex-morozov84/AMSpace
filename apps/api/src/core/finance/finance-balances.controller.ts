@@ -1,10 +1,12 @@
-import { Body, Controller, Get, Header, Put } from '@nestjs/common'
+import { Body, Controller, Get, Header, Put, Query } from '@nestjs/common'
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger'
 
 import {
   AuthType,
   financeAccountSchema,
   financeBalancesSchema,
+  financeComparisonQuerySchema,
+  financeComparisonSchema,
   financeSnapshotSchema,
 } from '@amcore/shared'
 
@@ -18,10 +20,13 @@ import {
 } from '../auth/organization-context/request-context-policy.js'
 
 import { FinanceBalancesService } from './finance-balances.service.js'
+import { FinanceComparisonService } from './finance-comparison.service.js'
 
 class FinanceAccountDto extends createSchemaDto(financeAccountSchema) {}
 class FinanceSnapshotDto extends createSchemaDto(financeSnapshotSchema) {}
 class FinanceBalancesDto extends createSchemaDto(financeBalancesSchema) {}
+class FinanceComparisonQueryDto extends createSchemaDto(financeComparisonQuerySchema) {}
+class FinanceComparisonDto extends createSchemaDto(financeComparisonSchema) {}
 
 @ApiTags('finance')
 @ApiBearerAuth()
@@ -31,7 +36,10 @@ class FinanceBalancesDto extends createSchemaDto(financeBalancesSchema) {}
 @Auth(AuthType.Bearer)
 @OrganizationContextBoundary({ apiRoots: [] })
 export class FinanceBalancesController {
-  constructor(private readonly balances: FinanceBalancesService) {}
+  constructor(
+    private readonly balances: FinanceBalancesService,
+    private readonly comparison: FinanceComparisonService
+  ) {}
 
   @Get()
   @RequestContextPolicy({ kind: 'personal' })
@@ -41,6 +49,21 @@ export class FinanceBalancesController {
   @SchemaResponse({ type: FinanceBalancesDto, status: 200 })
   list(@CurrentUser('sub') ownerId: string): Promise<FinanceBalancesDto> {
     return this.balances.list(ownerId)
+  }
+
+  @Get('comparison')
+  @RequestContextPolicy({ kind: 'personal' })
+  @Header('Cache-Control', 'private, no-store')
+  @ApiResponse({ status: 200, headers: PRIVATE_NO_STORE_HEADERS })
+  @ApiResponse({ status: 404, description: 'One or more snapshots are unavailable' })
+  @ApiResponse({ status: 409, description: 'Snapshots are not in chronological order' })
+  @ApiOperation({ summary: 'Compare personal snapshots and operations between their exact times' })
+  @SchemaResponse({ type: FinanceComparisonDto, status: 200 })
+  compare(
+    @CurrentUser('sub') ownerId: string,
+    @Query({ schema: FinanceComparisonQueryDto.schema }) query: FinanceComparisonQueryDto
+  ): Promise<FinanceComparisonDto> {
+    return this.comparison.compare(ownerId, query.start, query.end)
   }
 
   @Put('account')

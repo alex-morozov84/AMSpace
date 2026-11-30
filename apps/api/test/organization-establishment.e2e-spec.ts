@@ -271,6 +271,49 @@ describe('Organization establishment (e2e)', () => {
         snapshots: [],
       })
 
+    const newAccount = { id: randomUUID(), name: 'New account', archived: false }
+    await put(guestToken, 'account', newAccount).expect(200)
+    const end = {
+      ...snapshot,
+      id: randomUUID(),
+      capturedAt: '2026-11-30T10:00:00.000Z',
+      balances: [
+        { accountId: account.id, amountMinor: 3500 },
+        { accountId: newAccount.id, amountMinor: 0 },
+      ],
+    }
+    await put(guestToken, 'snapshot', end).expect(200)
+    for (const [occurredAt, kind, amountMinor] of [
+      [snapshot.capturedAt, 'expense', 9999],
+      ['2026-11-30T09:30:00.000Z', 'income', 5000],
+      [end.capturedAt, 'expense', 1250],
+      ['2026-11-30T10:00:00.001Z', 'expense', 9999],
+    ] as const) {
+      await add(guestToken, { ...input, id: randomUUID(), occurredAt, kind, amountMinor }).expect(
+        201
+      )
+    }
+    const compare = (credential: string) =>
+      http()
+        .get(balances + '/comparison')
+        .auth(credential, { type: 'bearer' })
+        .query({ start: snapshot.id, end: end.id })
+    await compare(guestToken).expect(200, {
+      changeMinor: '3750',
+      incomeMinor: '5000',
+      expenseMinor: '1250',
+      differenceMinor: '0',
+      accountsChanged: true,
+      operationCount: 2,
+    })
+    await compare(token).expect(404)
+    const detail = await list(guestToken)
+      .query({ after: snapshot.capturedAt, through: end.capturedAt })
+      .expect(200)
+    expect(detail.body.items.map((row: { amountMinor: number }) => row.amountMinor)).toEqual([
+      1250, 5000,
+    ])
+
     await db.memberRole.deleteMany({ where: { memberId: member.id, roleId } })
     await list(guestToken).expect(403)
     await http().get(balances).auth(guestToken, { type: 'bearer' }).expect(403)
