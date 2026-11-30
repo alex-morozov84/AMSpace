@@ -32,11 +32,10 @@ if (
   )
 }
 
-const previewDevHosts = (process.env.AMCORE_PREVIEW_DEV_HOSTS ?? '')
-  .split(',')
-  .filter((hostname) =>
-    /^(?:staff\.|console\.)?(?:app|console)-[a-f0-9]{16}\.local$/.test(hostname)
-  )
+const previewDevHosts = (process.env.AMCORE_PREVIEW_DEV_HOSTS ?? '').split(',').filter((hostname) =>
+  // Managed previews derive panel labels from the configured aliases.
+  /^(?:[a-z][a-z0-9-]{0,31}\.)?[a-z][a-z0-9-]{0,31}-[a-f0-9]{16}\.local$/.test(hostname)
+)
 
 const nextConfig: NextConfig = {
   ...(previewDevHosts.length > 0 && { allowedDevOrigins: previewDevHosts }),
