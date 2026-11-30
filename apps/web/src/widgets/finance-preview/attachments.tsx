@@ -67,7 +67,7 @@ function FileCard({ file, remove }: { file: Attachment; remove: () => void }) {
         <button
           type="button"
           className={cardAction}
-          aria-label={t('previewFile', { name: file.name })}
+          aria-label={t('previewFile', { name: file.name }) + ' ' + details}
           onClick={() => setOpen(true)}
         >
           {summary}
