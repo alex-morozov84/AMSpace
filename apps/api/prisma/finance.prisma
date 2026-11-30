@@ -17,6 +17,7 @@ model FinanceOperation {
   merchant     String?
   description  String?
   note         String?
+  receiptLinks String[]             @default([])
   tripId       String?              @db.Uuid
   trip         FinanceTrip?         @relation(fields: [ownerId, tripId], references: [ownerId, id], onDelete: NoAction)
   owner        User                 @relation(fields: [ownerId], references: [id], onDelete: Cascade)

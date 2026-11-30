@@ -31,6 +31,7 @@ function toOperation(row: OperationRow): FinanceOperation {
     description: row.description,
     note: row.note,
     tripId: row.tripId,
+    receiptLinks: row.receiptLinks.length ? row.receiptLinks : undefined,
   }
 }
 
@@ -46,6 +47,7 @@ function toColumns(input: FinanceOperationInput): Omit<OperationRow, 'ownerId' |
     description: input.description,
     note: input.note,
     tripId: input.tripId ?? null,
+    receiptLinks: input.receiptLinks ?? [],
   }
 }
 
@@ -103,6 +105,7 @@ export class FinanceOperationsService {
         JSON.stringify({
           ...data,
           tripId: data.tripId ?? undefined,
+          receiptLinks: data.receiptLinks.length ? data.receiptLinks : undefined,
           amountMinor: input.amountMinor,
         })
       )
@@ -131,7 +134,11 @@ export class FinanceOperationsService {
       await checkTrip(db, ownerId, input)
       const [row] = await db.financeOperation.updateManyAndReturn({
         where: { ownerId, id },
-        data: { ...toColumns(input), tripId: input.kind === 'income' ? null : input.tripId },
+        data: {
+          ...toColumns(input),
+          tripId: input.kind === 'income' ? null : input.tripId,
+          receiptLinks: input.receiptLinks,
+        },
       })
       if (!row) throw new NotFoundException('Finance operation')
       return toOperation(row)

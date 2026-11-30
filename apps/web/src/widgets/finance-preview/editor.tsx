@@ -33,6 +33,7 @@ import {
   type Trip,
   tripLabel,
 } from './model'
+import { ReceiptLinksEditor } from './receipt-links'
 
 function amountInCents(value: string) {
   const match = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(value.trim())
@@ -94,6 +95,8 @@ export function OperationEditor({
   const [at] = useState(() => operation?.at ?? initialAt ?? currentMoment())
   const [category, setCategory] = useState<Choice | undefined>(operation?.category)
   const [merchant, setMerchant] = useState<Choice | undefined>(operation?.merchant)
+  const [receiptLinks, setReceiptLinks] = useState(operation?.receiptLinks ?? [])
+  const [linkDraft, setLinkDraft] = useState('')
   const [files, setFiles] = useState(operation?.files ?? [])
   const [account, setAccount] = useState(operation?.account ?? '')
   const [trip, setTrip] = useState(operation?.trip ?? state.trip ?? '')
@@ -136,7 +139,7 @@ export function OperationEditor({
         <form
           className="flex min-h-0 flex-col gap-4"
           onSubmit={form.handleSubmit((values) => {
-            if (pending) return
+            if (pending || linkDraft.trim()) return
             save({
               id: operation?.id ?? state.draftId ?? crypto.randomUUID(),
               kind,
@@ -148,6 +151,7 @@ export function OperationEditor({
               note: values.note.trim(),
               account,
               trip,
+              receiptLinks: createAttachment ? undefined : receiptLinks,
               files,
             })
           })}
@@ -271,6 +275,14 @@ export function OperationEditor({
               </div>
             )}
             <Attachments files={files} remove={setPendingFile} />
+            {!createAttachment && (
+              <ReceiptLinksEditor
+                links={receiptLinks}
+                change={setReceiptLinks}
+                draft={linkDraft}
+                changeDraft={setLinkDraft}
+              />
+            )}
           </div>
           <ApiErrorAlert error={error} />
           <DialogFooter className="shrink-0">
@@ -279,7 +291,11 @@ export function OperationEditor({
                 {t('deleteOperation')}
               </Button>
             )}
-            <Button type="submit" disabled={pending} className="finance-preview-action max-sm:h-12">
+            <Button
+              type="submit"
+              disabled={pending || Boolean(linkDraft.trim())}
+              className="finance-preview-action max-sm:h-12"
+            >
               {t('save')}
             </Button>
           </DialogFooter>

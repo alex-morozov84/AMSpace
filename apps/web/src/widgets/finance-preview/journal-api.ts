@@ -41,6 +41,7 @@ export function asJournalRow(row: FinanceOperation): Operation {
     description: row.description ?? undefined,
     note: row.note ?? undefined,
     trip: row.tripId ?? undefined,
+    receiptLinks: row.receiptLinks,
     files: [],
   }
 }
@@ -63,6 +64,7 @@ function toInput(row: Operation): FinanceOperationInput {
     description: row.description || null,
     note: row.note || null,
     tripId: row.trip || null,
+    receiptLinks: row.receiptLinks,
   }
 }
 

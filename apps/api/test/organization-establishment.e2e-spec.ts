@@ -331,11 +331,25 @@ describe('Organization establishment (e2e)', () => {
     const linked = { ...input, id: randomUUID(), tripId: trip.id }
     await add(token, linked).expect(404)
     await add(guestToken, { ...linked, kind: 'income' }).expect(409)
-    await add(guestToken, linked).expect(201)
-    await add(guestToken, linked).expect(201)
+    const receiptLinks = [
+      'https://receipts.example.test/view?code=example',
+      'https://store.example.test/receipt',
+    ]
+    await add(guestToken, { ...linked, receiptLinks: ['javascript:alert(1)'] }).expect(400)
+    await add(guestToken, { ...linked, receiptLinks }).expect(201)
+    await add(guestToken, { ...linked, receiptLinks }).expect(201)
+    await add(guestToken, { ...linked, receiptLinks: [] }).expect(409)
+    const { id: linkedId, ...linkedFields } = linked
+    const savedLinks = await http()
+      .patch(operations + '/' + linkedId)
+      .auth(guestToken, { type: 'bearer' })
+      .send(linkedFields)
+      .expect(200)
+    expect(savedLinks.body.receiptLinks).toEqual(receiptLinks)
     await list(token).query({ tripId: trip.id }).expect(200, { items: [], next: null })
     const tripOps = await list(guestToken).query({ tripId: trip.id }).expect(200)
     expect(tripOps.body.items.map((row: { id: string }) => row.id)).toEqual([linked.id])
+    expect(tripOps.body.items[0].receiptLinks).toEqual(receiptLinks)
     await http().get(trips).auth(token, { type: 'bearer' }).expect(200, { items: [] })
     await http()
       .get(trips)

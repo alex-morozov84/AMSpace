@@ -14,6 +14,7 @@ export type Operation = {
   account?: string
   trip?: string
   note?: string
+  receiptLinks?: string[]
   files: Attachment[]
 }
 export type Trip = { id: string; name: string; start: string; end: string; note?: string }

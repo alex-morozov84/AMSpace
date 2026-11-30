@@ -1,5 +1,16 @@
 import { z } from 'zod'
 
+export const financeReceiptLinkSchema = z
+  .string()
+  .trim()
+  .max(4096)
+  .pipe(
+    z.url({ protocol: /^https?$/ }).refine((value) => {
+      const url = new URL(value)
+      return /^https?:\/\//i.test(value) && !url.username && !url.password
+    })
+  )
+
 export const financeOperationInputSchema = z.strictObject({
   kind: z.enum(['expense', 'income']),
   occurredAt: z.iso.datetime({ offset: true, precision: 3 }),
@@ -11,6 +22,7 @@ export const financeOperationInputSchema = z.strictObject({
   description: z.string().trim().max(500).nullable(),
   note: z.string().trim().max(2000).nullable(),
   tripId: z.uuid().nullable().optional(),
+  receiptLinks: z.array(financeReceiptLinkSchema).max(10).optional(),
 })
 export const financeOperationIdSchema = z.strictObject({ id: z.uuid() })
 export const financeCreateOperationSchema = financeOperationInputSchema.extend({
