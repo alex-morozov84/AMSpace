@@ -7,6 +7,7 @@ import {
   type InfiniteData,
   useInfiniteQuery,
   useMutation,
+  useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
 
@@ -27,6 +28,7 @@ import { toast } from '@/shared/ui/toast'
 
 import { useAttachmentUrls } from './attachment-urls'
 import { attachmentQueryKey, uploadAttachment } from './attachments-api'
+import { loadBalances } from './balances-api'
 import { type EditorState, OperationEditor } from './editor'
 import { JournalTable } from './journal'
 import {
@@ -71,6 +73,12 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
     getNextPageParam: (last) => last.next,
     retry: false,
   })
+  const balanceResource = useQuery({
+    queryKey: [...financeKey(owner), 'balances'],
+    queryFn: ({ signal }) => loadBalances(owner, signal),
+    retry: false,
+  })
+  const accounts = balanceResource.data?.accounts ?? []
   const tripResource = useServerTrips(owner)
   const trips = tripResource.query.data?.items ?? []
   const mode = useServerTripMode(trips)
@@ -177,7 +185,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
               {!journal.isError && journal.data && (
                 <JournalTable
                   rows={rows}
-                  accounts={[]}
+                  accounts={accounts}
                   trips={trips}
                   group={!journal.hasNextPage}
                   edit={(row) => open(row.kind, row)}
@@ -221,7 +229,9 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
               <StoredAttachments owner={owner} operationId={editor.operation.id} />
             )
           }
-          accounts={[]}
+          accounts={accounts.filter(
+            (account) => !account.archived || account.id === editor.operation?.account
+          )}
           trips={trips}
           catalogs={{ expense: [], income: [], merchant: [] }}
           favorites={{ expense: [], income: [], merchant: [] }}

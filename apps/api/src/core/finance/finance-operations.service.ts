@@ -2,7 +2,12 @@ import { createHash } from 'node:crypto'
 
 import { Injectable } from '@nestjs/common'
 
-import type { FinanceOperation, FinanceOperationInput, FinanceOperationList } from '@amcore/shared'
+import type {
+  FinanceOperation,
+  FinanceOperationInput,
+  FinanceOperationList,
+  FinanceOperationListQuery,
+} from '@amcore/shared'
 
 import { ConflictException, NotFoundException } from '../../common/exceptions/index.js'
 import type { FinanceOperation as OperationRow, Prisma } from '../../generated/prisma/client.js'
@@ -10,12 +15,34 @@ import type { FinanceOperation as OperationRow, Prisma } from '../../generated/p
 import { FinanceSessionService } from './finance-session.service.js'
 
 const pageSize = 100
-type ListQuery = {
-  tripId?: string
-  before?: string
-  beforeId?: string
-  after?: string
-  through?: string
+export function operationFilter(
+  ownerId: string,
+  query: FinanceOperationListQuery
+): Prisma.FinanceOperationWhereInput {
+  const categories = typeof query.category === 'string' ? [query.category] : query.category
+  return {
+    ownerId,
+    kind: query.kind,
+    accountId: query.accountId,
+    tripId:
+      query.tripId ??
+      (query.tripScope === 'with'
+        ? { not: null }
+        : query.tripScope === 'without'
+          ? null
+          : undefined),
+    occurredAt: {
+      gt: query.after ? new Date(query.after) : undefined,
+      lte: query.through ? new Date(query.through) : undefined,
+    },
+    OR:
+      query.review || categories
+        ? [
+            ...(query.review ? [{ needsReview: true }] : []),
+            ...(categories ? [{ category: { in: categories }, needsReview: false }] : []),
+          ]
+        : undefined,
+  }
 }
 
 function toOperation(row: OperationRow): FinanceOperation {
@@ -31,6 +58,7 @@ function toOperation(row: OperationRow): FinanceOperation {
     description: row.description,
     note: row.note,
     tripId: row.tripId,
+    accountId: row.accountId ?? undefined,
     receiptLinks: row.receiptLinks.length ? row.receiptLinks : undefined,
   }
 }
@@ -47,6 +75,7 @@ function toColumns(input: FinanceOperationInput): Omit<OperationRow, 'ownerId' |
     description: input.description,
     note: input.note,
     tripId: input.tripId ?? null,
+    accountId: input.accountId ?? null,
     receiptLinks: input.receiptLinks ?? [],
   }
 }
@@ -65,27 +94,41 @@ async function checkTrip(
   if (!trip) throw new NotFoundException('Finance trip')
 }
 
+async function checkAccount(
+  db: Prisma.TransactionClient,
+  ownerId: string,
+  accountId?: string | null
+): Promise<void> {
+  if (!accountId) return
+  const account = await db.financeAccount.findUnique({
+    where: { ownerId_id: { ownerId, id: accountId } },
+    select: { id: true },
+  })
+  if (!account) throw new NotFoundException('Finance account')
+}
+
 @Injectable()
 export class FinanceOperationsService {
   constructor(private readonly session: FinanceSessionService) {}
 
-  list(ownerId: string, query: ListQuery): Promise<FinanceOperationList> {
+  list(ownerId: string, query: FinanceOperationListQuery): Promise<FinanceOperationList> {
     return this.session.forOwner(ownerId, async (db) => {
       const cursor = query.before && query.beforeId
       const rows = await db.financeOperation.findMany({
         where: {
-          ownerId,
-          tripId: query.tripId,
-          occurredAt: {
-            gt: query.after ? new Date(query.after) : undefined,
-            lte: query.through ? new Date(query.through) : undefined,
-          },
-          OR: cursor
-            ? [
-                { occurredAt: { lt: new Date(query.before!) } },
-                { occurredAt: new Date(query.before!), id: { lt: query.beforeId } },
-              ]
-            : undefined,
+          AND: [
+            operationFilter(ownerId, query),
+            ...(cursor
+              ? [
+                  {
+                    OR: [
+                      { occurredAt: { lt: new Date(query.before!) } },
+                      { occurredAt: new Date(query.before!), id: { lt: query.beforeId } },
+                    ],
+                  },
+                ]
+              : []),
+          ],
         },
         orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
         take: pageSize + 1,
@@ -105,6 +148,7 @@ export class FinanceOperationsService {
         JSON.stringify({
           ...data,
           tripId: data.tripId ?? undefined,
+          accountId: data.accountId ?? undefined,
           receiptLinks: data.receiptLinks.length ? data.receiptLinks : undefined,
           amountMinor: input.amountMinor,
         })
@@ -118,6 +162,7 @@ export class FinanceOperationsService {
       const key = { ownerId_id: { ownerId, id } }
       if (count) {
         await checkTrip(db, ownerId, input)
+        await checkAccount(db, ownerId, input.accountId)
         return toOperation(await db.financeOperation.create({ data: { ...data, ownerId, id } }))
       }
       const receipt = await db.financeOperationReceipt.findUniqueOrThrow({ where: key })
@@ -132,12 +177,14 @@ export class FinanceOperationsService {
   update(ownerId: string, id: string, input: FinanceOperationInput): Promise<FinanceOperation> {
     return this.session.forOwner(ownerId, async (db) => {
       await checkTrip(db, ownerId, input)
+      await checkAccount(db, ownerId, input.accountId)
       const [row] = await db.financeOperation.updateManyAndReturn({
         where: { ownerId, id },
         data: {
           ...toColumns(input),
           tripId: input.kind === 'income' ? null : input.tripId,
           receiptLinks: input.receiptLinks,
+          accountId: input.accountId,
         },
       })
       if (!row) throw new NotFoundException('Finance operation')

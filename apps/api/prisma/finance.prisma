@@ -20,12 +20,15 @@ model FinanceOperation {
   receiptLinks String[]             @default([])
   tripId       String?              @db.Uuid
   trip         FinanceTrip?         @relation(fields: [ownerId, tripId], references: [ownerId, id], onDelete: NoAction)
+  accountId    String?              @db.Uuid
+  account      FinanceAccount?      @relation(fields: [ownerId, accountId], references: [ownerId, id], onDelete: NoAction)
   attachments  FinanceAttachment[]
   owner        User                 @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 
   @@id([ownerId, id])
   @@index([ownerId, occurredAt(sort: Desc), id(sort: Desc)])
   @@index([ownerId, tripId, occurredAt(sort: Desc), id(sort: Desc)])
+  @@index([ownerId, accountId, occurredAt(sort: Desc), id(sort: Desc)])
   @@map("operations")
   @@schema("finance")
 }
@@ -50,6 +53,7 @@ model FinanceAccount {
   archived Boolean          @default(false)
   owner    User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   balances FinanceBalance[]
+  operations FinanceOperation[]
 
   @@id([ownerId, id])
   @@unique([ownerId, nameKey])

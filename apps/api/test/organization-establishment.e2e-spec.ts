@@ -328,7 +328,8 @@ describe('Organization establishment (e2e)', () => {
     await saveTrip(guestToken, trip).expect(200, trip)
     const secondTrip = { ...trip, id: randomUUID(), start: '2027-01-01', end: '2027-01-04' }
     await saveTrip(guestToken, secondTrip).expect(200, secondTrip)
-    const linked = { ...input, id: randomUUID(), tripId: trip.id }
+    const linked = { ...input, id: randomUUID(), tripId: trip.id, accountId: account.id }
+    await add(guestToken, { ...linked, accountId: foreign.id }).expect(404)
     await add(token, linked).expect(404)
     await add(guestToken, { ...linked, kind: 'income' }).expect(409)
     const receiptLinks = [
@@ -350,6 +351,14 @@ describe('Organization establishment (e2e)', () => {
     const tripOps = await list(guestToken).query({ tripId: trip.id }).expect(200)
     expect(tripOps.body.items.map((row: { id: string }) => row.id)).toEqual([linked.id])
     expect(tripOps.body.items[0].receiptLinks).toEqual(receiptLinks)
+    expect(tripOps.body.items[0].accountId).toBe(account.id)
+    await list(guestToken)
+      .query({ kind: 'expense', accountId: account.id, tripScope: 'with', review: 'true' })
+      .expect(200, tripOps.body)
+    await list(guestToken)
+      .query({ accountId: account.id, tripScope: 'without' })
+      .expect(200, { items: [], next: null })
+
     await http().get(trips).auth(token, { type: 'bearer' }).expect(200, { items: [] })
     await http()
       .get(trips)

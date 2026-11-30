@@ -1,5 +1,6 @@
 import {
   type FinanceOperation,
+  type FinanceOperationFilters,
   type FinanceOperationInput,
   type FinanceOperationList,
   financeOperationListSchema,
@@ -41,6 +42,7 @@ export function asJournalRow(row: FinanceOperation): Operation {
     description: row.description ?? undefined,
     note: row.note ?? undefined,
     trip: row.tripId ?? undefined,
+    account: row.accountId ?? undefined,
     receiptLinks: row.receiptLinks,
     files: [],
   }
@@ -64,6 +66,7 @@ function toInput(row: Operation): FinanceOperationInput {
     description: row.description || null,
     note: row.note || null,
     tripId: row.trip || null,
+    accountId: row.account || null,
     receiptLinks: row.receiptLinks,
   }
 }
@@ -72,9 +75,13 @@ export async function listOperations(
   owner: QueryOwner,
   cursor: Cursor,
   signal: AbortSignal,
-  filters?: { after?: string; through?: string; tripId?: string }
+  filters?: FinanceOperationFilters
 ) {
-  const search = new URLSearchParams(filters)
+  const search = new URLSearchParams()
+  for (const [name, value] of Object.entries(filters ?? {})) {
+    if (typeof value === 'string') search.set(name, value)
+    else if (Array.isArray(value)) for (const item of value) search.append(name, item)
+  }
   if (cursor) {
     search.set('before', cursor.occurredAt)
     search.set('beforeId', cursor.id)
