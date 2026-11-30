@@ -151,20 +151,7 @@ function BalanceTrend({ points }: { points: Point[] }) {
       </div>
       {point && (
         <>
-          <BalanceChart points={shown} active={point.id} locale={locale} />
-          <div className="flex flex-wrap gap-1">
-            {shown.map((item) => (
-              <Button
-                key={item.id}
-                size="xs"
-                variant={item.id === point.id ? 'selection' : 'outline'}
-                aria-pressed={item.id === point.id}
-                onClick={() => setActive(item.id)}
-              >
-                {momentLabel(item.at, locale)}
-              </Button>
-            ))}
-          </div>
+          <BalanceChart points={shown} active={point.id} locale={locale} select={setActive} />
           <p className="text-sm tabular-nums">
             <strong>{money(balanceTotal(point), locale)}</strong>
             <span className="ms-2 text-muted-foreground">{momentLabel(point.at, locale)}</span>

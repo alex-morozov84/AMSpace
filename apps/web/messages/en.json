@@ -1,5 +1,11 @@
 {
   "financePreview": {
+    "chooseDate": "Select date",
+    "chosenDates": "{from} – {to}",
+    "chooseDates": "Select dates",
+    "chooseStartDate": "Select the start date",
+    "chooseEndDate": "Select the end date",
+    "removeFileHint": "The attachment will be removed when you save the operation.",
     "calendar": "Calendar",
     "demoReceipt": "Demo receipt.pdf",
     "title": "Ledger",

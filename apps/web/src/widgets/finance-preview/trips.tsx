@@ -1,4 +1,5 @@
 import { type ComponentProps, useState } from 'react'
+import { useWatch } from 'react-hook-form'
 import { useLocale, useTranslations } from 'next-intl'
 import { z } from 'zod'
 
@@ -17,6 +18,7 @@ import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
 import { toast } from '@/shared/ui/toast'
 
+import { DateField } from './date-fields'
 import { JournalTable } from './journal'
 import { money, totals, type Trip, tripDates, tripLabel } from './model'
 
@@ -116,6 +118,7 @@ function TripEditor({ close, save }: { close: () => void; save: (trip: Trip) => 
     defaultValues: { name: '', start: '', end: '', note: '' },
   })
   const [badDates, setBadDates] = useState(false)
+  const [start, end] = useWatch({ control: form.control, name: ['start', 'end'] })
   return (
     <Dialog
       open
@@ -142,18 +145,21 @@ function TripEditor({ close, save }: { close: () => void; save: (trip: Trip) => 
             {t('name')}
             <Input required maxLength={80} {...form.register('name')} />
           </Label>
-          <Label className="grid gap-1.5">
-            {t('start')}
-            <Input type="date" required {...form.register('start')} />
-          </Label>
-          <Label className="grid gap-1.5">
-            {t('end')}
-            <Input type="date" required {...form.register('end')} />
-          </Label>
+          <DateField
+            label={t('start')}
+            value={start}
+            change={(value) => form.setValue('start', value)}
+          />
+          <DateField label={t('end')} value={end} change={(value) => form.setValue('end', value)} />
           <Label className="grid gap-1.5">
             {t('note')}
             <Input {...form.register('note')} />
           </Label>
+          {(form.formState.errors.start || form.formState.errors.end) && (
+            <p role="alert" className="text-danger">
+              {t('chooseDates')}
+            </p>
+          )}
           {badDates && (
             <p role="alert" className="text-danger">
               {t('invalidDates')}

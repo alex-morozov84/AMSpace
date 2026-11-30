@@ -18,6 +18,7 @@ import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
 import { toast } from '@/shared/ui/toast'
 
+import { DateField } from './date-fields'
 import { type Account, currentMoment, money, type Point } from './model'
 
 const pointSchema = z.object({
@@ -105,10 +106,24 @@ export function SnapshotEditor({
             toast.add({ type: 'success', title: t('snapshotSaved') })
           })}
         >
-          <Label className="grid gap-1.5">
-            {t('snapshotDate')}
-            <Input type="datetime-local" required {...form.register('at')} />
-          </Label>
+          <div className="grid grid-cols-2 gap-2">
+            <DateField
+              label={t('date')}
+              value={at.slice(0, 10)}
+              change={(date) => form.setValue('at', date + at.slice(10))}
+            />
+            <Label className="grid gap-1.5">
+              {t('time')}
+              <Input
+                type="time"
+                required
+                value={at.slice(11)}
+                onChange={(event) =>
+                  form.setValue('at', at.slice(0, 11) + event.currentTarget.value)
+                }
+              />
+            </Label>
+          </div>
           {accounts
             .filter((account) => !account.archived || account.id in (point?.balances ?? {}))
             .map((account) => {

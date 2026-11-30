@@ -1,13 +1,15 @@
-import { balanceTotal, dateLabel, money, type Point } from './model'
+import { balanceTotal, dateLabel, momentLabel, money, type Point } from './model'
 
 export function BalanceChart({
   points,
   active,
   locale,
+  select,
 }: {
   points: Point[]
   active: string
   locale: string
+  select: (id: string) => void
 }) {
   const values = points.map(balanceTotal)
   const min = Math.min(...values)
@@ -20,12 +22,12 @@ export function BalanceChart({
   const first = times[0]!
   const duration = times.at(-1)! - first
   const coords = points.map((point, index) => ({
-    id: point.id,
+    point,
     x: duration ? 2 + (96 * (times[index]! - first)) / duration : 50,
     y: 96 - (92 * (balanceTotal(point) - bottom)) / (top - bottom),
   }))
   return (
-    <div aria-hidden="true" className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2">
+    <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2">
       <div className="flex flex-col justify-between py-1 text-end text-xs text-muted-foreground tabular-nums">
         {ticks.map((value, index) => (
           <span key={index}>{money(value, locale)}</span>
@@ -54,15 +56,48 @@ export function BalanceChart({
             vectorEffect="non-scaling-stroke"
           />
         )}
-        {coords.map(({ id, x, y }) => (
-          <path
-            key={id}
-            d={`M${x} ${y} h0.001`}
-            stroke="currentColor"
-            strokeWidth={id === active ? 11 : 6}
-            strokeLinecap="round"
-            vectorEffect="non-scaling-stroke"
-          />
+        {coords.map(({ point, x, y }) => (
+          <g
+            key={point.id}
+            role="button"
+            tabIndex={0}
+            aria-label={momentLabel(point.at, locale) + ', ' + money(balanceTotal(point), locale)}
+            aria-pressed={point.id === active}
+            className="group/point cursor-pointer outline-none"
+            onClick={() => select(point.id)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' && event.key !== ' ') return
+              event.preventDefault()
+              select(point.id)
+            }}
+          >
+            <ellipse
+              cx={x}
+              cy={y}
+              rx="0.5"
+              ry="2"
+              fill="transparent"
+              stroke="transparent"
+              strokeWidth="16"
+              vectorEffect="non-scaling-stroke"
+            />
+            <path
+              d={`M${x} ${y} h0.001`}
+              stroke="currentColor"
+              strokeWidth="18"
+              strokeLinecap="round"
+              vectorEffect="non-scaling-stroke"
+              className="pointer-events-none opacity-0 group-hover/point:opacity-30 group-focus-visible/point:opacity-50"
+            />
+            <path
+              d={`M${x} ${y} h0.001`}
+              stroke="currentColor"
+              strokeWidth={point.id === active ? 11 : 6}
+              strokeLinecap="round"
+              vectorEffect="non-scaling-stroke"
+              className="pointer-events-none group-hover/point:stroke-11 group-focus-visible/point:stroke-11"
+            />
+          </g>
         ))}
       </svg>
       <div className="col-start-2 flex justify-between gap-2 text-xs text-muted-foreground">

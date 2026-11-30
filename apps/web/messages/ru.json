@@ -1,5 +1,11 @@
 {
   "financePreview": {
+    "chooseDate": "Выбрать дату",
+    "chosenDates": "{from} – {to}",
+    "chooseDates": "Выбрать даты",
+    "chooseStartDate": "Выбери начальную дату",
+    "chooseEndDate": "Выбери конечную дату",
+    "removeFileHint": "Вложение удалится, когда ты сохранишь операцию.",
     "calendar": "Календарь",
     "demoReceipt": "Демо-чек.pdf",
     "title": "Учёт",

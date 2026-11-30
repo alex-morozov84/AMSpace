@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react'
+import { useWatch } from 'react-hook-form'
 import { useLocale, useTranslations } from 'next-intl'
 import { PaperclipIcon, UploadCloudIcon, XIcon } from 'lucide-react'
 import { z } from 'zod'
@@ -19,6 +20,7 @@ import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
 
 import { ChoicePicker, FieldSelect } from './controls'
+import { DateField } from './date-fields'
 import {
   type Account,
   type Attachment,
@@ -80,6 +82,7 @@ export function OperationEditor({
   const [account, setAccount] = useState(operation?.account ?? '')
   const [trip, setTrip] = useState(operation?.trip ?? state.trip ?? '')
   const [confirm, setConfirm] = useState(false)
+  const [pendingFile, setPendingFile] = useState<Attachment>()
   const form = useLocalizedForm(schema, {
     defaultValues: {
       amount: operation ? String(operation.amount / 100) : '',
@@ -89,6 +92,7 @@ export function OperationEditor({
       note: operation?.note ?? '',
     },
   })
+  const date = useWatch({ control: form.control, name: 'date' })
   const selectedTrip = trips.find((item) => item.id === trip)
   const amount = form.register('amount')
   function attach(list: FileList | null) {
@@ -189,10 +193,11 @@ export function OperationEditor({
             )}
             <Disclosure label={t('details')} contentClassName="grid gap-3">
               <div className="grid grid-cols-2 gap-2">
-                <Label className="grid gap-1.5">
-                  {t('date')}
-                  <Input type="date" required {...form.register('date')} />
-                </Label>
+                <DateField
+                  label={t('date')}
+                  value={date}
+                  change={(value) => form.setValue('date', value)}
+                />
                 <Label className="grid gap-1.5">
                   {t('time')}
                   <Input type="time" required {...form.register('time')} />
@@ -248,7 +253,7 @@ export function OperationEditor({
               />
             </div>
             <ul className="space-y-1">
-              {files.map((file, index) => (
+              {files.map((file) => (
                 <li
                   key={file.url}
                   className="flex items-center gap-2 rounded-md border border-line-soft bg-muted/40 px-3 py-1.5"
@@ -267,9 +272,7 @@ export function OperationEditor({
                     size="icon-sm"
                     variant="ghost"
                     aria-label={t('removeFile', { name: file.name })}
-                    onClick={() =>
-                      setFiles((current) => current.filter((_, item) => index !== item))
-                    }
+                    onClick={() => setPendingFile(file)}
                   >
                     <XIcon />
                   </Button>
@@ -288,6 +291,23 @@ export function OperationEditor({
             </Button>
           </DialogFooter>
         </form>
+        {pendingFile && (
+          <ConfirmDialog
+            open
+            onOpenChange={(open) => {
+              if (!open) setPendingFile(undefined)
+            }}
+            title={t('removeFile', { name: pendingFile.name })}
+            description={t('removeFileHint')}
+            confirmLabel={t('delete')}
+            cancelLabel={t('cancel')}
+            variant="destructive"
+            onConfirm={() => {
+              setFiles((current) => current.filter((file) => file.url !== pendingFile.url))
+              setPendingFile(undefined)
+            }}
+          />
+        )}
         {operation && (
           <ConfirmDialog
             open={confirm}

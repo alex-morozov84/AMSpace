@@ -1,21 +1,16 @@
 import { useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
-import { coerceSupportedLocale } from '@amcore/shared'
 
-import { calendarLocales } from '@/shared/lib/calendar-locales'
-import { Button } from '@/shared/ui/button'
-import { Calendar } from '@/shared/ui/calendar'
 import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
-import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover'
 
 import { FieldSelect, MultiPicker } from './controls'
+import { type DateInterval as Interval, RangeField } from './date-fields'
 import { categoryLabel, currentMoment, dateLabel, type Operation, sampleCafe } from './model'
-
-type Interval = { from?: string; to?: string }
 export type Filters = {
   period: string
   interval: Interval
+  customRange?: Interval
   kind: string
   categories: string[]
   trips: string
@@ -84,6 +79,7 @@ export function FilterBar({
   function setPeriod(period: string) {
     let interval: Interval = value.interval
     if (period === 'all') interval = {}
+    else if (period === 'days' && value.customRange) interval = value.customRange
     else if (period === 'month' || period === 'today') interval = monthInterval(thisMonth)
     else if (period.length === 4 && period !== 'days')
       interval = { from: period + '-01-01', to: period + '-12-31' }
@@ -159,7 +155,10 @@ export function FilterBar({
         />
       )}
       {value.period === 'days' && (
-        <RangeFields apply={(interval) => change({ ...value, interval })} />
+        <RangeField
+          value={value.customRange}
+          apply={(interval) => change({ ...value, interval, customRange: interval })}
+        />
       )}
     </div>
   )
@@ -206,68 +205,6 @@ function MonthFields({ initial, apply }: { initial: string; apply: (month: strin
     </div>
   )
 }
-function RangeFields({ apply }: { apply: (interval: Interval) => void }) {
-  const t = useTranslations('financePreview')
-  const locale = useLocale()
-  const [range, setRange] = useState({ from: '', to: '' })
-  function update(next: { from: string; to: string }) {
-    setRange(next)
-    if (next.from.length === 10 && next.to.length === 10 && next.from <= next.to) apply(next)
-  }
-  return (
-    <div className="flex flex-wrap items-end gap-2">
-      <Label className="grid min-w-0 gap-1.5">
-        {t('from')}
-        <Input
-          type="date"
-          value={range.from}
-          onChange={(event) => update({ ...range, from: event.target.value })}
-        />
-      </Label>
-      <Label className="grid min-w-0 gap-1.5">
-        {t('to')}
-        <Input
-          type="date"
-          value={range.to}
-          onChange={(event) => update({ ...range, to: event.target.value })}
-        />
-      </Label>
-      <Popover>
-        <PopoverTrigger render={<Button variant="outline" />}>{t('calendar')}</PopoverTrigger>
-        <PopoverContent className="w-auto max-w-[calc(100vw-2rem)] p-0">
-          <Calendar
-            mode="range"
-            required
-            resetOnSelect
-            timeZone="UTC"
-            captionLayout="dropdown"
-            locale={calendarLocales[coerceSupportedLocale(locale)]}
-            selected={
-              range.from
-                ? {
-                    from: new Date(range.from + 'T00:00Z'),
-                    to: range.to ? new Date(range.to + 'T00:00Z') : undefined,
-                  }
-                : undefined
-            }
-            onSelect={(next) =>
-              update({
-                from: next.from?.toISOString().slice(0, 10) ?? '',
-                to: next.to?.toISOString().slice(0, 10) ?? '',
-              })
-            }
-          />
-        </PopoverContent>
-      </Popover>
-      {range.from && range.to && range.from > range.to && (
-        <p className="w-full text-sm text-danger" role="alert">
-          {t('invalidDates')}
-        </p>
-      )}
-    </div>
-  )
-}
-
 export function periodText(value: Filters, locale: string, allTime: string) {
   const { from, to } = value.interval
   return from && to ? dateLabel(from, locale) + ' - ' + dateLabel(to, locale) : allTime
