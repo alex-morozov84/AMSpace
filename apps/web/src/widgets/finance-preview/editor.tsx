@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react'
-import { useWatch } from 'react-hook-form'
+import { useFormState, useWatch } from 'react-hook-form'
 import { useLocale, useTranslations } from 'next-intl'
 import { UploadCloudIcon } from 'lucide-react'
 import { z } from 'zod'
@@ -33,14 +33,18 @@ import {
   tripLabel,
 } from './model'
 
+function amountInCents(value: string) {
+  const match = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(value.trim())
+  if (!match) return NaN
+  const [, rubles, cents = ''] = match
+  return Number(rubles + cents.padEnd(2, '0'))
+}
+
 const schema = z.object({
-  amount: z
-    .string()
-    .regex(/^\d+([.,]\d{1,2})?$/)
-    .refine((value) => {
-      const cents = Math.round(Number(value.replace(',', '.')) * 100)
-      return Number.isSafeInteger(cents) && cents > 0
-    }),
+  amount: z.string().refine((value) => {
+    const cents = amountInCents(value)
+    return Number.isSafeInteger(cents) && cents > 0
+  }),
   date: z.iso.date(),
   time: z.iso.time({ precision: -1 }),
   description: z.string(),
@@ -60,6 +64,8 @@ export function OperationEditor({
   close,
   save,
   remove,
+  createAttachment,
+  discardAttachment,
 }: {
   state: EditorState
   accounts: Account[]
@@ -70,6 +76,8 @@ export function OperationEditor({
   close: () => void
   save: (operation: Operation) => void
   remove: (id: string) => void
+  createAttachment: (file: File) => Attachment
+  discardAttachment: (url: string) => void
 }) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
@@ -93,17 +101,13 @@ export function OperationEditor({
       note: operation?.note ?? '',
     },
   })
+  const { errors } = useFormState({ control: form.control })
   const date = useWatch({ control: form.control, name: 'date' })
   const selectedTrip = trips.find((item) => item.id === trip)
   const amount = form.register('amount')
   function attach(list: FileList | null) {
     if (!list) return
-    const additions: Attachment[] = Array.from(list, (file) => ({
-      name: file.name,
-      type: file.type,
-      size: file.size,
-      url: URL.createObjectURL(file),
-    }))
+    const additions = Array.from(list, createAttachment)
     setFiles((current) => [...current, ...additions])
   }
   return (
@@ -129,7 +133,7 @@ export function OperationEditor({
               id: operation?.id ?? crypto.randomUUID(),
               kind,
               at: values.date + 'T' + values.time,
-              amount: Math.round(Number(values.amount.replace(',', '.')) * 100),
+              amount: amountInCents(values.amount),
               category,
               merchant,
               description: values.description.trim(),
@@ -151,17 +155,11 @@ export function OperationEditor({
                   amount.ref(node)
                   amountInput.current = node
                 }}
-                aria-invalid={Boolean(form.formState.errors.amount)}
-                onChange={(event) => {
-                  const value = event.currentTarget.value.replace(/[^\d.,]/g, '')
-                  event.currentTarget.value = value.match(/^\d*(?:[.,]\d{0,2})?/)?.[0] ?? ''
-                  if (/^[.,]/.test(event.currentTarget.value))
-                    event.currentTarget.value = '0' + event.currentTarget.value
-                  void amount.onChange(event)
-                }}
+                aria-invalid={Boolean(errors.amount)}
+                aria-describedby={errors.amount ? id + '-amount-error' : undefined}
               />
-              {form.formState.errors.amount && (
-                <p role="alert" className="text-danger">
+              {errors.amount && (
+                <p id={id + '-amount-error'} role="alert" className="text-danger">
                   {t('invalidAmount')}
                 </p>
               )}
@@ -289,6 +287,9 @@ export function OperationEditor({
             cancelLabel={t('cancel')}
             variant="destructive"
             onConfirm={() => {
+              if (!operation?.files.some((file) => file.url === pendingFile.url)) {
+                discardAttachment(pendingFile.url)
+              }
               setFiles((current) => current.filter((file) => file.url !== pendingFile.url))
               setPendingFile(undefined)
             }}

@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useWatch } from 'react-hook-form'
+import { useId, useState } from 'react'
+import { useFormState, useWatch } from 'react-hook-form'
 import { useLocale, useTranslations } from 'next-intl'
 import { z } from 'zod'
 
@@ -213,9 +213,11 @@ export function AccountsEditor({
   save: (account: Account) => void
 }) {
   const t = useTranslations('financePreview')
+  const nameErrorId = useId()
   const [editing, setEditing] = useState<Account>()
   const [duplicate, setDuplicate] = useState(false)
   const form = useLocalizedForm(accountSchema, { defaultValues: { name: '' } })
+  const { errors } = useFormState({ control: form.control })
   function update(account: Account) {
     save(account)
     toast.add({ type: 'success', title: t('accountSaved') })
@@ -289,8 +291,19 @@ export function AccountsEditor({
         >
           <Label className="grid gap-1.5">
             {t('name')}
-            <Input required maxLength={80} {...form.register('name')} />
+            <Input
+              maxLength={80}
+              aria-required="true"
+              aria-invalid={Boolean(errors.name)}
+              aria-describedby={errors.name ? nameErrorId : undefined}
+              {...form.register('name')}
+            />
           </Label>
+          {errors.name && (
+            <p id={nameErrorId} role="alert" className="text-danger">
+              {t('requiredName')}
+            </p>
+          )}
           {duplicate && (
             <p role="alert" className="text-danger">
               {t('duplicateAccount')}

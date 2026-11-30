@@ -1,5 +1,5 @@
-import { type ComponentProps, useState } from 'react'
-import { useWatch } from 'react-hook-form'
+import { type ComponentProps, useId, useState } from 'react'
+import { useFormState, useWatch } from 'react-hook-form'
 import { useLocale, useTranslations } from 'next-intl'
 import { z } from 'zod'
 
@@ -142,9 +142,11 @@ export function TripsPanel({
 
 function TripEditor({ close, save }: { close: () => void; save: (trip: Trip) => void }) {
   const t = useTranslations('financePreview')
+  const nameErrorId = useId()
   const form = useLocalizedForm(tripSchema, {
     defaultValues: { name: '', start: '', end: '', note: '' },
   })
+  const { errors } = useFormState({ control: form.control })
   const [badDates, setBadDates] = useState(false)
   const [start, end] = useWatch({ control: form.control, name: ['start', 'end'] })
   return (
@@ -171,8 +173,19 @@ function TripEditor({ close, save }: { close: () => void; save: (trip: Trip) => 
         >
           <Label className="grid gap-1.5">
             {t('name')}
-            <Input required maxLength={80} {...form.register('name')} />
+            <Input
+              maxLength={80}
+              aria-required="true"
+              aria-invalid={Boolean(errors.name)}
+              aria-describedby={errors.name ? nameErrorId : undefined}
+              {...form.register('name')}
+            />
           </Label>
+          {errors.name && (
+            <p id={nameErrorId} role="alert" className="text-danger">
+              {t('requiredName')}
+            </p>
+          )}
           <DateField
             label={t('start')}
             value={start}
@@ -183,7 +196,7 @@ function TripEditor({ close, save }: { close: () => void; save: (trip: Trip) => 
             {t('note')}
             <Input {...form.register('note')} />
           </Label>
-          {(form.formState.errors.start || form.formState.errors.end) && (
+          {(errors.start || errors.end) && (
             <p role="alert" className="text-danger">
               {t('chooseDates')}
             </p>

@@ -464,6 +464,7 @@ command and use a new stand ID. Follow the [phone trust steps](#review-a-preview
 Wait for the command to print the finance URL and demo credentials. Sign in as
 the allowed participant and open that URL. The second participant gets HTTP 404.
 Use only invented data. Refreshing the page resets finance edits and attachments.
+The signed-in participant’s selected demo trip mode persists in the same browser.
 CSV downloads a file. Excel and PDF show their positions in the export dialog.
 
 ## What an agent gives the reviewer

@@ -8,6 +8,7 @@ import { Card } from '@/shared/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs'
 import { toast } from '@/shared/ui/toast'
 
+import { useAttachmentUrls } from './attachment-urls'
 import { BalancePanel } from './balance'
 import { type Catalogs, type EditorState, OperationEditor } from './editor'
 import { FilterBar, filterRows, journalFilters, reportFilters } from './filters'
@@ -66,6 +67,7 @@ export function FinancePreview() {
         : row
     )
   )
+  const attachmentUrls = useAttachmentUrls(rows, Boolean(editor))
   const [trips, setTrips] = useState(initialTrips)
   const [accounts, setAccounts] = useState(initialAccounts)
   const [points, setPoints] = useState(initialPoints)
@@ -260,6 +262,8 @@ export function FinancePreview() {
           close={() => setEditor(undefined)}
           save={save}
           remove={remove}
+          createAttachment={attachmentUrls.create}
+          discardAttachment={attachmentUrls.discard}
         />
       )}
       {exporting && (
