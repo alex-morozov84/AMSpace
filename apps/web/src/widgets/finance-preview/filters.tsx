@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
+import { SlidersHorizontal } from 'lucide-react'
 
+import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
 
@@ -71,6 +73,15 @@ export function FilterBar({
 }) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
+  const id = useId()
+  const [expanded, setExpanded] = useState(false)
+  const activeCount = [
+    value.period !== 'today',
+    value.kind,
+    value.categories.length,
+    value.trips,
+    value.account,
+  ].filter(Boolean).length
   const categories = [
     ...new Set(rows.filter((row) => !value.kind || row.kind === value.kind).map(categoryLabel)),
   ].sort()
@@ -87,79 +98,91 @@ export function FilterBar({
     change({ ...value, period, interval })
   }
   return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
-        <FieldSelect
-          label={t('period')}
-          value={value.period}
-          change={setPeriod}
-          items={[
-            { value: 'today', label: t('thisMonth') },
-            { value: 'all', label: t('allTime') },
-            ...months.map((key) => ({
-              value: key,
-              label: report
-                ? key
-                : new Intl.DateTimeFormat(locale, {
-                    month: 'long',
-                    year: 'numeric',
-                    timeZone: 'UTC',
-                  }).format(new Date(key + '-01T00:00Z')),
-            })),
-            { value: 'month', label: t('pickMonth') },
-            { value: 'days', label: t('range') },
-          ]}
-        />
-        <FieldSelect
-          label={t('type')}
-          value={value.kind}
-          change={(kind) => change({ ...value, kind, categories: [] })}
-          items={[
-            { value: '', label: t('all') },
-            { value: 'expense', label: t('expenses') },
-            { value: 'income', label: t('incomes') },
-          ]}
-        />
-        <MultiPicker
-          values={value.categories}
-          change={(selected) => change({ ...value, categories: selected })}
-          items={categories.map((name) => ({
-            value: name,
-            label: name === 'needsReview' ? t('needsReview') : name,
-          }))}
-        />
-        <FieldSelect
-          label={t('trips')}
-          value={value.trips}
-          change={(trips) => change({ ...value, trips })}
-          items={[
-            { value: '', label: t('all') },
-            { value: 'without', label: t('withoutTrips') },
-            { value: 'only', label: t('onlyTrips') },
-          ]}
-        />
-        <FieldSelect
-          label={t('account')}
-          value={value.account}
-          change={(account) => change({ ...value, account })}
-          items={[
-            { value: '', label: t('all') },
-            ...accounts.map((account) => ({ value: account.id, label: account.name })),
-          ]}
-        />
+    <div>
+      <Button
+        variant="outline"
+        className="h-11 w-full justify-start sm:hidden"
+        aria-expanded={expanded}
+        aria-controls={id}
+        onClick={() => setExpanded((current) => !current)}
+      >
+        <SlidersHorizontal aria-hidden="true" />
+        {activeCount ? t('activeFilters', { count: activeCount }) : t('filters')}
+      </Button>
+      <div id={id} className={expanded ? 'mt-3 space-y-3 sm:mt-0' : 'hidden space-y-3 sm:block'}>
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
+          <FieldSelect
+            label={t('period')}
+            value={value.period}
+            change={setPeriod}
+            items={[
+              { value: 'today', label: t('thisMonth') },
+              { value: 'all', label: t('allTime') },
+              ...months.map((key) => ({
+                value: key,
+                label: report
+                  ? key
+                  : new Intl.DateTimeFormat(locale, {
+                      month: 'long',
+                      year: 'numeric',
+                      timeZone: 'UTC',
+                    }).format(new Date(key + '-01T00:00Z')),
+              })),
+              { value: 'month', label: t('pickMonth') },
+              { value: 'days', label: t('range') },
+            ]}
+          />
+          <FieldSelect
+            label={t('type')}
+            value={value.kind}
+            change={(kind) => change({ ...value, kind, categories: [] })}
+            items={[
+              { value: '', label: t('all') },
+              { value: 'expense', label: t('expenses') },
+              { value: 'income', label: t('incomes') },
+            ]}
+          />
+          <MultiPicker
+            values={value.categories}
+            change={(selected) => change({ ...value, categories: selected })}
+            items={categories.map((name) => ({
+              value: name,
+              label: name === 'needsReview' ? t('needsReview') : name,
+            }))}
+          />
+          <FieldSelect
+            label={t('trips')}
+            value={value.trips}
+            change={(trips) => change({ ...value, trips })}
+            items={[
+              { value: '', label: t('all') },
+              { value: 'without', label: t('withoutTrips') },
+              { value: 'only', label: t('onlyTrips') },
+            ]}
+          />
+          <FieldSelect
+            label={t('account')}
+            value={value.account}
+            change={(account) => change({ ...value, account })}
+            items={[
+              { value: '', label: t('all') },
+              ...accounts.map((account) => ({ value: account.id, label: account.name })),
+            ]}
+          />
+        </div>
+        {value.period === 'month' && (
+          <MonthFields
+            initial={value.interval.from?.slice(0, 7) ?? thisMonth}
+            apply={(month) => change({ ...value, interval: monthInterval(month) })}
+          />
+        )}
+        {value.period === 'days' && (
+          <RangeField
+            value={value.customRange}
+            apply={(interval) => change({ ...value, interval, customRange: interval })}
+          />
+        )}
       </div>
-      {value.period === 'month' && (
-        <MonthFields
-          initial={value.interval.from?.slice(0, 7) ?? thisMonth}
-          apply={(month) => change({ ...value, interval: monthInterval(month) })}
-        />
-      )}
-      {value.period === 'days' && (
-        <RangeField
-          value={value.customRange}
-          apply={(interval) => change({ ...value, interval, customRange: interval })}
-        />
-      )}
     </div>
   )
 }

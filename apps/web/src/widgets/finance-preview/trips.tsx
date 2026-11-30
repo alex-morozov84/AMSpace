@@ -166,7 +166,7 @@ function TripEditor({ close, save }: { close: () => void; save: (trip: Trip) => 
             </p>
           )}
           <DialogFooter>
-            <Button className="finance-preview-action" type="submit">
+            <Button className="finance-preview-action max-sm:h-12" type="submit">
               {t('save')}
             </Button>
           </DialogFooter>

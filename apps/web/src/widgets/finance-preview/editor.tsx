@@ -286,7 +286,7 @@ export function OperationEditor({
                 {t('deleteOperation')}
               </Button>
             )}
-            <Button type="submit" className="finance-preview-action">
+            <Button type="submit" className="finance-preview-action max-sm:h-12">
               {t('save')}
             </Button>
           </DialogFooter>

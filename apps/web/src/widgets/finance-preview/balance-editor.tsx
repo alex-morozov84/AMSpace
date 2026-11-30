@@ -193,7 +193,7 @@ export function SnapshotEditor({
             </p>
           )}
           <DialogFooter>
-            <Button type="submit" className="finance-preview-action">
+            <Button type="submit" className="finance-preview-action max-sm:h-12">
               {t('save')}
             </Button>
           </DialogFooter>
@@ -297,7 +297,7 @@ export function AccountsEditor({
             </p>
           )}
           <DialogFooter>
-            <Button type="submit" className="finance-preview-action">
+            <Button type="submit" className="finance-preview-action max-sm:h-12">
               {t(editing ? 'save' : 'addAccount')}
             </Button>
           </DialogFooter>

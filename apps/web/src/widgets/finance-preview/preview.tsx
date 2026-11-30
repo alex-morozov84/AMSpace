@@ -114,16 +114,16 @@ export function FinancePreview() {
   return (
     <div className="finance-preview space-y-4">
       {!showJournal && (
-        <div className="grid min-h-[65dvh] place-items-center sm:hidden">
+        <div className="grid min-h-[65dvh] place-items-center pt-12 sm:hidden">
           <div className="grid w-full max-w-72 gap-3">
-            <Button className="finance-preview-action h-16 text-lg" onClick={() => open('expense')}>
-              {t('expense')}
+            <Button variant="link" className="h-11" onClick={() => setShowJournal(true)}>
+              {t('journal')}
             </Button>
             <Button variant="outline" className="h-16 text-lg" onClick={() => open('income')}>
               {t('income')}
             </Button>
-            <Button variant="link" onClick={() => setShowJournal(true)}>
-              {t('journal')}
+            <Button className="finance-preview-action h-16 text-lg" onClick={() => open('expense')}>
+              {t('expense')}
             </Button>
           </div>
         </div>
@@ -136,11 +136,18 @@ export function FinancePreview() {
             </h1>
             <p className="text-sm text-muted-foreground">{t('demo')}</p>
           </div>
-          <div className="flex gap-2">
-            <Button className="finance-preview-action" onClick={() => open('expense')}>
+          <div className="ms-auto flex gap-2 sm:ms-0">
+            <Button
+              className="finance-preview-action max-sm:h-12 max-sm:px-4"
+              onClick={() => open('expense')}
+            >
               {t('expense')}
             </Button>
-            <Button variant="outline" onClick={() => open('income')}>
+            <Button
+              variant="outline"
+              className="max-sm:h-12 max-sm:px-4"
+              onClick={() => open('income')}
+            >
               {t('income')}
             </Button>
           </div>
