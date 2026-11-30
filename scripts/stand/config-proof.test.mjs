@@ -433,23 +433,28 @@ test('mobile preview renders stable HTTPS origins without publishing Docker port
   }
 })
 
-test('AMSpace finance preview keeps source settings and enables sample UI only on its web service', async () => {
-  const id = `finance-config-${randomUUID()}`
-  try {
-    const m = await create({
-      id,
-      purpose: 'preview',
-      topology: 'host',
-      fixtureProfile: 'amspace-t004',
-      settingsPolicy: 'preserve',
-      mobileNames: true,
-    })
-    await configuration(m)
-    assert.deepEqual(m.exercisedSettings, m.sourceSettings)
-    assert.equal(m.model.services.web.environment.AMSPACE_FINANCE_PREVIEW, '1')
-    assert.equal(m.model.services.api.environment.AMSPACE_FINANCE_PREVIEW, undefined)
-    assert.equal(m.model.services.caddy.ports[0].host_ip, '127.0.0.1')
-  } finally {
-    await rm(directory(id), { recursive: true, force: true })
-  }
-})
+for (const fixtureProfile of ['amspace-t004', 'amspace-t004-pilot']) {
+  test(`AMSpace finance preview keeps source settings for ${fixtureProfile}`, async () => {
+    const id = `finance-config-${randomUUID()}`
+    try {
+      const m = await create({
+        id,
+        purpose: 'preview',
+        topology: 'host',
+        fixtureProfile,
+        settingsPolicy: 'preserve',
+        mobileNames: true,
+      })
+      await configuration(m)
+      assert.deepEqual(m.exercisedSettings, m.sourceSettings)
+      assert.equal(
+        m.model.services.web.environment.AMSPACE_FINANCE_PREVIEW,
+        fixtureProfile === 'amspace-t004' ? '1' : undefined
+      )
+      assert.equal(m.model.services.api.environment.AMSPACE_FINANCE_PREVIEW, undefined)
+      assert.equal(m.model.services.caddy.ports[0].host_ip, '127.0.0.1')
+    } finally {
+      await rm(directory(id), { recursive: true, force: true })
+    }
+  })
+}

@@ -1,3 +1,4 @@
+import { financeProfiles } from './amspace-profiles.mjs'
 import { consumeSetupMail } from './setup-mail-consume.mjs'
 import { save } from './state.mjs'
 
@@ -46,7 +47,7 @@ export async function prepareFinanceParticipants({
   extractLink,
   password,
 }) {
-  if (m.purpose !== 'preview' || m.fixtureProfile !== 'amspace-t004')
+  if (m.purpose !== 'preview' || !financeProfiles.includes(m.fixtureProfile))
     throw new Error('Finance participants require their own managed preview')
   const route = m.origins.product + m.localePrefix + '/apps/finance'
   for (const participant of participants) {

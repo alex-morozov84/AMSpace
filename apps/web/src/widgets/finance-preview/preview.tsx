@@ -23,6 +23,7 @@ import {
   type Operation,
   sampleExpense,
 } from './model'
+import { FinanceQuickEntry } from './quick-entry'
 import { ExportDialog, MonthlyReport } from './reports'
 import { TripModeNotice, useTripMode } from './trip-mode'
 import { TripsPanel } from './trips'
@@ -138,20 +139,7 @@ export function FinancePreview() {
   return (
     <div className="finance-preview space-y-4 max-sm:-mx-2">
       {!showJournal && (
-        <div className="grid min-h-[65dvh] place-items-center pt-12 sm:hidden">
-          <div className="grid w-full max-w-72 gap-3">
-            <Button variant="link" className="h-11" onClick={() => setShowJournal(true)}>
-              {t('journal')}
-            </Button>
-            <Button variant="outline" className="h-16 text-lg" onClick={() => open('income')}>
-              {t('income')}
-            </Button>
-            {tripNotice}
-            <Button className="finance-preview-action h-16 text-lg" onClick={() => open('expense')}>
-              {t('expense')}
-            </Button>
-          </div>
-        </div>
+        <FinanceQuickEntry open={open} showMenu={() => setShowJournal(true)} notice={tripNotice} />
       )}
       <section className={showJournal ? 'space-y-4' : 'hidden space-y-4 sm:block'} lang={locale}>
         <header className="flex flex-wrap items-center justify-between gap-3">

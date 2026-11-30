@@ -1,3 +1,4 @@
+import { financeProfiles } from './amspace-profiles.mjs'
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { pathToFileURL } from 'node:url'
@@ -77,8 +78,10 @@ function configuredFixture(fixture, lane) {
 export function assertPreserveRequest(policy, fixture, topology, choices) {
   if (!['preserve', 'variant'].includes(policy)) throw new Error('Invalid settings policy')
   const topologyFixture =
-    fixture && !['default', 'user', 'amspace-t004'].includes(fixture) && !configuredFixture(fixture)
-  if (fixture === 'amspace-t004' && !choices.productAdminHost)
+    fixture &&
+    !['default', 'user', ...financeProfiles].includes(fixture) &&
+    !configuredFixture(fixture)
+  if (financeProfiles.includes(fixture) && !choices.productAdminHost)
     throw new Error('Finance preview requires the configured AMSpace staff host')
   if (policy === 'preserve' && (topologyFixture || (topology && topology !== choices.topology)))
     throw new Error('Preserved settings cannot use a topology variant or fixture')

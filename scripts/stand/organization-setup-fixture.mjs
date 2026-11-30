@@ -1,10 +1,10 @@
+import { amspaceProfiles } from './amspace-profiles.mjs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 const mailFixtures = new Map([
   ['organization-setup', 'mock'],
-  ['amspace-t001', 'mock'],
-  ['amspace-t004', 'mock'],
+  ...amspaceProfiles.map((profile) => [profile, 'mock']),
   ['organization-provisioning', 'resend'],
   ['product-admin-closed-signup', 'mock'],
   ['support-mail-path', 'resend'],
@@ -19,8 +19,7 @@ export function assertOrganizationSetupFixture(m) {
     throw new Error('Organization shop fixture requires a fresh Docker E2E allocation')
   if (!isOrganizationMailFixture(m)) return
   const allowedPurpose =
-    m.purpose === 'e2e' ||
-    (m.purpose === 'preview' && ['amspace-t001', 'amspace-t004'].includes(m.fixtureProfile))
+    m.purpose === 'e2e' || (m.purpose === 'preview' && amspaceProfiles.includes(m.fixtureProfile))
   if (!allowedPurpose || m.mocked || !/^[a-f0-9]{64}$/.test(m.mailCaptureKey ?? ''))
     throw new Error('Organization setup fixture requires a fresh Docker E2E allocation')
 }

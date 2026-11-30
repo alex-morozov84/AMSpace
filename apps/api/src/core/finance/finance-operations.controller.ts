@@ -1,0 +1,107 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Header,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common'
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger'
+
+import {
+  AuthType,
+  financeCreateOperationSchema,
+  financeOperationIdSchema,
+  financeOperationInputSchema,
+  financeOperationListQuerySchema,
+  financeOperationListSchema,
+  financeOperationSchema,
+} from '@amcore/shared'
+
+import { createSchemaDto } from '../../common/schemas/schema-dto.js'
+import { PRIVATE_NO_STORE_HEADERS, SchemaResponse } from '../../common/schemas/schema-response.js'
+import { Auth } from '../auth/decorators/auth.decorator.js'
+import { CurrentUser } from '../auth/decorators/current-user.decorator.js'
+import {
+  OrganizationContextBoundary,
+  RequestContextPolicy,
+} from '../auth/organization-context/request-context-policy.js'
+
+import { FinanceOperationsService } from './finance-operations.service.js'
+
+class CreateOperationDto extends createSchemaDto(financeCreateOperationSchema) {}
+class UpdateOperationDto extends createSchemaDto(financeOperationInputSchema) {}
+class OperationDto extends createSchemaDto(financeOperationSchema) {}
+class OperationListDto extends createSchemaDto(financeOperationListSchema) {}
+class OperationListQueryDto extends createSchemaDto(financeOperationListQuerySchema) {}
+class OperationIdDto extends createSchemaDto(financeOperationIdSchema) {}
+
+@ApiTags('finance')
+@ApiBearerAuth()
+@ApiResponse({ status: 401, description: 'Personal bearer required' })
+@ApiResponse({ status: 403, description: 'Finance application access is required' })
+@Controller('finance/operations')
+@Auth(AuthType.Bearer)
+@OrganizationContextBoundary({ apiRoots: [] })
+export class FinanceOperationsController {
+  constructor(private readonly operations: FinanceOperationsService) {}
+
+  @Get()
+  @RequestContextPolicy({ kind: 'personal' })
+  @Header('Cache-Control', 'private, no-store')
+  @ApiResponse({ status: 200, headers: PRIVATE_NO_STORE_HEADERS })
+  @ApiOperation({ summary: 'List the current account’s finance operations' })
+  @SchemaResponse({ type: OperationListDto, status: 200 })
+  list(
+    @CurrentUser('sub') ownerId: string,
+    @Query({ schema: OperationListQueryDto.schema }) query: OperationListQueryDto
+  ): Promise<OperationListDto> {
+    return this.operations.list(ownerId, query)
+  }
+
+  @Post()
+  @RequestContextPolicy({ kind: 'personal' })
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'Create a finance operation with a client-generated identifier' })
+  @ApiResponse({ status: 409, description: 'Identifier used with different operation data' })
+  @ApiResponse({ status: 404, description: 'Operation already deleted' })
+  @SchemaResponse({ type: OperationDto, status: 201 })
+  create(
+    @CurrentUser('sub') ownerId: string,
+    @Body({ schema: CreateOperationDto.schema }) body: CreateOperationDto
+  ): Promise<OperationDto> {
+    return this.operations.create(ownerId, body)
+  }
+
+  @Patch(':id')
+  @RequestContextPolicy({ kind: 'personal' })
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'Update the current account’s finance operation' })
+  @ApiResponse({ status: 404, description: 'Finance operation unavailable' })
+  @SchemaResponse({ type: OperationDto, status: 200 })
+  update(
+    @CurrentUser('sub') ownerId: string,
+    @Param({ schema: OperationIdDto.schema }) params: OperationIdDto,
+    @Body({ schema: UpdateOperationDto.schema }) body: UpdateOperationDto
+  ): Promise<OperationDto> {
+    return this.operations.update(ownerId, params.id, body)
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  @RequestContextPolicy({ kind: 'personal' })
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'Delete the current account’s finance operation' })
+  @ApiResponse({ status: 404, description: 'Finance operation unavailable' })
+  @ApiResponse({ status: 204, description: 'Finance operation deleted' })
+  remove(
+    @CurrentUser('sub') ownerId: string,
+    @Param({ schema: OperationIdDto.schema }) params: OperationIdDto
+  ): Promise<void> {
+    return this.operations.remove(ownerId, params.id)
+  }
+}

@@ -1,3 +1,4 @@
+import { amspaceProfiles, financeProfiles } from './amspace-profiles.mjs'
 import { readFile, mkdir } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
@@ -13,11 +14,7 @@ const ownerEmail = 'amspace-owner@e2e.amcore.test'
 const ownerPassword = 'SetupPassword123'
 
 function assertPreview(m) {
-  if (
-    !['amspace-t001', 'amspace-t004'].includes(m.fixtureProfile) ||
-    m.purpose !== 'preview' ||
-    !m.origins.staff
-  )
+  if (!amspaceProfiles.includes(m.fixtureProfile) || m.purpose !== 'preview' || !m.origins.staff)
     throw new Error('AMSpace acceptance requires its own managed preview')
 }
 
@@ -120,7 +117,7 @@ export async function previewAmspace(m) {
     const administration = `${m.origins.staff}${m.localePrefix}/organizations/${ids.organizationId}`
     await page.goto(administration)
     await page.getByRole('heading', { name: copy.portal.administration, exact: true }).waitFor()
-    if (m.fixtureProfile === 'amspace-t004') {
+    if (financeProfiles.includes(m.fixtureProfile)) {
       const { prepareFinanceParticipants } = await import('./amspace-finance-preview.mjs')
       await prepareFinanceParticipants({
         m,

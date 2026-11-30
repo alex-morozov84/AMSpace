@@ -1,0 +1,139 @@
+'use client'
+
+import { useState } from 'react'
+import { useTranslations } from 'next-intl'
+import type { FinanceOperationList } from '@amcore/shared'
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+
+import { useCurrentUser } from '@/entities/user'
+import { ClientErrorCode, ClientStateError } from '@/shared/api/error-codes'
+import {
+  captureQuerySession,
+  isCurrentQuerySession,
+  personalKey,
+  type QueryOwner,
+  queryOwner,
+} from '@/shared/api/query-session'
+import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
+import { Button } from '@/shared/ui/button'
+import { Card } from '@/shared/ui/card'
+import { Skeleton } from '@/shared/ui/skeleton'
+import { toast } from '@/shared/ui/toast'
+
+import { type EditorState, OperationEditor } from './editor'
+import { JournalTable } from './journal'
+import {
+  asJournalRow,
+  deleteOperation,
+  listOperations,
+  moscowMinute,
+  saveOperation,
+} from './journal-api'
+import type { Kind, Operation } from './model'
+import { FinanceQuickEntry } from './quick-entry'
+
+export function FinanceJournal() {
+  const me = useCurrentUser()
+  const owner = queryOwner(me.data)
+  if (owner) return <OwnedJournal key={owner.contextSession} owner={owner} />
+  if (me.isPending) return <Skeleton className="h-20 w-full" />
+  return (
+    <ApiErrorAlert
+      error={me.error ?? new ClientStateError(ClientErrorCode.AUTH_CONTINUATION_CHANGED)}
+    />
+  )
+}
+
+function OwnedJournal({ owner }: { owner: QueryOwner }) {
+  const t = useTranslations('financePreview')
+  const client = useQueryClient()
+  const [editor, setEditor] = useState<EditorState>()
+  const [showJournal, setShowJournal] = useState(false)
+  const key = [...personalKey(owner), 'finance-operations'] as const
+  const journal = useInfiniteQuery({
+    queryKey: key,
+    initialPageParam: null as FinanceOperationList['next'],
+    queryFn: ({ pageParam, signal }) => listOperations(owner, pageParam, signal),
+    getNextPageParam: (last) => last.next,
+    retry: false,
+  })
+  const mutation = useMutation({
+    mutationFn: async (command: { row: Operation; editing: boolean } | { id: string }) => {
+      if ('row' in command) await saveOperation(owner, command.row, command.editing)
+      else await deleteOperation(owner, command.id)
+    },
+    onMutate: () => captureQuerySession(client),
+    onSuccess: (_row, command, captured) => {
+      if (!isCurrentQuerySession(client, captured)) return
+      setEditor(undefined)
+      toast.add({ type: 'success', title: t('row' in command ? 'saved' : 'deleted') })
+      void client.invalidateQueries({ queryKey: key })
+    },
+  })
+  const rows = journal.data?.pages.flatMap((page) => page.items.map(asJournalRow)) ?? []
+  function open(kind: Kind, operation?: Operation) {
+    mutation.reset()
+    setEditor({ kind, operation, draftId: operation ? undefined : crypto.randomUUID() })
+  }
+  return (
+    <div className="finance-preview space-y-4 max-sm:-mx-2">
+      {!showJournal && <FinanceQuickEntry open={open} showMenu={() => setShowJournal(true)} />}
+      <section className={showJournal ? 'space-y-4' : 'hidden space-y-4 sm:block'}>
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-3xl font-semibold tracking-tight">{t('title')}</h1>
+          <div className="ms-auto flex gap-2">
+            <Button className="finance-preview-action max-sm:h-12" onClick={() => open('expense')}>
+              {t('expense')}
+            </Button>
+            <Button variant="outline" className="max-sm:h-12" onClick={() => open('income')}>
+              {t('income')}
+            </Button>
+          </div>
+        </header>
+        <Card className="p-4 sm:p-6">
+          <h2 className="text-lg font-semibold">{t('operations')}</h2>
+          {journal.isPending && <Skeleton className="h-16 w-full" />}
+          {journal.isError && <ApiErrorAlert error={journal.error} />}
+          {journal.isError && (
+            <Button variant="outline" className="self-start" onClick={() => void journal.refetch()}>
+              {t('retryJournal')}
+            </Button>
+          )}
+          {!journal.isError && journal.data && (
+            <JournalTable
+              rows={rows}
+              accounts={[]}
+              trips={[]}
+              edit={(row) => open(row.kind, row)}
+            />
+          )}
+          {!journal.isError && journal.hasNextPage && (
+            <Button
+              variant="outline"
+              disabled={journal.isFetchingNextPage}
+              onClick={() => void journal.fetchNextPage()}
+            >
+              {t('loadMoreJournal')}
+            </Button>
+          )}
+        </Card>
+      </section>
+      {editor && (
+        <OperationEditor
+          state={editor}
+          initialAt={moscowMinute(new Date())}
+          accounts={[]}
+          trips={[]}
+          catalogs={{ expense: [], income: [], merchant: [] }}
+          favorites={{ expense: [], income: [], merchant: [] }}
+          toggleFavorite={() => undefined}
+          close={() => setEditor(undefined)}
+          save={(row) => mutation.mutate({ row, editing: Boolean(editor.operation) })}
+          remove={(id) => mutation.mutate({ id })}
+          pending={mutation.isPending}
+          error={mutation.error}
+        />
+      )}
+    </div>
+  )
+}

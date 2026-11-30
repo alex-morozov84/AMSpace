@@ -467,6 +467,17 @@ Use only invented data. Refreshing the page resets finance edits and attachments
 The signed-in participant’s selected demo trip mode persists in the same browser.
 CSV downloads a file. Excel and PDF show their positions in the export dialog.
 
+To verify the database-backed journal, use a separate stand ID and the
+`amspace-t004-pilot` profile. This profile starts with an empty journal.
+Sign in as the allowed participant, save a made-up operation and sign out.
+Sign in again and check that the same operation appears. The second fixture
+account still receives HTTP 404. The pilot profile and interface preview use
+different databases. Use made-up data on both stands.
+
+```sh
+pnpm stand preview --id finance-pilot --profile amspace-t004-pilot --settings-policy preserve
+```
+
 ## What an agent gives the reviewer
 
 Manual preview always uses `demo.user@preview.amcore.test` (USER) and

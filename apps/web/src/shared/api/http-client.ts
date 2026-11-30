@@ -116,9 +116,20 @@ export const apiClient = {
       signal: options?.signal,
     })
   },
-  patch: <T>(path: string, body?: unknown): Promise<T> => request<T>(path, jsonInit('PATCH', body)),
+  patch: <T>(
+    path: string,
+    body?: unknown,
+    options?: { headers?: Record<string, string> }
+  ): Promise<T> => {
+    const init = jsonInit('PATCH', body)
+    return request<T>(path, {
+      ...init,
+      headers: options?.headers ? { ...init.headers, ...options.headers } : init.headers,
+    })
+  },
   put: <T>(path: string, body?: unknown): Promise<T> => request<T>(path, jsonInit('PUT', body)),
-  delete: <T>(path: string): Promise<T> => request<T>(path, { method: 'DELETE' }),
+  delete: <T>(path: string, options?: { headers?: Record<string, string> }): Promise<T> =>
+    request<T>(path, { method: 'DELETE', headers: options?.headers }),
   postForm: <T>(path: string, body: FormData): Promise<T> =>
     request<T>(path, formInit('POST', body)),
 }

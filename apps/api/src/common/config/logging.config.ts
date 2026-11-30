@@ -43,6 +43,10 @@ const SENSITIVE_QUERY_PARAMS = [
   'cursor',
 ]
 
+function isFinanceRequest(url: string): boolean {
+  return /^(?:\/api\/v1)?\/finance(?:\/|\?|$)/.test(url)
+}
+
 /**
  * Replaces the value of every {@link SENSITIVE_QUERY_PARAMS} key in a
  * request's raw URL with a redaction marker, preserving the path and every
@@ -58,7 +62,7 @@ export function sanitizeRequestUrl(url: unknown): string {
   if (typeof url !== 'string' || url.length === 0) return '[REDACTED]'
   try {
     const parsed = new URL(url, 'http://sanitize.invalid')
-    if (mfaCredentialPath(url)) {
+    if (mfaCredentialPath(url) || isFinanceRequest(url)) {
       return `${parsed.pathname}${parsed.search ? '?[REDACTED]' : ''}`
     }
     for (const key of SENSITIVE_QUERY_PARAMS) {
@@ -103,7 +107,7 @@ function serializeRequestBody(
   if (url?.includes('/webhooks/')) return '[REDACTED]'
   // Validation may reject arbitrary extra fields; they must not reach logs first.
   if (url && /\/ai\/approvals(?:\/|\?|$)/.test(url)) return '[REDACTED]'
-  if (url && mfaCredentialPath(url)) return '[REDACTED]'
+  if (url && (mfaCredentialPath(url) || isFinanceRequest(url))) return '[REDACTED]'
   return truncateBody(body, maxBodyBytes)
 }
 
@@ -299,7 +303,10 @@ export function createLoggingConfig(cls: ClsService, maxBodyBytes: number): Para
             method: req.method,
             url: sanitizeRequestUrl(req.url),
             query:
-              typeof req.url === 'string' && mfaCredentialPath(req.url) ? '[REDACTED]' : req.query,
+              typeof req.url === 'string' &&
+              (mfaCredentialPath(req.url) || isFinanceRequest(req.url))
+                ? '[REDACTED]'
+                : req.query,
             params: req.params,
             headers: {
               host: req.headers.host,

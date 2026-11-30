@@ -169,6 +169,69 @@ describe('Organization establishment (e2e)', () => {
     expect((await access(guestToken)).body.apps).toEqual(['finance'])
   })
 
+  it('scopes finance operations to the signed-in member and accepts a durable creation retry', async () => {
+    const db = context.prisma
+    await db.user.update({ where: { id: userId }, data: { emailVerified: true } })
+    await setup().bootstrap({ ...intent, adminUserId: userId })
+    const { organizationId } = await db.organizationBootstrapResult.findFirstOrThrow()
+    await setupPortalRoles(db, organizationId, userId)
+
+    const guest = await signInFixtureAccount(context.app, {
+      email: 'finance-guest@example.test',
+      password: 'StrongP@ss123',
+    })
+    const guestToken = guest.body.accessToken
+    const guestId = context.app.get(JwtService).verify(guestToken).sub
+    const member = await db.orgMember.create({ data: { userId: guestId, organizationId } })
+    const roleId = portalRoleId(organizationId, 'finance')
+    const operations = '/finance/operations'
+    const list = (credential: string) => http().get(operations).auth(credential, { type: 'bearer' })
+    await list(guestToken).expect(403)
+    await db.memberRole.create({ data: { memberId: member.id, roleId } })
+
+    const input = {
+      id: randomUUID(),
+      kind: 'expense',
+      occurredAt: '2026-11-30T12:00:00.000+03:00',
+      amountMinor: 1234,
+      currency: 'RUB',
+      category: null,
+      needsReview: true,
+      merchant: null,
+      description: null,
+      note: null,
+    }
+    const add = (credential: string, operation = input) =>
+      http().post(operations).auth(credential, { type: 'bearer' }).send(operation)
+    const first = await add(guestToken).expect(201)
+    expect(first.body).toEqual({ ...input, occurredAt: '2026-11-30T09:00:00.000Z' })
+    await add(guestToken).expect(201, first.body)
+    await add(guestToken, { ...input, amountMinor: 1 }).expect(409)
+    await list(guestToken).expect(200, { items: [first.body], next: null })
+    await list(token).expect(200, { items: [], next: null })
+
+    const { id, ...fields } = input
+    const path = operations + '/' + id
+    await http().patch(path).auth(token, { type: 'bearer' }).send(fields).expect(404)
+    await http().delete(path).auth(token, { type: 'bearer' }).expect(404)
+    await add(token, { ...input, id: randomUUID(), amountMinor: 2000 }).expect(201)
+    await list(guestToken).expect(200, { items: [first.body], next: null })
+    const updated = await http()
+      .patch(path)
+      .auth(guestToken, { type: 'bearer' })
+      .send({ ...fields, amountMinor: 2300 })
+      .expect(200)
+    expect(updated.body.amountMinor).toBe(2300)
+    await add(guestToken).expect(201, updated.body)
+    await http().delete(path).auth(guestToken, { type: 'bearer' }).expect(204)
+    await add(guestToken).expect(404)
+    await list(guestToken).expect(200, { items: [], next: null })
+
+    await db.memberRole.deleteMany({ where: { memberId: member.id, roleId } })
+    await list(guestToken).expect(403)
+    await add(guestToken, { ...input, id: randomUUID() }).expect(403)
+  })
+
   const create = (operationId?: string, input = intent) => {
     const req = http().post('/organizations').auth(token, { type: 'bearer' }).send(input)
     return operationId ? req.set('X-Organization-Creation-Id', operationId) : req

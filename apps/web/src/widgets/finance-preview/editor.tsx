@@ -5,6 +5,7 @@ import { UploadCloudIcon } from 'lucide-react'
 import { z } from 'zod'
 
 import { useLocalizedForm } from '@/shared/hooks/use-localized-form'
+import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 import {
@@ -52,7 +53,7 @@ const schema = z.object({
 })
 type FavoriteGroup = Kind | 'merchant'
 export type Catalogs = Record<FavoriteGroup, string[]>
-export type EditorState = { kind: Kind; operation?: Operation; trip?: string }
+export type EditorState = { kind: Kind; operation?: Operation; trip?: string; draftId?: string }
 
 export function OperationEditor({
   state,
@@ -66,6 +67,9 @@ export function OperationEditor({
   remove,
   createAttachment,
   discardAttachment,
+  initialAt,
+  pending = false,
+  error,
 }: {
   state: EditorState
   accounts: Account[]
@@ -75,16 +79,19 @@ export function OperationEditor({
   toggleFavorite: (group: FavoriteGroup, value: string) => void
   close: () => void
   save: (operation: Operation) => void
-  remove: (id: string) => void
-  createAttachment: (file: File) => Attachment
-  discardAttachment: (url: string) => void
+  remove?: (id: string) => void
+  createAttachment?: (file: File) => Attachment
+  discardAttachment?: (url: string) => void
+  initialAt?: string
+  pending?: boolean
+  error?: unknown
 }) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
   const id = useId()
   const amountInput = useRef<HTMLInputElement>(null)
   const { operation, kind } = state
-  const [at] = useState(() => operation?.at ?? currentMoment())
+  const [at] = useState(() => operation?.at ?? initialAt ?? currentMoment())
   const [category, setCategory] = useState<Choice | undefined>(operation?.category)
   const [merchant, setMerchant] = useState<Choice | undefined>(operation?.merchant)
   const [files, setFiles] = useState(operation?.files ?? [])
@@ -106,7 +113,7 @@ export function OperationEditor({
   const selectedTrip = trips.find((item) => item.id === trip)
   const amount = form.register('amount')
   function attach(list: FileList | null) {
-    if (!list) return
+    if (!list || !createAttachment) return
     const additions = Array.from(list, createAttachment)
     setFiles((current) => [...current, ...additions])
   }
@@ -114,7 +121,7 @@ export function OperationEditor({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) close()
+        if (!open && !pending) close()
       }}
     >
       <DialogContent
@@ -124,13 +131,14 @@ export function OperationEditor({
       >
         <DialogHeader>
           <DialogTitle>{t(kind)}</DialogTitle>
-          <DialogDescription>{t('demo')}</DialogDescription>
+          <DialogDescription>{t(createAttachment ? 'demo' : 'journalEntryHint')}</DialogDescription>
         </DialogHeader>
         <form
           className="flex min-h-0 flex-col gap-4"
           onSubmit={form.handleSubmit((values) => {
+            if (pending) return
             save({
-              id: operation?.id ?? crypto.randomUUID(),
+              id: operation?.id ?? state.draftId ?? crypto.randomUUID(),
               kind,
               at: values.date + 'T' + values.time,
               amount: amountInCents(values.amount),
@@ -209,21 +217,23 @@ export function OperationEditor({
                   <Input type="time" required {...form.register('time')} />
                 </Label>
               </div>
-              <FieldSelect
-                label={t('account')}
-                items={[
-                  { value: '', label: t('noAccount') },
-                  ...accounts
-                    .filter((item) => !item.archived || item.id === account)
-                    .map((item) => ({
-                      value: item.id,
-                      label: item.archived ? item.name + ' / ' + t('archived') : item.name,
-                    })),
-                ]}
-                value={account}
-                change={setAccount}
-              />
-              {kind === 'expense' && (
+              {accounts.length > 0 && (
+                <FieldSelect
+                  label={t('account')}
+                  items={[
+                    { value: '', label: t('noAccount') },
+                    ...accounts
+                      .filter((item) => !item.archived || item.id === account)
+                      .map((item) => ({
+                        value: item.id,
+                        label: item.archived ? item.name + ' / ' + t('archived') : item.name,
+                      })),
+                  ]}
+                  value={account}
+                  change={setAccount}
+                />
+              )}
+              {kind === 'expense' && trips.length > 0 && (
                 <FieldSelect
                   label={t('trip')}
                   items={[
@@ -239,34 +249,37 @@ export function OperationEditor({
                 <Input {...form.register('note')} />
               </Label>
             </Disclosure>
-            <div className="relative grid justify-items-center gap-1 rounded-lg border border-dashed border-line-strong bg-muted/40 px-4 py-4 text-center shadow-xs hover:bg-muted focus-within:ring-2 focus-within:ring-ring">
-              <UploadCloudIcon aria-hidden="true" className="size-5 text-muted-foreground" />
-              <Label htmlFor={id + '-files'}>{t('chooseFiles')}</Label>
-              <p id={id + '-file-hint'} className="text-xs text-muted-foreground">
-                {t('fileHint')}
-              </p>
-              <Input
-                id={id + '-files'}
-                aria-describedby={id + '-file-hint'}
-                className="absolute inset-0 h-full cursor-pointer opacity-0"
-                type="file"
-                multiple
-                accept="image/*,application/pdf"
-                onChange={(event) => {
-                  attach(event.currentTarget.files)
-                  event.currentTarget.value = ''
-                }}
-              />
-            </div>
+            {createAttachment && (
+              <div className="relative grid justify-items-center gap-1 rounded-lg border border-dashed border-line-strong bg-muted/40 px-4 py-4 text-center shadow-xs hover:bg-muted focus-within:ring-2 focus-within:ring-ring">
+                <UploadCloudIcon aria-hidden="true" className="size-5 text-muted-foreground" />
+                <Label htmlFor={id + '-files'}>{t('chooseFiles')}</Label>
+                <p id={id + '-file-hint'} className="text-xs text-muted-foreground">
+                  {t('fileHint')}
+                </p>
+                <Input
+                  id={id + '-files'}
+                  aria-describedby={id + '-file-hint'}
+                  className="absolute inset-0 h-full cursor-pointer opacity-0"
+                  type="file"
+                  multiple
+                  accept="image/*,application/pdf"
+                  onChange={(event) => {
+                    attach(event.currentTarget.files)
+                    event.currentTarget.value = ''
+                  }}
+                />
+              </div>
+            )}
             <Attachments files={files} remove={setPendingFile} />
           </div>
+          <ApiErrorAlert error={error} />
           <DialogFooter className="shrink-0">
-            {operation && (
+            {operation && remove && (
               <Button type="button" variant="outline" onClick={() => setConfirm(true)}>
                 {t('deleteOperation')}
               </Button>
             )}
-            <Button type="submit" className="finance-preview-action max-sm:h-12">
+            <Button type="submit" disabled={pending} className="finance-preview-action max-sm:h-12">
               {t('save')}
             </Button>
           </DialogFooter>
@@ -288,14 +301,14 @@ export function OperationEditor({
             variant="destructive"
             onConfirm={() => {
               if (!operation?.files.some((file) => file.url === pendingFile.url)) {
-                discardAttachment(pendingFile.url)
+                discardAttachment?.(pendingFile.url)
               }
               setFiles((current) => current.filter((file) => file.url !== pendingFile.url))
               setPendingFile(undefined)
             }}
           />
         )}
-        {operation && (
+        {operation && remove && (
           <ConfirmDialog
             open={confirm}
             onOpenChange={setConfirm}

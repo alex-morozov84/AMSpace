@@ -1,0 +1,38 @@
+enum FinanceOperationKind {
+  expense
+  income
+
+  @@schema("finance")
+}
+
+model FinanceOperation {
+  ownerId      String
+  id           String               @db.Uuid
+  kind         FinanceOperationKind
+  occurredAt   DateTime             @db.Timestamptz(3)
+  amountMinor  BigInt
+  currency     String               @db.Char(3)
+  category     String?
+  needsReview  Boolean
+  merchant     String?
+  description  String?
+  note         String?
+  owner        User                 @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@id([ownerId, id])
+  @@index([ownerId, occurredAt(sort: Desc), id(sort: Desc)])
+  @@map("operations")
+  @@schema("finance")
+}
+
+
+model FinanceOperationReceipt {
+  ownerId     String
+  id          String @db.Uuid
+  requestHash String @db.Char(64)
+  owner       User   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@id([ownerId, id])
+  @@map("operation_receipts")
+  @@schema("finance")
+}

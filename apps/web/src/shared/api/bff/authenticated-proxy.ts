@@ -9,7 +9,7 @@ import { browserSessionHeaders, createBrowserBindingVerifier } from './browser-b
 import { CONTEXT_SESSION_HEADER, contextSessionBinding } from './context-session'
 import { isControlPlaneRoute, isCredentialRoute } from './credential-route'
 import { ensureFreshSession } from './ensure-fresh-session'
-import { isClosedOrganizationFamily } from './organization-family'
+import { isClosedOrganizationFamily, securityPath } from './organization-family'
 import { isTrustedOrigin } from './origin-guard'
 import {
   frontendApiHeaders,
@@ -39,11 +39,16 @@ export async function proxyToBackend(
   request: Request,
   pathSegments: string[],
   organizationFamilies: readonly OrganizationContextFamily[] = [],
-  context?: ProductWebContext
+  context?: ProductWebContext,
+  personalSessionRoots: readonly string[] = []
 ): Promise<Response> {
   const upstreamUrl = buildUpstreamUrl(pathSegments, request)
+  const canonicalPath = securityPath(upstreamUrl.pathname)
+  const personalRequest = personalSessionRoots.some(
+    (root) => canonicalPath === root || canonicalPath?.startsWith(root + '/')
+  )
   if (
-    (context?.audience === 'staff' && isControlPlaneRoute(upstreamUrl)) ||
+    (context?.audience === 'staff' && (personalRequest || isControlPlaneRoute(upstreamUrl))) ||
     isCredentialRoute(upstreamUrl) ||
     isQueueBoardRoute(upstreamUrl) ||
     isClosedOrganizationFamily(upstreamUrl, organizationFamilies, API_URL)
@@ -85,6 +90,14 @@ export async function proxyToBackend(
     bindingHeaders = browserSessionHeaders(request.headers, context?.audience ?? 'product', session)
   } catch (error) {
     return authFailureResponse(request, error)
+  }
+
+  if (personalRequest && request.headers.get(CONTEXT_SESSION_HEADER) !== contextBinding) {
+    return apiErrorResponse(request, {
+      statusCode: 409,
+      message: 'Personal session changed',
+      errorCode: 'CONTEXT_SESSION_CHANGED',
+    })
   }
 
   const hasBody = !SAFE_METHODS.has(request.method) && request.body !== null

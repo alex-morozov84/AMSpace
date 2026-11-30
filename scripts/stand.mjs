@@ -1,3 +1,4 @@
+import { financeProfiles } from './stand/amspace-profiles.mjs'
 import { engine } from './stand/docker.mjs'
 import { assertMobileInterface, startMobilePreview } from './stand/mobile-preview.mjs'
 import { watchStand } from './stand/watch.mjs'
@@ -39,9 +40,9 @@ if (installPreviewCa && (action !== 'preview' || process.platform !== 'darwin'))
 const mobileNames = Boolean(mobileIp)
 if (mobileNames && action !== 'preview') throw new Error('Mobile access requires preview')
 if (args.includes('--mobile-ip')) assertMobileInterface(mobileIp)
-if (mobileIp && !['user', 'amspace-t004'].includes(value('--profile', 'default')))
+if (mobileIp && !['user', ...financeProfiles].includes(value('--profile', 'default')))
   throw new Error(
-    'Phone access requires --profile user or amspace-t004. Use a separate local preview for panels.'
+    'Phone access requires --profile user, amspace-t004 or amspace-t004-pilot. Use a separate local preview for panels.'
   )
 if (mobileIp && process.platform !== 'darwin')
   throw new Error('Managed Wi-Fi access requires macOS')
