@@ -78,6 +78,12 @@ self.financeOfflineDb = (() => {
         await requestResult(device.put({ ownerId, sessionTag, shell }, 'active'))
       })
     },
+    switchOwner({ ownerId }) {
+      return transaction('readwrite', async (device) => {
+        const trusted = await requestResult(device.get('active'))
+        if (trusted && trusted.ownerId !== ownerId) await requestResult(device.delete('active'))
+      })
+    },
     list({ ownerId }) {
       return transaction('readonly', async (device, operations) => {
         const trusted = await requireDevice(device, ownerId)

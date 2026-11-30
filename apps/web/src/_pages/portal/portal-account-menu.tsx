@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslations } from 'next-intl'
 
 import { useCurrentUser } from '@/entities/user'
@@ -15,6 +15,11 @@ export function PortalAccountMenu() {
   const [confirm, setConfirm] = useState<{ proceed: () => void; contextSession: string }>()
   const [error, setError] = useState<unknown>()
   const [checking, setChecking] = useState(false)
+  const userId = data?.user?.id
+  useEffect(() => {
+    if (!userId || !('serviceWorker' in navigator)) return
+    void financeOfflineRequest('switchOwner', { ownerId: userId }).catch(() => undefined)
+  }, [userId])
 
   async function check(proceed: () => void, discard: boolean, expected?: string) {
     if (checking) return

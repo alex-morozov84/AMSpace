@@ -9,6 +9,7 @@ const FINANCE_PATH = /^(.*)\/apps\/finance\/?$/
 const OFFLINE_ACTIONS = new Set([
   'active',
   'trust',
+  'switchOwner',
   'list',
   'enqueue',
   'replace',
@@ -69,6 +70,10 @@ self.addEventListener('message', (event) => {
             : (args ?? {})
         const value = await self.financeOfflineDb[command](parameters)
         port.postMessage({ ok: true, value })
+        if (command === 'switchOwner' || (command === 'logout' && value === true)) {
+          const tabs = await self.clients.matchAll({ type: 'window' })
+          for (const tab of tabs) tab.postMessage({ scope: 'finance-offline-owner-changed' })
+        }
       } catch (error) {
         port.postMessage({
           ok: false,

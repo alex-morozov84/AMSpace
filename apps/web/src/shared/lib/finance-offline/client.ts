@@ -1,6 +1,7 @@
 import 'client-only'
 
-type Command = 'trust' | 'list' | 'enqueue' | 'replace' | 'remove' | 'pending' | 'logout'
+type Command =
+  'trust' | 'switchOwner' | 'list' | 'enqueue' | 'replace' | 'remove' | 'pending' | 'logout'
 
 export async function financeOfflineRequest<T>(command: Command, args: object): Promise<T> {
   const registration = await navigator.serviceWorker.getRegistration()

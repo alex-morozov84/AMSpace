@@ -126,5 +126,8 @@ form.addEventListener('submit', async (event) => {
   }
 })
 
+navigator.serviceWorker.addEventListener('message', ({ data: message }) => {
+  if (message?.scope === 'finance-offline-owner-changed') void refresh()
+})
 window.addEventListener('pagehide', clearFiles)
 void refresh()
