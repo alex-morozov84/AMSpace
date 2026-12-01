@@ -1,16 +1,18 @@
 'use client'
 
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useTranslations } from 'next-intl'
 
-import { RecipientStatus } from '@/_pages/invitation-recipient'
+import { RecipientSkeleton, RecipientStatus } from '@/_pages/invitation-recipient'
 import { useInvitationAcceptDescriptor } from '@/entities/invitation-flow'
 import { useRouteProgressRouter } from '@/shared/lib/route-progress/use-route-progress-router'
 import { Button } from '@/shared/ui/button'
 
 import { invitationOrganizationHref, type InvitationPlacement } from '../model/placement'
 
-import { SettlementResult } from './settlement-result'
+const SettlementResult = lazy(() =>
+  import('./settlement-result').then((module) => ({ default: module.SettlementResult }))
+)
 
 /** No retained credential is needed for an explicit actor-bound receipt lookup. */
 export function InvitationUnavailableClient({
@@ -33,11 +35,13 @@ export function InvitationUnavailableClient({
   const leave = () => router.push(placement.leaveHref)
   if (recovering && descriptor)
     return (
-      <SettlementResult
-        descriptor={descriptor}
-        onLeave={leave}
-        onOpen={(id) => router.push(invitationOrganizationHref(placement, id))}
-      />
+      <Suspense fallback={<RecipientSkeleton kind="auth" label={t('loading')} />}>
+        <SettlementResult
+          descriptor={descriptor}
+          onLeave={leave}
+          onOpen={(id) => router.push(invitationOrganizationHref(placement, id))}
+        />
+      </Suspense>
     )
   return (
     <>

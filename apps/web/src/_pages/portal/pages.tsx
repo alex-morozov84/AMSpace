@@ -6,7 +6,7 @@ import { ArrowLeft, ArrowUpRight, Coins, Wallet } from 'lucide-react'
 
 import { ClientMessages } from '@/i18n/client-message-boundary'
 import { RouteProgressLink } from '@/shared/ui/route-progress-link'
-import { FinanceJournal, FinancePreview } from '@/widgets/finance-preview'
+import { FinanceEntry } from '@/widgets/finance-preview'
 
 import { loadPortalAccess } from './access'
 import { PortalAccountMenu } from './portal-account-menu'
@@ -105,7 +105,7 @@ export async function PortalApplication({ params }: { params: Promise<{ app: str
     >
       {parsed.data === 'finance' ? (
         <ClientMessages namespaces={['financePreview']}>
-          {process.env.AMSPACE_FINANCE_PREVIEW === '1' ? <FinancePreview /> : <FinanceJournal />}
+          <FinanceEntry preview={process.env.AMSPACE_FINANCE_PREVIEW === '1'} />
         </ClientMessages>
       ) : (
         <>
