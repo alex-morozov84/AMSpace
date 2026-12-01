@@ -169,6 +169,416 @@ describe('Organization establishment (e2e)', () => {
     expect((await access(guestToken)).body.apps).toEqual(['finance'])
   })
 
+  it('scopes finance operations to the signed-in member and accepts a durable creation retry', async () => {
+    const db = context.prisma
+    await db.user.update({ where: { id: userId }, data: { emailVerified: true } })
+    await setup().bootstrap({ ...intent, adminUserId: userId })
+    const { organizationId } = await db.organizationBootstrapResult.findFirstOrThrow()
+    await setupPortalRoles(db, organizationId, userId)
+
+    const guest = await signInFixtureAccount(context.app, {
+      email: 'finance-guest@example.test',
+      password: 'StrongP@ss123',
+    })
+    const guestToken = guest.body.accessToken
+    const guestId = context.app.get(JwtService).verify(guestToken).sub
+    const member = await db.orgMember.create({ data: { userId: guestId, organizationId } })
+    const roleId = portalRoleId(organizationId, 'finance')
+    const operations = '/finance/operations'
+    const list = (credential: string) => http().get(operations).auth(credential, { type: 'bearer' })
+    await list(guestToken).expect(403)
+    await db.memberRole.create({ data: { memberId: member.id, roleId } })
+
+    const input = {
+      id: randomUUID(),
+      kind: 'expense',
+      occurredAt: '2026-11-30T12:00:00.000+03:00',
+      amountMinor: 1234,
+      currency: 'RUB',
+      category: null,
+      needsReview: true,
+      merchant: null,
+      description: null,
+      note: null,
+    }
+    const add = (credential: string, operation: object = input) =>
+      http().post(operations).auth(credential, { type: 'bearer' }).send(operation)
+    const first = await add(guestToken).expect(201)
+    expect(first.body).toEqual({ ...input, tripId: null, occurredAt: '2026-11-30T09:00:00.000Z' })
+    await add(guestToken).expect(201, first.body)
+    await add(guestToken, { ...input, amountMinor: 1 }).expect(409)
+    await list(guestToken).expect(200, { items: [first.body], next: null })
+    await list(token).expect(200, { items: [], next: null })
+
+    const { id, ...fields } = input
+    const path = operations + '/' + id
+    await http().patch(path).auth(token, { type: 'bearer' }).send(fields).expect(404)
+    await http().delete(path).auth(token, { type: 'bearer' }).expect(404)
+    await add(token, { ...input, id: randomUUID(), amountMinor: 2000 }).expect(201)
+    await list(guestToken).expect(200, { items: [first.body], next: null })
+    const updated = await http()
+      .patch(path)
+      .auth(guestToken, { type: 'bearer' })
+      .send({ ...fields, amountMinor: 2300 })
+      .expect(200)
+    expect(updated.body.amountMinor).toBe(2300)
+    await add(guestToken).expect(201, updated.body)
+    await http().delete(path).auth(guestToken, { type: 'bearer' }).expect(204)
+    await add(guestToken).expect(404)
+    await list(guestToken).expect(200, { items: [], next: null })
+
+    const balances = '/finance/balances'
+    const account = { id: randomUUID(), name: 'Cash', archived: false }
+    const foreign = { id: randomUUID(), name: 'Savings', archived: false }
+    const put = (credential: string, resource: string, value: object) =>
+      http()
+        .put(balances + '/' + resource)
+        .auth(credential, { type: 'bearer' })
+        .send(value)
+    await put(guestToken, 'account', account).expect(200, account)
+    await put(token, 'account', foreign).expect(200, foreign)
+    await put(guestToken, 'account', { ...account, id: randomUUID(), name: 'cash' }).expect(409)
+    const snapshot = {
+      id: randomUUID(),
+      capturedAt: '2026-11-30T09:00:00.000Z',
+      note: null,
+      balances: [{ accountId: account.id, amountMinor: 0 }],
+    }
+    await put(guestToken, 'snapshot', snapshot).expect(200, snapshot)
+    await put(guestToken, 'snapshot', {
+      ...snapshot,
+      balances: [{ accountId: foreign.id, amountMinor: 500 }],
+    }).expect(404)
+    const updatedSnapshot = {
+      ...snapshot,
+      balances: [{ accountId: account.id, amountMinor: -250 }],
+    }
+    await put(guestToken, 'snapshot', updatedSnapshot).expect(200, updatedSnapshot)
+    const archived = { ...account, archived: true }
+    await put(guestToken, 'account', archived).expect(200, archived)
+    await http()
+      .get(balances)
+      .auth(guestToken, { type: 'bearer' })
+      .expect(200, {
+        accounts: [archived],
+        snapshots: [updatedSnapshot],
+      })
+    await http()
+      .get(balances)
+      .auth(token, { type: 'bearer' })
+      .expect(200, {
+        accounts: [foreign],
+        snapshots: [],
+      })
+
+    const newAccount = { id: randomUUID(), name: 'New account', archived: false }
+    await put(guestToken, 'account', newAccount).expect(200)
+    const end = {
+      ...snapshot,
+      id: randomUUID(),
+      capturedAt: '2026-11-30T10:00:00.000Z',
+      balances: [
+        { accountId: account.id, amountMinor: 3500 },
+        { accountId: newAccount.id, amountMinor: 0 },
+      ],
+    }
+    await put(guestToken, 'snapshot', end).expect(200)
+    for (const [occurredAt, kind, amountMinor] of [
+      [snapshot.capturedAt, 'expense', 9999],
+      ['2026-11-30T09:30:00.000Z', 'income', 5000],
+      [end.capturedAt, 'expense', 1250],
+      ['2026-11-30T10:00:00.001Z', 'expense', 9999],
+    ] as const) {
+      await add(guestToken, { ...input, id: randomUUID(), occurredAt, kind, amountMinor }).expect(
+        201
+      )
+    }
+    const compare = (credential: string) =>
+      http()
+        .get(balances + '/comparison')
+        .auth(credential, { type: 'bearer' })
+        .query({ start: snapshot.id, end: end.id })
+    const expectedComparison = {
+      changeMinor: '3750',
+      incomeMinor: '5000',
+      expenseMinor: '1250',
+      differenceMinor: '0',
+      accountsChanged: true,
+      operationCount: 2,
+    }
+    await compare(guestToken).expect(200, expectedComparison)
+    await compare(token).expect(404)
+    const detail = await list(guestToken)
+      .query({ after: snapshot.capturedAt, through: end.capturedAt })
+      .expect(200)
+    expect(detail.body.items.map((row: { amountMinor: number }) => row.amountMinor)).toEqual([
+      1250, 5000,
+    ])
+
+    const outside = await list(guestToken).query({ after: end.capturedAt }).expect(200)
+    const precise = outside.body.items.find(
+      ({ occurredAt }: { occurredAt: string }) => occurredAt === '2026-11-30T10:00:00.001Z'
+    )
+    expect(precise).toBeDefined()
+    for (const note of [precise.note, 'Edited comment']) {
+      const updated = await http()
+        .patch(operations + '/' + precise.id)
+        .auth(guestToken, { type: 'bearer' })
+        .send({ ...fields, occurredAt: precise.occurredAt, amountMinor: precise.amountMinor, note })
+        .expect(200)
+      expect(updated.body.occurredAt).toBe(precise.occurredAt)
+      expect(updated.body.note).toBe(note)
+      await compare(guestToken).expect(200, expectedComparison)
+    }
+
+    const trip = {
+      id: randomUUID(),
+      name: 'Kazan',
+      start: '2026-12-01',
+      end: '2026-12-08',
+      note: '',
+    }
+    const trips = '/finance/trips'
+    const saveTrip = (credential: string, value: typeof trip) =>
+      http().put(trips).auth(credential, { type: 'bearer' }).send(value)
+    await saveTrip(guestToken, { ...trip, end: '2026-11-29' }).expect(400)
+    await saveTrip(guestToken, trip).expect(200, trip)
+    const secondTrip = { ...trip, id: randomUUID(), start: '2027-01-01', end: '2027-01-04' }
+    await saveTrip(guestToken, secondTrip).expect(200, secondTrip)
+    const linked = { ...input, id: randomUUID(), tripId: trip.id, accountId: account.id }
+    await add(guestToken, { ...linked, accountId: foreign.id }).expect(404)
+    await add(token, linked).expect(404)
+    await add(guestToken, { ...linked, kind: 'income' }).expect(409)
+    const receiptLinks = [
+      'https://receipts.example.test/view?code=example',
+      'https://store.example.test/receipt',
+    ]
+    await add(guestToken, { ...linked, receiptLinks: ['javascript:alert(1)'] }).expect(400)
+    await add(guestToken, { ...linked, receiptLinks }).expect(201)
+    await add(guestToken, { ...linked, receiptLinks }).expect(201)
+    await add(guestToken, { ...linked, receiptLinks: [] }).expect(409)
+    const { id: linkedId, ...linkedFields } = linked
+    const savedLinks = await http()
+      .patch(operations + '/' + linkedId)
+      .auth(guestToken, { type: 'bearer' })
+      .send(linkedFields)
+      .expect(200)
+    expect(savedLinks.body.receiptLinks).toEqual(receiptLinks)
+    await list(token).query({ tripId: trip.id }).expect(200, { items: [], next: null })
+    const tripOps = await list(guestToken).query({ tripId: trip.id }).expect(200)
+    expect(tripOps.body.items.map((row: { id: string }) => row.id)).toEqual([linked.id])
+    expect(tripOps.body.items[0].receiptLinks).toEqual(receiptLinks)
+    expect(tripOps.body.items[0].accountId).toBe(account.id)
+    await list(guestToken)
+      .query({ kind: 'expense', accountId: account.id, tripScope: 'with', review: 'true' })
+      .expect(200, tripOps.body)
+    await list(guestToken)
+      .query({ accountId: account.id, tripScope: 'without' })
+      .expect(200, { items: [], next: null })
+
+    await http().get(trips).auth(token, { type: 'bearer' }).expect(200, { items: [] })
+    await http()
+      .get(trips)
+      .auth(guestToken, { type: 'bearer' })
+      .expect(200, {
+        items: [
+          { ...secondTrip, expenseMinor: '0' },
+          { ...trip, expenseMinor: '1234' },
+        ],
+      })
+
+    const totals = operations + '/totals'
+    await http()
+      .get(totals)
+      .auth(guestToken, { type: 'bearer' })
+      .query({ kind: 'expense', accountId: account.id, tripScope: 'with' })
+      .expect(200, { income: '0', expense: '1234', count: 1 })
+    await http()
+      .get(totals)
+      .auth(token, { type: 'bearer' })
+      .query({ accountId: account.id })
+      .expect(200, { income: '0', expense: '0', count: 0 })
+
+    await http()
+      .get(operations + '/monthly-report')
+      .auth(guestToken, { type: 'bearer' })
+      .query({ kind: 'expense', accountId: account.id, tripScope: 'with' })
+      .expect(200, {
+        months: [{ month: '2026-11', income: '0', expense: '1234', count: 1 }],
+        trips: [{ tripId: trip.id, month: '2026-11', expense: '1234', count: 1 }],
+      })
+
+    const file = Buffer.from('%PDF-1.7\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n', 'latin1')
+    const attachments = operations + '/' + linked.id + '/attachments'
+    const attachmentId = randomUUID()
+    const attachment = attachments + '/' + attachmentId
+    const upload = (credential: string, bytes: Buffer) =>
+      http()
+        .put(attachment)
+        .auth(credential, { type: 'bearer' })
+        .attach('file', bytes, 'receipt.pdf')
+    await upload(token, file).expect(404)
+    await upload(guestToken, Buffer.from('fake PDF')).expect(400)
+    const savedAttachment = {
+      id: attachmentId,
+      name: 'receipt.pdf',
+      contentType: 'application/pdf',
+      sizeBytes: file.length,
+    }
+    await upload(guestToken, file).expect(200, savedAttachment)
+    const listedWithAttachment = await list(guestToken).query({ tripId: trip.id }).expect(200)
+    expect(listedWithAttachment.body.items[0].attachments).toEqual([savedAttachment])
+    await upload(guestToken, file).expect(200, savedAttachment)
+    await upload(guestToken, Buffer.concat([file, Buffer.from('changed')])).expect(409)
+    await http()
+      .get(attachments)
+      .auth(guestToken, { type: 'bearer' })
+      .expect(200, { items: [savedAttachment] })
+    await http().get(attachment).auth(token, { type: 'bearer' }).expect(404)
+    const download = await http()
+      .get(attachment)
+      .auth(guestToken, { type: 'bearer' })
+      .responseType('blob')
+      .expect(200)
+    expect(download.headers['content-disposition']).toContain('attachment')
+    expect(download.body).toEqual(file)
+    await http().delete(attachment).auth(guestToken, { type: 'bearer' }).expect(204)
+    await http().get(attachment).auth(guestToken, { type: 'bearer' }).expect(404)
+    await upload(guestToken, file).expect(404)
+
+    const catalog = '/finance/catalog'
+    const choice = { group: 'expense', value: 'Groceries', favorite: false }
+    await add(guestToken, {
+      ...input,
+      id: randomUUID(),
+      category: choice.value,
+      merchant: 'Market',
+      catalogCategory: true,
+      catalogMerchant: true,
+      needsReview: false,
+    }).expect(201)
+    await http().get(catalog).auth(token, { type: 'bearer' }).expect(200, { items: [] })
+    const catalogItems = await http().get(catalog).auth(guestToken, { type: 'bearer' }).expect(200)
+    expect(catalogItems.body.items).toEqual([
+      choice,
+      { group: 'merchant', value: 'Market', favorite: false },
+      { group: 'merchant', value: 'Market', category: 'Groceries', favorite: false },
+    ])
+    const favorite = { ...choice, favorite: true }
+    await http()
+      .put(catalog + '/favorite')
+      .auth(guestToken, { type: 'bearer' })
+      .send(favorite)
+      .expect(200, favorite)
+    const savedCatalog = await http().get(catalog).auth(guestToken, { type: 'bearer' }).expect(200)
+    expect(savedCatalog.body.items).toContainEqual(favorite)
+
+    const place = { group: 'merchant', value: 'Market', category: 'Groceries', favorite: true }
+    await http()
+      .put(catalog + '/favorite')
+      .auth(guestToken, { type: 'bearer' })
+      .send({ ...place, category: 'groceries', value: 'MARKET' })
+      .expect(200, place)
+    await add(guestToken, {
+      ...input,
+      id: randomUUID(),
+      category: 'Cafes',
+      merchant: 'Market',
+    }).expect(201)
+    const scopedCatalog = await http().get(catalog).auth(guestToken, { type: 'bearer' }).expect(200)
+    expect(scopedCatalog.body.items).toEqual(
+      expect.arrayContaining([
+        place,
+        { ...place, category: 'Cafes', favorite: false },
+        { group: 'merchant', value: 'Market', favorite: false },
+      ])
+    )
+    await http().get(catalog).auth(token, { type: 'bearer' }).expect(200, { items: [] })
+
+    const previewRename = (credential: string, value: object) =>
+      http()
+        .post(catalog + '/rename/preview')
+        .auth(credential, { type: 'bearer' })
+        .send(value)
+    const rename = (value: object) =>
+      http()
+        .put(catalog + '/rename')
+        .auth(guestToken, { type: 'bearer' })
+        .send(value)
+    const renamePlace = { group: 'merchant', from: 'Market', to: 'Shop' }
+    const renameImpact = { operations: 2, destination: 'Shop', merge: false }
+    await previewRename(token, renamePlace).expect(404)
+    await previewRename(guestToken, renamePlace).expect(200, renameImpact)
+    await rename({ ...renamePlace, expected: { ...renameImpact, operations: 1 } }).expect(409)
+    await rename({ ...renamePlace, expected: renameImpact }).expect(200, renameImpact)
+    const listed = await list(guestToken).expect(200)
+    expect(
+      listed.body.items.filter((row: { merchant?: string }) => row.merchant === 'Shop')
+    ).toHaveLength(2)
+
+    const spare = { group: 'merchant', value: 'Shop duplicate', category: 'Cafes', favorite: true }
+    await http()
+      .put(catalog + '/favorite')
+      .auth(guestToken, { type: 'bearer' })
+      .send(spare)
+      .expect(200, spare)
+    const mergePlace = { group: 'merchant', from: spare.value, to: 'Shop' }
+    const mergeImpact = { operations: 0, destination: 'Shop', merge: true }
+    await previewRename(guestToken, mergePlace).expect(200, mergeImpact)
+    await rename({ ...mergePlace, expected: mergeImpact }).expect(200, mergeImpact)
+
+    const renameCategory = { group: 'expense', from: 'Groceries', to: 'Food' }
+    const categoryImpact = { operations: 1, destination: 'Food', merge: false }
+    await rename({ ...renameCategory, expected: categoryImpact }).expect(200, categoryImpact)
+    const renamedCatalog = await http()
+      .get(catalog)
+      .auth(guestToken, { type: 'bearer' })
+      .expect(200)
+    expect(renamedCatalog.body.items).toEqual(
+      expect.arrayContaining([
+        { group: 'expense', value: 'Food', favorite: true },
+        { group: 'merchant', value: 'Shop', category: 'Food', favorite: true },
+        { group: 'merchant', value: 'Shop', category: 'Cafes', favorite: true },
+      ])
+    )
+    expect(
+      renamedCatalog.body.items.some((item: { value: string }) => item.value === spare.value)
+    ).toBe(false)
+
+    await db.financeOperation.createMany({
+      data: Array.from({ length: 101 }, (_, index) => ({
+        ownerId: guestId,
+        id: randomUUID(),
+        kind: 'expense',
+        amountMinor: 100n,
+        currency: 'RUB',
+        occurredAt: new Date(index === 100 ? '2026-12-01T00:00:00Z' : '2026-11-30T00:00:00Z'),
+        needsReview: true,
+        tripId: trip.id,
+      })),
+    })
+    const grouped = await http()
+      .get(operations + '/monthly-report')
+      .auth(guestToken, { type: 'bearer' })
+      .query({ tripId: trip.id })
+      .expect(200)
+    expect(grouped.body.trips).toEqual([
+      { tripId: trip.id, month: '2026-11', expense: '11234', count: 101 },
+      { tripId: trip.id, month: '2026-12', expense: '100', count: 1 },
+    ])
+    const part = await list(guestToken).query({ tripId: trip.id }).expect(200)
+    expect(part.body.items).toHaveLength(100)
+    expect(part.body.next).not.toBeNull()
+
+    await db.memberRole.deleteMany({ where: { memberId: member.id, roleId } })
+    await list(guestToken).expect(403)
+    await http().get(balances).auth(guestToken, { type: 'bearer' }).expect(403)
+    await add(guestToken, { ...input, id: randomUUID() }).expect(403)
+    await http().get(trips).auth(guestToken, { type: 'bearer' }).expect(403)
+    await db.user.delete({ where: { id: guestId } })
+    expect(await db.financeTrip.count({ where: { ownerId: guestId } })).toBe(0)
+  })
+
   const create = (operationId?: string, input = intent) => {
     const req = http().post('/organizations').auth(token, { type: 'bearer' }).send(input)
     return operationId ? req.set('X-Organization-Creation-Id', operationId) : req

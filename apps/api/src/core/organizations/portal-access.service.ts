@@ -72,10 +72,13 @@ export async function readPortalRoleIds(
 export class PortalAccessService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async read(userId: string): Promise<PortalAccess> {
-    const organizationId = await readPortalOrganizationId(this.prisma)
+  async read(
+    userId: string,
+    db: Pick<Prisma.TransactionClient, 'organizationBootstrapResult' | 'orgMember'> = this.prisma
+  ): Promise<PortalAccess> {
+    const organizationId = await readPortalOrganizationId(db)
     const access = organizationId
-      ? await readPortalAccess(this.prisma, organizationId, userId)
+      ? await readPortalAccess(db, organizationId, userId)
       : { owner: false, apps: [] }
     return { ...access, administrationAllowed: access.owner }
   }

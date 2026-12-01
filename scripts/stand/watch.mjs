@@ -1,3 +1,4 @@
+import { amspaceProfiles } from './amspace-profiles.mjs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { join } from 'node:path'
 import { compose } from './docker.mjs'
@@ -36,7 +37,7 @@ export function watchDefinition(stand, service) {
           '**/*.spec.*',
           '**/*-spec.*',
           ...(path === shared[0] ? settings.map((name) => `config/${name}.json`) : []),
-          ...(path === api[0][0] && stand.fixtureProfile === 'amspace-t001'
+          ...(path === api[0][0] && amspaceProfiles.includes(stand.fixtureProfile)
             ? ['infrastructure/email/providers/mock.provider.ts']
             : []),
           ...(path === web[0][0] && stand.fixtureProfile === 'account-mfa-ui'

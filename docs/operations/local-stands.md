@@ -361,7 +361,9 @@ ID. It has its own address, data and sign-in session. Keep the ordinary preview
 running if the owner still needs it. After preparing a phone preview, reuse
 that phone preview's ID and settings for updates.
 
-The phone command requires `--profile user`. For panel review on the Mac,
+The phone command uses `--profile user` for ordinary previews. AMSpace
+finance previews use the [finance profile](#review-the-amspace-finance-interface).
+For panel review on the Mac,
 use a separate ordinary preview with its own ID and no `--mobile-ip`. For a
 fork's actual settings, pass `--settings-policy preserve` on that command too.
 Give the owner the checked panel links from the ordinary preview and the
@@ -447,11 +449,66 @@ To remove trust, delete only the verified preview root in `certmgr.msc`. This
 also removes trust for other previews signed by that root.
 [Microsoft Import-Certificate reference](https://learn.microsoft.com/en-us/powershell/module/pki/import-certificate)
 
+## Review the AMSpace finance interface
+
+Run the preview in the finance worktree. Keep the configured portal and staff
+hosts. The profile prepares its own database and uses the normal invitation flow.
+
+```sh
+pnpm --filter shared build
+pnpm stand preview --id finance-review --profile amspace-t004 --settings-policy preserve
+```
+
+For a phone on the same Wi-Fi, add `--mobile-ip <Mac Wi-Fi IPv4>` to the
+command and use a new stand ID. Follow the [phone trust steps](#review-a-preview-from-a-phone-on-the-same-wi-fi).
+Wait for the command to print the finance URL and demo credentials. Sign in as
+the allowed participant and open that URL. The second participant gets HTTP 404.
+Use only invented data. Refreshing the page resets finance edits and attachments.
+The signed-in participant’s selected demo trip mode persists in the same browser.
+CSV downloads a file. Excel and PDF show their positions in the export dialog.
+
+To verify the database-backed journal, use a separate stand ID and the
+`amspace-t004-pilot` profile. This profile starts with an empty journal.
+Sign in as the allowed participant, save a made-up operation and sign out.
+Sign in again and check that the same operation appears. The second fixture
+account still receives HTTP 404. The pilot profile and interface preview use
+different databases. Use made-up data on both stands.
+
+To check reconciliation, open **Balances**, add an account and record two
+snapshots with different times. Record one expense between those times.
+Select both snapshots and expand the operations. Check the balance change
+against income minus expenses. The initial moment is excluded. The final
+moment is included.
+
+```sh
+pnpm stand preview --id finance-pilot --profile amspace-t004-pilot --settings-policy preserve
+```
+
+To check trip mode, create a trip in the **Trips** tab. Enable its mode,
+return to quick entry, and save an expense. Reopen the trip to see that expense
+and its contribution to the total. Create a second trip with the same name and
+different dates to check that it has its own total.
+
+To check places, create an expense with a category and a place. Open a new
+expense and select the same category. Star the place in **Where** and check
+that it appears below the field. Change categories and search for the same
+place. The new category has its own favorites.
+
+To check offline finance entry, open **Finance** while online. Disable the
+connection, close the page, then reopen the portal on the same device. On a
+phone, tap **+** and enter an expense. Select a sample photo, then open the file picker again and select a
+sample PDF. Check that both appear in the form. Save the expense, close the
+page and reopen it offline. Restore the connection with the form closed.
+The app returns to Finance and sends the expense when the session is valid.
+Open the journal and check that it contains one expense with both original files.
+
 ## What an agent gives the reviewer
 
-Manual preview always uses `demo.user@preview.amcore.test` (USER) and
+The default manual preview profile uses `demo.user@preview.amcore.test` (USER) and
 `demo.super-admin@preview.amcore.test` (SUPER_ADMIN when enabled), with the public
 demo password `Demo!AMCore2026`. Recreating the stand preserves these credentials.
+For the AMSpace finance profiles, use the participant and password printed by
+`stand preview`.
 Preview login checks use the checkout's base-locale catalogue for the login form
 and accept the account's saved supported locale on the product home page.
 Tests that need unique users or password changes create separate test accounts;

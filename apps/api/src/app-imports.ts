@@ -24,6 +24,7 @@ import {
 import { AdminModule } from './core/admin/admin.module.js'
 import { AiWebModule } from './core/ai/ai-web.module.js'
 import { AuthModule } from './core/auth/auth.module.js'
+import { FinanceModule } from './core/finance/finance.module.js'
 import { NotificationsModule } from './core/notifications/notifications.module.js'
 import { NotificationsWebModule } from './core/notifications/notifications-web.module.js'
 import { OrganizationsModule } from './core/organizations/organizations.module.js'
@@ -183,6 +184,7 @@ export const webImports: Imports = [
   AuthModule,
   // Core: Organizations, Roles & Permissions
   OrganizationsModule,
+  FinanceModule,
   // Core: Admin (SUPER_ADMIN only)
   AdminModule,
   // Notifications HTTP feed (producer/registry come from NotificationsModule).
@@ -198,6 +200,9 @@ export const webImports: Imports = [
  */
 export function workerImports(): Imports {
   return [
+    import('./core/finance/finance-attachments-worker.module.js').then(
+      ({ FinanceAttachmentsWorkerModule }) => ({ module: FinanceAttachmentsWorkerModule })
+    ),
     import('./core/auth/mfa/mfa-maintenance.module.js').then(({ MfaMaintenanceModule }) => ({
       module: MfaMaintenanceModule,
     })),

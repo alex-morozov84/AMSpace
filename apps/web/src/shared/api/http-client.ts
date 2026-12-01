@@ -38,7 +38,8 @@ async function safeJson(response: Response): Promise<ApiErrorResponse | undefine
 async function request<T>(
   path: string,
   init: RequestInit,
-  onResponseHeaders?: (headers: Headers) => void
+  onResponseHeaders?: (headers: Headers) => void,
+  decode: (response: Response) => Promise<T> = (response) => response.json() as Promise<T>
 ): Promise<T> {
   let response: Response
   try {
@@ -62,7 +63,7 @@ async function request<T>(
     return undefined as T
   }
 
-  return (await response.json()) as T
+  return decode(response)
 }
 
 function jsonInit(method: string, body?: unknown): RequestInit {
@@ -116,9 +117,45 @@ export const apiClient = {
       signal: options?.signal,
     })
   },
-  patch: <T>(path: string, body?: unknown): Promise<T> => request<T>(path, jsonInit('PATCH', body)),
-  put: <T>(path: string, body?: unknown): Promise<T> => request<T>(path, jsonInit('PUT', body)),
-  delete: <T>(path: string): Promise<T> => request<T>(path, { method: 'DELETE' }),
+  patch: <T>(
+    path: string,
+    body?: unknown,
+    options?: { headers?: Record<string, string> }
+  ): Promise<T> => {
+    const init = jsonInit('PATCH', body)
+    return request<T>(path, {
+      ...init,
+      headers: options?.headers ? { ...init.headers, ...options.headers } : init.headers,
+    })
+  },
+  put: <T>(
+    path: string,
+    body?: unknown,
+    options?: { headers?: Record<string, string> }
+  ): Promise<T> => {
+    const init = jsonInit('PUT', body)
+    return request<T>(path, {
+      ...init,
+      headers: options?.headers ? { ...init.headers, ...options.headers } : init.headers,
+    })
+  },
+  delete: <T>(path: string, options?: { headers?: Record<string, string> }): Promise<T> =>
+    request<T>(path, { method: 'DELETE', headers: options?.headers }),
+  getBlob: (
+    path: string,
+    options?: { headers?: Record<string, string>; signal?: AbortSignal }
+  ): Promise<Blob> =>
+    request(
+      path,
+      { method: 'GET', headers: options?.headers, signal: options?.signal },
+      undefined,
+      (response) => response.blob()
+    ),
+  putForm: <T>(
+    path: string,
+    body: FormData,
+    options?: { headers?: Record<string, string> }
+  ): Promise<T> => request<T>(path, { ...formInit('PUT', body), headers: options?.headers }),
   postForm: <T>(path: string, body: FormData): Promise<T> =>
     request<T>(path, formInit('POST', body)),
 }

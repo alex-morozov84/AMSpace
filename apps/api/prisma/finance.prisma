@@ -1,0 +1,165 @@
+enum FinanceOperationKind {
+  expense
+  income
+
+  @@schema("finance")
+}
+
+model FinanceOperation {
+  ownerId      String
+  id           String               @db.Uuid
+  kind         FinanceOperationKind
+  occurredAt   DateTime             @db.Timestamptz(3)
+  amountMinor  BigInt
+  currency     String               @db.Char(3)
+  category     String?
+  needsReview  Boolean
+  merchant     String?
+  description  String?
+  note         String?
+  receiptLinks String[]             @default([])
+  tripId       String?              @db.Uuid
+  trip         FinanceTrip?         @relation(fields: [ownerId, tripId], references: [ownerId, id], onDelete: NoAction)
+  accountId    String?              @db.Uuid
+  account      FinanceAccount?      @relation(fields: [ownerId, accountId], references: [ownerId, id], onDelete: NoAction)
+  attachments  FinanceAttachment[]
+  owner        User                 @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@id([ownerId, id])
+  @@index([ownerId, occurredAt(sort: Desc), id(sort: Desc)])
+  @@index([ownerId, tripId, occurredAt(sort: Desc), id(sort: Desc)])
+  @@index([ownerId, accountId, occurredAt(sort: Desc), id(sort: Desc)])
+  @@map("operations")
+  @@schema("finance")
+}
+
+
+model FinanceOperationReceipt {
+  ownerId     String
+  id          String @db.Uuid
+  requestHash String @db.Char(64)
+  owner       User   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@id([ownerId, id])
+  @@map("operation_receipts")
+  @@schema("finance")
+}
+
+model FinanceAccount {
+  ownerId  String
+  id       String           @db.Uuid
+  name     String
+  nameKey  String
+  archived Boolean          @default(false)
+  owner    User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  balances FinanceBalance[]
+  operations FinanceOperation[]
+
+  @@id([ownerId, id])
+  @@unique([ownerId, nameKey])
+  @@map("accounts")
+  @@schema("finance")
+}
+
+model FinanceSnapshot {
+  ownerId    String
+  id         String           @db.Uuid
+  capturedAt DateTime         @db.Timestamptz(3)
+  note       String?
+  owner      User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  balances   FinanceBalance[]
+
+  @@id([ownerId, id])
+  @@unique([ownerId, capturedAt])
+  @@map("snapshots")
+  @@schema("finance")
+}
+
+model FinanceBalance {
+  ownerId     String
+  snapshotId  String          @db.Uuid
+  accountId   String          @db.Uuid
+  amountMinor BigInt
+  snapshot    FinanceSnapshot @relation(fields: [ownerId, snapshotId], references: [ownerId, id], onDelete: Cascade)
+  account     FinanceAccount  @relation(fields: [ownerId, accountId], references: [ownerId, id], onDelete: Cascade)
+
+  @@id([ownerId, snapshotId, accountId])
+  @@index([ownerId, accountId])
+  @@map("balances")
+  @@schema("finance")
+}
+
+model FinanceTrip {
+  ownerId    String
+  id         String             @db.Uuid
+  name       String
+  start      DateTime           @db.Date
+  end        DateTime           @db.Date
+  note       String
+  owner      User               @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  operations FinanceOperation[]
+
+  @@id([ownerId, id])
+  @@index([ownerId, start(sort: Desc), id])
+  @@map("trips")
+  @@schema("finance")
+}
+
+model FinanceAttachment {
+  ownerId       String
+  operationId   String           @db.Uuid
+  id            String           @db.Uuid
+  name          String
+  contentType   String
+  sizeBytes     Int
+  contentHash   String           @db.Char(64)
+  storageKey    String           @unique
+  state         FinanceAttachmentState @default(pending)
+  createdAt     DateTime         @default(now())
+  operation     FinanceOperation @relation(fields: [ownerId, operationId], references: [ownerId, id], onDelete: Cascade)
+
+  @@id([ownerId, operationId, id])
+  @@index([state, createdAt])
+  @@map("attachments")
+  @@schema("finance")
+}
+
+enum FinanceAttachmentState {
+  pending
+  ready
+  deleting
+
+  @@schema("finance")
+}
+
+model FinanceAttachmentRemoval {
+  storageKey String   @id
+  removedAt  DateTime @default(now())
+
+  @@index([removedAt])
+  @@map("attachment_removals")
+  @@schema("finance")
+}
+
+enum FinanceCatalogGroup {
+  expense
+  income
+  merchant
+
+  @@schema("finance")
+}
+
+model FinanceCatalogChoice {
+  ownerId     String
+  group       FinanceCatalogGroup
+  category    String              @default("")
+  categoryKey String              @default("")
+  nameKey     String
+  value       String
+  favorite    Boolean             @default(false)
+  owner       User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@id([ownerId, group, categoryKey, nameKey])
+  @@map("catalog_choices")
+  @@schema("finance")
+}

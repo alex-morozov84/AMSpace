@@ -1,0 +1,47 @@
+import { useTranslations } from 'next-intl'
+import { BriefcaseIcon, ChartNoAxesColumnIcon, ListIcon, PlusIcon, ScaleIcon } from 'lucide-react'
+
+import { Button } from '@/shared/ui/button'
+import { TabsList, TabsTrigger } from '@/shared/ui/tabs'
+
+const tabs = [
+  ['operations', ListIcon],
+  ['trips', BriefcaseIcon],
+  ['reports', ChartNoAxesColumnIcon],
+  ['balance', ScaleIcon],
+] as const
+
+export type FinancePanel = (typeof tabs)[number][0]
+
+export function FinanceNavigation({ add }: { add: () => void }) {
+  const t = useTranslations('financePreview')
+
+  return (
+    <>
+      <TabsList
+        aria-label={t('title')}
+        className="max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:h-[calc(3.75rem+env(safe-area-inset-bottom))] max-sm:items-start max-sm:rounded-none max-sm:border-t max-sm:bg-background max-sm:px-3 max-sm:pt-1.5"
+      >
+        {tabs.map(([value, Icon]) => (
+          <TabsTrigger
+            key={value}
+            value={value}
+            className="max-sm:grid max-sm:h-12 max-sm:place-items-center"
+          >
+            <Icon aria-hidden="true" className="size-5 sm:hidden" />
+            <span className="max-sm:sr-only">{t(value)}</span>
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      <Button
+        className="finance-preview-action fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 size-14 rounded-2xl shadow-lg sm:hidden"
+        size="icon"
+        type="button"
+        aria-label={t('addOperation')}
+        onClick={add}
+      >
+        <PlusIcon aria-hidden="true" className="size-6" />
+      </Button>
+    </>
+  )
+}

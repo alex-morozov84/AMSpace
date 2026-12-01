@@ -160,6 +160,13 @@ model User {
   @@index([updatedAt, id])
   @@index([name(ops: raw("gin_trgm_ops"))], type: Gin)
   @@index([email(ops: raw("gin_trgm_ops"))], type: Gin)
+  financeOperations FinanceOperation[]
+  financeOperationReceipts FinanceOperationReceipt[]
+  financeAccounts FinanceAccount[]
+  financeSnapshots FinanceSnapshot[]
+  financeTrips FinanceTrip[]
+  financeCatalogChoices FinanceCatalogChoice[]
+
   @@map("users")
   @@schema("core")
 }

@@ -244,8 +244,9 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
       guest.getByRole('link', { name: messages.portal.numismatics, exact: true })
     ).toHaveCount(0)
     await guest.getByRole('link', { name: messages.portal.finance, exact: true }).click()
+    await expect(guest).toHaveURL(product + productPath('/apps/finance'))
     await expect(
-      guest.getByRole('heading', { name: messages.portal.finance, exact: true })
+      guest.getByRole('heading', { name: messages.financePreview.operations, exact: true })
     ).toBeVisible()
     await guest.getByRole('link', { name: messages.portal.applications, exact: true }).click()
     expect((await guest.goto(product + productPath('/apps/numismatics')))?.status()).toBe(404)

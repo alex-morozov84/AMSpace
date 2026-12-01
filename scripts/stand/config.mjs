@@ -93,6 +93,9 @@ export async function configuration(m) {
     worker: { ...app, PROCESS_ROLE: 'worker' },
     web: {
       FRONTEND_URL: m.origins.product,
+      ...(m.purpose === 'preview' && m.fixtureProfile === 'amspace-t004'
+        ? { AMSPACE_FINANCE_PREVIEW: '1' }
+        : {}),
       PRODUCT_ADMIN_ORIGIN: m.origins.staff ?? '',
       WEB_FRONTEND_CONTEXT_KEY: app.WEB_FRONTEND_CONTEXT_KEY,
       NODE_ENV: m.watchExpected ? 'development' : 'production',

@@ -420,10 +420,12 @@ and stops further attempts if replacement still loads the old document. Manual
 browser refresh recovers after the serving/cache problem is fixed. If browser
 session storage is blocked, automatic replacement is disabled to avoid loops.
 
-The bundled service worker caches only the two public install icons. Documents,
-RSC, API/version requests, Next assets and failed responses have no worker cache
-fallback. Offline navigation fails instead of loading an old application from
-worker storage. A custom downstream worker must preserve this freshness contract.
+The service worker caches the two public install icons by default. On a
+[trusted finance device](../product/decisions/finance-operation-ownership.md#ввод-без-сети),
+it also caches the dedicated finance entry form and its assets. Authenticated
+documents, RSC, API/version requests, Next assets and failed responses have no
+worker cache fallback. A custom downstream worker must preserve this freshness
+contract.
 
 See [production A/B verification](../frontend/testing.md#production-deployment-version-recovery)
 for the custom Action timer regression scenario.

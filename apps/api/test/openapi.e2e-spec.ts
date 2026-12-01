@@ -254,6 +254,36 @@ const EXPECTED: Record<string, Expected> = {
   'get /organizations/{orgId}/portal': { status: '200', kind: 'json' },
   'post /organizations/{orgId}/portal/invitations': { status: '202', kind: 'json' },
   'patch /organizations/{orgId}/portal/members/{userId}': { status: '204', kind: 'none' },
+  'get /finance/balances/comparison': { status: '200', kind: 'json' },
+  'get /finance/balances': { status: '200', kind: 'json' },
+  'put /finance/balances/account': { status: '200', kind: 'json' },
+  'put /finance/balances/snapshot': { status: '200', kind: 'json' },
+  'post /finance/catalog/rename/preview': { status: '200', kind: 'json' },
+  'put /finance/catalog/rename': { status: '200', kind: 'json' },
+  'get /finance/catalog': { status: '200', kind: 'json' },
+  'put /finance/catalog/favorite': { status: '200', kind: 'json' },
+  'get /finance/trips': { status: '200', kind: 'json' },
+  'put /finance/trips': { status: '200', kind: 'json' },
+  'get /finance/operations/{operationId}/attachments': { status: '200', kind: 'json' },
+  'put /finance/operations/{operationId}/attachments/{attachmentId}': {
+    status: '200',
+    kind: 'json',
+  },
+  'get /finance/operations/{operationId}/attachments/{attachmentId}': {
+    status: '200',
+    kind: 'binary',
+  },
+  'delete /finance/operations/{operationId}/attachments/{attachmentId}': {
+    status: '204',
+    kind: 'none',
+  },
+  'get /finance/operations/filter-options': { status: '200', kind: 'json' },
+  'get /finance/operations/monthly-report': { status: '200', kind: 'json' },
+  'get /finance/operations/totals': { status: '200', kind: 'json' },
+  'get /finance/operations': { status: '200', kind: 'json' },
+  'post /finance/operations': { status: '201', kind: 'json' },
+  'patch /finance/operations/{id}': { status: '200', kind: 'json' },
+  'delete /finance/operations/{id}': { status: '204', kind: 'none' },
   'get /portal/access': { status: '200', kind: 'json' },
   'get /organizations/{orgId}/invites': { status: '200', kind: 'json' },
   'delete /organizations/{orgId}/invites/{inviteId}': { status: '204', kind: 'none' },
@@ -1610,10 +1640,11 @@ describe('OpenAPI success surface (e2e)', () => {
     )
   })
 
-  it('documents a multipart/form-data request body with a binary file field for both upload operations', () => {
+  it('documents a multipart/form-data request body with a binary file field for the upload operations', () => {
     const MULTIPART_UPLOADS = [
       'post /auth/me/avatar',
       'post /ai/conversations/{id}/artifacts',
+      'put /finance/operations/{operationId}/attachments/{attachmentId}',
     ] as const
 
     interface RequestBodyLike {

@@ -1,3 +1,4 @@
+import { amspaceProfiles } from './amspace-profiles.mjs'
 import { admitInvocation, endInvocation } from './invocation.mjs'
 import { previewLabels } from './preview-labels.mjs'
 import { createRequire } from 'node:module'
@@ -15,7 +16,7 @@ import {
 } from './organization-roles-fixture.mjs'
 
 export async function preview(m, profile = 'default') {
-  if (profile === 'amspace-t001') {
+  if (amspaceProfiles.includes(profile)) {
     const { previewAmspace } = await import('./amspace-preview.mjs')
     return previewAmspace(m)
   }

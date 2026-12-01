@@ -1,3 +1,4 @@
+import { amspaceProfiles } from './amspace-profiles.mjs'
 import { isOrganizationMailFixture, usesResendMailFixture } from './organization-setup-fixture.mjs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
@@ -32,7 +33,7 @@ export async function executeSetupCommand(m, input) {
     m.fixtureProfile === 'organization-establishment' &&
     input.command === 'diagnostics' &&
     Object.keys(input).length === 1
-  const portalPreview = m.purpose === 'preview' && m.fixtureProfile === 'amspace-t001'
+  const portalPreview = m.purpose === 'preview' && amspaceProfiles.includes(m.fixtureProfile)
   if (
     !previewDiagnostics &&
     !portalPreview &&
@@ -68,7 +69,7 @@ export async function executeSetupCommand(m, input) {
       '--admin-user-id',
       data.adminUserId,
     ]
-  } else if (input.command === 'portal-roles' && m.fixtureProfile === 'amspace-t001') {
+  } else if (input.command === 'portal-roles' && amspaceProfiles.includes(m.fixtureProfile)) {
     const { organizationId, userId } = input.input ?? {}
     if (
       ![organizationId, userId].every(

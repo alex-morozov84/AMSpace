@@ -1,0 +1,41 @@
+import { Module } from '@nestjs/common'
+
+import { StorageModule } from '../../infrastructure/storage/index.js'
+import { PrismaModule } from '../../prisma/index.js'
+import { OrganizationsModule } from '../organizations/organizations.module.js'
+
+import { FinanceAttachmentsController } from './finance-attachments.controller.js'
+import { FinanceAttachmentsService } from './finance-attachments.service.js'
+import { FinanceBalancesController } from './finance-balances.controller.js'
+import { FinanceBalancesService } from './finance-balances.service.js'
+import { FinanceCatalogController } from './finance-catalog.controller.js'
+import { FinanceCatalogService } from './finance-catalog.service.js'
+import { FinanceComparisonService } from './finance-comparison.service.js'
+import { FinanceOperationsController } from './finance-operations.controller.js'
+import { FinanceOperationsService } from './finance-operations.service.js'
+import { FinanceReportsService } from './finance-reports.service.js'
+import { FinanceSessionService } from './finance-session.service.js'
+import { FinanceTripsController } from './finance-trips.controller.js'
+import { FinanceTripsService } from './finance-trips.service.js'
+
+@Module({
+  imports: [PrismaModule, OrganizationsModule, StorageModule],
+  controllers: [
+    FinanceOperationsController,
+    FinanceBalancesController,
+    FinanceTripsController,
+    FinanceAttachmentsController,
+    FinanceCatalogController,
+  ],
+  providers: [
+    FinanceOperationsService,
+    FinanceBalancesService,
+    FinanceComparisonService,
+    FinanceSessionService,
+    FinanceTripsService,
+    FinanceAttachmentsService,
+    FinanceCatalogService,
+    FinanceReportsService,
+  ],
+})
+export class FinanceModule {}

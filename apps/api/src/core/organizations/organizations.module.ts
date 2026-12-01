@@ -108,6 +108,6 @@ import { RolesController } from './roles.controller.js'
     InviteRateLimiterService,
     InviteAcceptLimiterService,
   ],
-  exports: [OrganizationsService],
+  exports: [OrganizationsService, PortalAccessService],
 })
 export class OrganizationsModule {}

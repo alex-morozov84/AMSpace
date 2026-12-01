@@ -1,0 +1,270 @@
+/* The standalone shell uses the same surface and accent values as app/globals.css. */
+:root {
+  color-scheme: light dark;
+  --background: light-dark(#fafafa, #0a0a0a);
+  --foreground: light-dark(#0a0a0a, #fafafa);
+  --card: light-dark(#fff, #171717);
+  --border: light-dark(#e5e5e5, #333);
+  --accent: #6d28d9;
+  --accent-foreground: #fff;
+  --destructive: light-dark(#a21c15, #f8a69e);
+  font:
+    16px system-ui,
+    sans-serif;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+body {
+  margin: 0;
+}
+main {
+  padding: 1.5rem 1rem;
+}
+[hidden],
+p:empty,
+ul:empty {
+  display: none;
+}
+.visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.quick-entry {
+  display: grid;
+  align-content: center;
+  gap: 0.75rem;
+  min-height: 65dvh;
+  padding-top: 3rem;
+  width: min(100%, 18rem);
+  margin: auto;
+}
+.quick-entry[hidden] {
+  display: none;
+}
+
+button,
+input {
+  box-sizing: border-box;
+  font: inherit;
+}
+button,
+.picker,
+input[name='amount'] {
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+}
+button,
+.picker {
+  background: var(--card);
+  color: inherit;
+  cursor: pointer;
+}
+.primary {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  border-color: transparent;
+}
+.quick-button {
+  min-height: 4rem;
+  font-size: 1.125rem;
+  font-weight: 500;
+}
+.menu {
+  display: grid;
+  min-height: 2.75rem;
+  place-items: center;
+  color: inherit;
+  text-decoration: none;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+dialog {
+  box-sizing: border-box;
+  width: min(calc(100% - 2rem), 32rem);
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--card);
+  color: inherit;
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+  backdrop-filter: blur(3px);
+}
+header,
+footer,
+.fields {
+  padding: 1rem;
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+h2 {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+footer {
+  border-top: 1px solid var(--border);
+}
+.fields,
+label,
+.files {
+  display: grid;
+  gap: 0.75rem;
+}
+label {
+  gap: 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+input[name='amount'] {
+  min-height: 2.75rem;
+  min-width: 0;
+  background: var(--background);
+  color: inherit;
+  padding: 0.5rem 0.75rem;
+}
+.picker {
+  position: relative;
+  min-height: 3rem;
+  place-items: center;
+  overflow: hidden;
+}
+.picker input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+:focus-visible,
+.picker:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.save {
+  width: 100%;
+  min-height: 3rem;
+  font-weight: 500;
+}
+.icon {
+  width: 2.75rem;
+  min-height: 2.75rem;
+  font-size: 1.25rem;
+}
+
+.files {
+  padding: 0;
+  margin: 0;
+}
+.files:empty {
+  display: none;
+}
+.files li {
+  list-style: none;
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-width: 0;
+}
+.files canvas {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.375rem;
+}
+.files span {
+  flex: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+[role='alert'] {
+  margin: 0;
+  color: var(--destructive);
+  font-size: 0.875rem;
+}
+.notice {
+  text-align: center;
+}
+.toast {
+  position: fixed;
+  inset: auto 1rem 1rem;
+  width: fit-content;
+  max-width: calc(100% - 2rem);
+  margin: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background: var(--card);
+  padding: 0.75rem 1rem;
+}
+
+.floating-add,
+.kind-switch {
+  display: none;
+}
+
+@media (width < 40rem) {
+  .quick-entry {
+    min-height: 0;
+    padding: 0;
+  }
+  .quick-entry .menu,
+  .quick-entry .quick-button {
+    display: none;
+  }
+  .floating-add {
+    position: fixed;
+    right: 1rem;
+    bottom: calc(4.5rem + env(safe-area-inset-bottom));
+    display: grid;
+    place-items: center;
+    width: 3.5rem;
+    height: 3.5rem;
+    border-radius: 1rem;
+    font-size: 1.5rem;
+    line-height: 1;
+    box-shadow: 0 10px 15px rgb(0 0 0 / 15%);
+  }
+  .toast {
+    bottom: calc(8.75rem + env(safe-area-inset-bottom));
+  }
+  #operation-title {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .kind-switch {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    flex: 1;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    border-radius: 0.625rem;
+    background: var(--background);
+  }
+  .kind-switch button {
+    min-height: 2.5rem;
+    border-color: transparent;
+    background: transparent;
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+  .kind-switch button[aria-pressed='true'] {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+}

@@ -21,7 +21,11 @@ export function QueryProvider({ children, nonce }: QueryProviderProps) {
   return (
     <QueryClientProvider client={queryClient}>
       {children}
-      <ReactQueryDevtools initialIsOpen={false} styleNonce={nonce} />
+      {process.env.NODE_ENV === 'development' && (
+        <div className="hidden sm:contents">
+          <ReactQueryDevtools initialIsOpen={false} styleNonce={nonce} />
+        </div>
+      )}
     </QueryClientProvider>
   )
 }

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { proxyToBackend } from './authenticated-proxy'
 import { makeRequest, mockCookieStore } from './authenticated-proxy.test-helpers.testkit'
+import { CONTEXT_SESSION_HEADER, contextSessionBinding } from './context-session'
 import { ensureFreshSession } from './ensure-fresh-session'
 import { isTrustedOrigin } from './origin-guard'
 import { makeBrowserEntry } from './test-fakes.testkit'
@@ -23,6 +24,34 @@ describe('proxyToBackend — request/response forwarding once authenticated', ()
   afterEach(() => {
     vi.unstubAllGlobals()
     delete process.env.WEB_TRUSTED_CLIENT_IP_HEADER
+  })
+
+  it('blocks personal requests from a replaced session before any upstream effect', async () => {
+    const current = makeBrowserEntry({ accessToken: 'at-1' })
+    vi.mocked(ensureFreshSession).mockResolvedValue(current)
+    const upstream = vi.fn().mockResolvedValue(new Response('{}', { status: 201 }))
+    vi.stubGlobal('fetch', upstream)
+    const path = ['internal', '..', 'personal-test', 'operations']
+    const write = (binding: string) =>
+      proxyToBackend(
+        makeRequest(path.join('/'), {
+          method: 'POST',
+          headers: { [CONTEXT_SESSION_HEADER]: binding, 'content-type': 'application/json' },
+          body: '{}',
+        }),
+        path,
+        [],
+        undefined,
+        ['/api/v1/personal-test']
+      )
+
+    const old = await write(contextSessionBinding('old-session', current))
+    expect(old.status).toBe(409)
+    await expect(old.json()).resolves.toMatchObject({ errorCode: 'CONTEXT_SESSION_CHANGED' })
+    expect(upstream).not.toHaveBeenCalled()
+
+    expect((await write(contextSessionBinding('sess-1', current))).status).toBe(201)
+    expect(upstream).toHaveBeenCalledTimes(1)
   })
 
   it('does not CSRF-check a safe GET request even from an untrusted origin', async () => {

@@ -133,13 +133,14 @@ describe('createLoggingConfig', () => {
     expect(output).toContain('[REDACTED]')
   })
 
-  it('redacts entire MFA/publication bodies before validation, including unexpected secrets', () => {
+  it('redacts entire MFA, publication and finance bodies before validation, including unexpected fields', () => {
     const config = createLoggingConfig(clsServiceMock, 4096)
     const { serializers } = config.pinoHttp as {
       serializers: { req: (value: unknown) => { body: unknown; query: unknown; url: string } }
     }
     for (const url of [
       '/auth/mfa/verify?unexpected=fake-query-secret',
+      '/api/v1/finance/operations?unexpected=fake-query-secret',
       '/auth/browser-publications/invitations/attempt/confirm?binding=fake-query-secret',
     ]) {
       const serialized = serializers.req({

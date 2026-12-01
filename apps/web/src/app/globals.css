@@ -64,6 +64,11 @@
   --danger: #b91c1c;
   --danger-soft: #fee2e2;
 
+  /* Finance preview action colors. */
+  --finance-accent: #6d28d9;
+  --finance-accent-hover: #5b21b6;
+  --finance-accent-foreground: #fff;
+
   /* Charts — distinguishable hues, independent of the neutral primary */
   --chart-1: #2563eb;
   --chart-2: #16a34a;
@@ -244,4 +249,19 @@ body {
   body {
     @apply bg-background text-foreground;
   }
+}
+
+/* AMSpace finance preview uses a product accent scoped to its own surface. */
+.finance-preview {
+  --selection: var(--finance-accent);
+  --selection-foreground: var(--finance-accent-foreground);
+}
+
+.finance-preview-action {
+  background-color: var(--finance-accent);
+  color: var(--finance-accent-foreground);
+}
+
+.finance-preview-action:hover {
+  background-color: var(--finance-accent-hover);
 }
