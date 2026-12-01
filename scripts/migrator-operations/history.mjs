@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { root } from './context.mjs'
 import { cli } from './cli.mjs'
 import { imageUrl, withConnection, usingConnection } from './connection.mjs'
-import { createDatabase, runtimeProof, ownership } from './roles.mjs'
+import { financeRuntimeProof, createDatabase, runtimeProof, ownership } from './roles.mjs'
 
 export async function ledger(f, client, names) {
   const { rows } = await client.query(
@@ -61,6 +61,7 @@ export async function fresh(f, admin) {
     c.query('CREATE TABLE core.migration_probe(id serial PRIMARY KEY,payload text NOT NULL)')
   )
   await runtimeProof(f, 'amcore')
+  await financeRuntimeProof(f, 'amcore')
   emit(f, 'fresh-current-history-and-ownership', {
     migrations: f.migrations.length,
     checksumMatches: true,

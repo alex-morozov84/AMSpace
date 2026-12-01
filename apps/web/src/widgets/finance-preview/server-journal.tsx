@@ -114,6 +114,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
   const trips = tripResource.query.data?.items ?? []
   const mode = useServerTripMode(trips)
   const mutation = useMutation({
+    networkMode: 'always',
     mutationFn: async (command: { row: Operation; editing: boolean } | { id: string }) => {
       if (!('row' in command)) {
         await deleteOperation(owner, command.id)

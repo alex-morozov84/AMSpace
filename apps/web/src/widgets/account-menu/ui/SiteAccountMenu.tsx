@@ -7,9 +7,10 @@ import { useCurrentUser } from '@/entities/user'
 import { financeOfflineRequest, offlineSessionTag } from '@/shared/lib/finance-offline/client'
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
-import { AccountMenu } from '@/widgets/account-menu'
 
-export function PortalAccountMenu() {
+import { AccountMenu } from './AccountMenu'
+
+export function SiteAccountMenu() {
   const t = useTranslations('financePreview')
   const { data } = useCurrentUser()
   const [confirm, setConfirm] = useState<{ proceed: () => void; contextSession: string }>()

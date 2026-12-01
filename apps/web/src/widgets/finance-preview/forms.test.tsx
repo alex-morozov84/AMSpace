@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import ru from '../../../messages/ru.json'
 
-import { AccountsEditor } from './balance-editor'
+import { AccountsEditor, SnapshotEditor } from './balance-editor'
 import { OperationEditor } from './editor'
 import { TripsPanel } from './trips'
 
@@ -98,6 +98,33 @@ describe('finance preview forms', () => {
       )
     }
   )
+
+  it('keeps the exact snapshot instant when another snapshot shares its minute', async () => {
+    const save = vi.fn()
+    const first = {
+      id: 'first',
+      at: '2026-12-01T13:00',
+      instant: '2026-12-01T10:00:12.123Z',
+      balances: { cash: 10000 },
+    }
+    const second = { ...first, id: 'second', instant: '2026-12-01T10:00:37.456Z' }
+    renderRussian(
+      <SnapshotEditor
+        point={first}
+        points={[first, second]}
+        accounts={[{ id: 'cash', name: 'Cash' }]}
+        close={vi.fn()}
+        save={save}
+      />
+    )
+    fireEvent.change(screen.getByRole('textbox', { name: t.note }), {
+      target: { value: 'Новый комментарий' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: t.save }))
+    await vi.waitFor(() =>
+      expect(save).toHaveBeenCalledWith({ ...first, note: 'Новый комментарий' })
+    )
+  })
 
   it('keeps the amount and attachment when switching a new expense to income', async () => {
     const save = vi.fn()

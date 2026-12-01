@@ -6,10 +6,10 @@ import { ArrowLeft, ArrowUpRight, Coins, Wallet } from 'lucide-react'
 
 import { ClientMessages } from '@/i18n/client-message-boundary'
 import { RouteProgressLink } from '@/shared/ui/route-progress-link'
+import { SiteAccountMenu } from '@/widgets/account-menu'
 import { FinanceEntry } from '@/widgets/finance-preview'
 
 import { loadPortalAccess } from './access'
-import { PortalAccountMenu } from './portal-account-menu'
 
 import styles from './portal.module.css'
 
@@ -32,7 +32,7 @@ function PortalFrame({
           <div className="flex items-center gap-3">
             {header}
             <ClientMessages namespaces={['account', 'auth', 'nav', 'financePreview']}>
-              <PortalAccountMenu />
+              <SiteAccountMenu />
             </ClientMessages>
           </div>
         </div>

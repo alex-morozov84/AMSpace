@@ -10,6 +10,7 @@ import type { EstablishmentDatabase } from '../src/core/organizations/establishm
 import { OrganizationSetupOperations } from '../src/core/organizations/organization-setup-operations'
 import { portalRoleId } from '../src/core/organizations/portal-access.service'
 import { setupPortalRoles } from '../src/core/organizations/portal-setup'
+import { StorageService } from '../src/infrastructure/storage/index'
 
 import { signInFixtureAccount } from './account-fixture'
 import {
@@ -445,6 +446,50 @@ describe('Organization establishment (e2e)', () => {
     await http().delete(attachment).auth(guestToken, { type: 'bearer' }).expect(204)
     await http().get(attachment).auth(guestToken, { type: 'bearer' }).expect(404)
     await upload(guestToken, file).expect(404)
+
+    const putFile = (fileId: string) =>
+      http()
+        .put(attachments + '/' + fileId)
+        .auth(guestToken, { type: 'bearer' })
+        .attach('file', file, 'receipt.pdf')
+    const readyIds = Array.from({ length: 4 }, () => randomUUID())
+    for (const readyId of readyIds) await putFile(readyId).expect(200)
+    const interruptedId = randomUUID()
+    const storage = context.app.get(StorageService)
+    const storageUpload = jest
+      .spyOn(storage, 'upload')
+      .mockRejectedValueOnce(new Error('Fixture storage upload interrupted'))
+    try {
+      await putFile(interruptedId).expect(500)
+      const pending = await db.financeAttachment.findFirstOrThrow({ where: { id: interruptedId } })
+      expect(pending.state).toBe('pending')
+    } finally {
+      storageUpload.mockRestore()
+    }
+    const replacementId = randomUUID()
+    const replacement = await putFile(replacementId).expect(200)
+    await putFile(replacementId).expect(200, replacement.body)
+    await putFile(interruptedId).expect(409)
+    const afterRetry = await http()
+      .get(attachments)
+      .auth(guestToken, { type: 'bearer' })
+      .expect(200)
+    expect(afterRetry.body.items.map(({ id }: { id: string }) => id).sort()).toEqual(
+      [...readyIds, replacementId].sort()
+    )
+    await http()
+      .delete(attachments + '/' + replacementId)
+      .auth(guestToken, { type: 'bearer' })
+      .expect(204)
+    const resumed = await putFile(interruptedId).expect(200)
+    await putFile(interruptedId).expect(200, resumed.body)
+    const afterResume = await http()
+      .get(attachments)
+      .auth(guestToken, { type: 'bearer' })
+      .expect(200)
+    expect(afterResume.body.items.map(({ id }: { id: string }) => id).sort()).toEqual(
+      [...readyIds, interruptedId].sort()
+    )
 
     const catalog = '/finance/catalog'
     const choice = { group: 'expense', value: 'Groceries', favorite: false }

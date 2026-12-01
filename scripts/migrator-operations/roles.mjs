@@ -64,18 +64,50 @@ export async function runtimeProof(f, database, probe = 'migration_probe') {
   })
 }
 
+export async function financeRuntimeProof(f, database) {
+  await withConnection(f, database, 'amcore_runtime', async (c) => {
+    await c.query('BEGIN')
+    try {
+      await c.query(`INSERT INTO core.users(id,email,"emailCanonical","updatedAt")
+        VALUES ('finance-fixture','finance@example.invalid','finance@example.invalid',CURRENT_TIMESTAMP)`)
+      await c.query(`INSERT INTO finance.operations
+        ("ownerId",id,kind,"occurredAt","amountMinor",currency,"needsReview")
+        VALUES ('finance-fixture','00000000-0000-4000-8000-000000000001','expense',now(),1234,'RUB',true)`)
+      const { rows } = await c.query(`SELECT "amountMinor"::int AS amount FROM finance.operations
+        WHERE "ownerId"='finance-fixture'`)
+      assert.deepEqual(rows, [{ amount: 1234 }])
+      await c.query(
+        `INSERT INTO finance.attachment_removals ("storageKey") VALUES ('finance-fixture')`
+      )
+      assert.equal((await c.query('SELECT * FROM finance.attachment_removals')).rowCount, 1)
+      assert.equal(
+        (await c.query('UPDATE finance.attachment_removals SET "removedAt"=now()')).rowCount,
+        1
+      )
+      assert.equal((await c.query('DELETE FROM finance.attachment_removals')).rowCount, 1)
+    } finally {
+      await c.query('ROLLBACK')
+    }
+    await denySql(c, 'CREATE TABLE finance.forbidden(id int)')
+  })
+  emit(f, 'finance-runtime-journal-and-cleanup', { database, schema: 'finance' })
+}
+
 export async function ownership(f, client, phase) {
   const { rows } = await client.query(`SELECT nspname,pg_get_userbyid(nspowner) AS owner
-    FROM pg_namespace WHERE nspname IN ('core','notifications','ai') ORDER BY nspname`)
+    FROM pg_namespace WHERE nspname IN ('core','notifications','ai','finance') ORDER BY nspname`)
   assert.deepEqual(
     rows,
-    ['ai', 'core', 'notifications'].map((nspname) => ({ nspname, owner: 'amcore_migrator' }))
+    ['ai', 'core', 'finance', 'notifications'].map((nspname) => ({
+      nspname,
+      owner: 'amcore_migrator',
+    }))
   )
   const counts = (
     await client.query(`SELECT count(*)::int AS objects,
     count(*) FILTER (WHERE pg_get_userbyid(c.relowner)<>'amcore_migrator')::int AS wrong
     FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-    WHERE n.nspname IN ('core','notifications','ai') AND c.relkind IN ('r','p','S')`)
+    WHERE n.nspname IN ('core','notifications','ai','finance') AND c.relkind IN ('r','p','S')`)
   ).rows[0]
   assert.ok(counts.objects > 0)
   assert.equal(counts.wrong, 0)

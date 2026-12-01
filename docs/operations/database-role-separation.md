@@ -23,7 +23,7 @@ to `PUBLIC` by default; this template does not revoke every such privilege.
 Do not describe it as prohibiting all DDL or every possible operation elsewhere.
 See [PostgreSQL privileges](https://www.postgresql.org/docs/18/ddl-priv.html).
 
-The shipped Prisma models use `core`, `notifications` and `ai`.
+The shipped Prisma models use `core`, `notifications`, `ai` and `finance`.
 `apps/api/prisma/schema.prisma` also lists reserved schemas with no shipped models.
 When a fork starts using another schema, extend its reviewed grants/default privileges
 before admitting application traffic. A successful migration does not prove runtime access.
@@ -89,6 +89,9 @@ Before running the [reference SQL template](../../docker/postgres/setup-roles.sq
    schema: schema `USAGE`, current table/sequence grants and default privileges for
    future objects created by `amcore_migrator`. Keep the temporary membership,
    `SET ROLE amcore_migrator`, `RESET ROLE` and reviewed membership removal in order.
+   If `finance` already exists, apply its grant block under the migrator role
+   before starting the API and worker. Both use the runtime role. The worker
+   reads, updates and removes attachment cleanup records in that schema.
    Do not rerun the optional `CREATE ROLE` sections over existing roles.
 
 Default privileges belong to the object-creating role. Running
