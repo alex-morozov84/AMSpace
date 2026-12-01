@@ -178,10 +178,9 @@ input[name='amount'] {
   align-items: center;
   min-width: 0;
 }
-.files img {
+.files canvas {
   width: 2.75rem;
   height: 2.75rem;
-  object-fit: cover;
   border-radius: 0.375rem;
 }
 .files span {

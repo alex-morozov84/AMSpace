@@ -1,6 +1,6 @@
 importScripts('/finance-offline-db.js')
 
-const CACHE_NAME = 'amcore-v5'
+const CACHE_NAME = 'amcore-v6'
 
 // Assets to cache on install
 const STATIC_ASSETS = ['/icons/icon-192x192.png', '/icons/icon-512x512.png']

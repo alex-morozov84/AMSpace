@@ -23,7 +23,7 @@
     respond @controlPlane 404
     @root path /
     redir @root /ru/organizations 308
-    @transport path /api/* /_next/* "/icons/README.md" "/icons/icon-192x192.png" "/icons/icon-512x512-maskable.png" "/icons/icon-512x512.png" "/logo-dark.png" "/logo-light.png" "/mockServiceWorker.js" "/sw.js" "/favicon.ico" "/manifest.webmanifest" "/robots.txt" "/sitemap.xml"
+    @transport path /api/* /_next/* "/finance-offline-db.js" "/finance-offline-shell.js" "/finance-offline.css" "/finance-preview-receipt.pdf" "/icons/README.md" "/icons/icon-192x192.png" "/icons/icon-512x512-maskable.png" "/icons/icon-512x512.png" "/logo-dark.png" "/logo-light.png" "/mockServiceWorker.js" "/sw.js" "/favicon.ico" "/manifest.webmanifest" "/robots.txt" "/sitemap.xml"
     handle @transport {
       reverse_proxy web:3000 {
   header_up Host {hostport}

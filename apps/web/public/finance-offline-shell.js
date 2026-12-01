@@ -1,4 +1,4 @@
-/* global document, navigator, MessageChannel, setTimeout, clearTimeout, URL, crypto, window, fetch */
+/* global document, navigator, MessageChannel, setTimeout, clearTimeout, crypto, window, fetch, createImageBitmap */
 const main = document.querySelector('main')
 const quickEntry = main.querySelector('.quick-entry')
 const menu = main.querySelector('.menu')
@@ -54,16 +54,38 @@ function amountMinor(value) {
   return Number.isSafeInteger(amount) ? amount : 0
 }
 
+async function addThumbnail(row, file) {
+  if (!file.type.startsWith('image/') || typeof createImageBitmap !== 'function') return
+  const bitmap = await createImageBitmap(file).catch(() => undefined)
+  if (!bitmap) return
+  try {
+    if (!row.isConnected) return
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 88
+    canvas.setAttribute('aria-hidden', 'true')
+    const context = canvas.getContext('2d')
+    if (!context) return
+    const side = Math.min(bitmap.width, bitmap.height)
+    context.drawImage(
+      bitmap,
+      (bitmap.width - side) / 2,
+      (bitmap.height - side) / 2,
+      side,
+      side,
+      0,
+      0,
+      canvas.width,
+      canvas.height
+    )
+    row.prepend(canvas)
+  } finally {
+    bitmap.close()
+  }
+}
+
 function addFile(file) {
   const id = crypto.randomUUID()
-  const url = file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined
   const row = document.createElement('li')
-  if (url) {
-    const image = document.createElement('img')
-    image.src = url
-    image.alt = ''
-    row.append(image)
-  }
   const name = document.createElement('span')
   name.textContent = file.name
   name.title = file.name
@@ -73,7 +95,6 @@ function addFile(file) {
   remove.textContent = '×'
   remove.setAttribute('aria-label', data.remove + ' ' + file.name)
   remove.addEventListener('click', () => {
-    if (url) URL.revokeObjectURL(url)
     attachments.delete(id)
     row.remove()
     alert.textContent = ''
@@ -81,7 +102,8 @@ function addFile(file) {
   })
   row.append(name, remove)
   files.append(row)
-  attachments.set(id, { file, url })
+  attachments.set(id, file)
+  void addThumbnail(row, file)
 }
 
 picker.addEventListener('change', () => {
@@ -98,9 +120,6 @@ picker.addEventListener('change', () => {
 })
 
 function clearDraft() {
-  for (const { url } of attachments.values()) {
-    if (url) URL.revokeObjectURL(url)
-  }
   attachments.clear()
   files.replaceChildren()
   form.reset()
@@ -131,7 +150,7 @@ form.addEventListener('submit', async (event) => {
     at: currentMinute(),
     amount,
     note: '',
-    files: Array.from(attachments, ([id, { file }]) => ({ id, file })),
+    files: Array.from(attachments, ([id, file]) => ({ id, file })),
   }
   setSaving(true)
   try {
