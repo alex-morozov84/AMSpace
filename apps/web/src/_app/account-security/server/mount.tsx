@@ -25,11 +25,15 @@ export async function AccountSecurityMount({
     if (frontend === 'site') await requireSession()
     else if (!(await getOptionalSession('admin-auth'))) await redirectToLogin(context.loginPath)
   }
+  const guardPersonalLogout = frontend === 'site' && !pending
   return (
-    <ClientMessages namespaces={['accountMfa']}>
+    <ClientMessages
+      namespaces={guardPersonalLogout ? ['accountMfa', 'financePreview'] : ['accountMfa']}
+    >
       <AccountSecurityPage>
         <AccountSecurityClient
           key={`${context.audience}:${frontend}`}
+          guardPersonalLogout={guardPersonalLogout}
           placement={{
             apiBase: frontend === 'site' ? '/auth/mfa' : '/product-admin/auth/mfa',
             logoutPath: frontend === 'site' ? '/auth/logout' : '/product-admin/auth/logout',
