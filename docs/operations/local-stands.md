@@ -504,9 +504,11 @@ Open the journal and check that it contains one expense with both original files
 
 ## What an agent gives the reviewer
 
-Manual preview always uses `demo.user@preview.amcore.test` (USER) and
+The default manual preview profile uses `demo.user@preview.amcore.test` (USER) and
 `demo.super-admin@preview.amcore.test` (SUPER_ADMIN when enabled), with the public
 demo password `Demo!AMCore2026`. Recreating the stand preserves these credentials.
+For the AMSpace finance profiles, use the participant and password printed by
+`stand preview`.
 Preview login checks use the checkout's base-locale catalogue for the login form
 and accept the account's saved supported locale on the product home page.
 Tests that need unique users or password changes create separate test accounts;

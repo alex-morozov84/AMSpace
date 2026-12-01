@@ -16,6 +16,7 @@ export type Operation = {
   id: string
   kind: Kind
   at: string
+  instant?: string
   amount: number
   category?: Choice
   merchant?: Choice

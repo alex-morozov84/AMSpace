@@ -59,6 +59,7 @@ export function ServerExport({ owner, filters, accounts, trips, totals, close }:
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>()
   useEffect(() => () => request.current?.abort(), [])
+  const selectedTrip = trips.find(({ id }) => id === filters.trips)
   const scope = [
     periodText(filters, locale, t('allTime')),
     filters.kind === 'expense' ? t('expenses') : filters.kind === 'income' ? t('incomes') : '',
@@ -67,7 +68,7 @@ export function ServerExport({ owner, filters, accounts, trips, totals, close }:
       ? t('withoutTrips')
       : filters.trips === 'only'
         ? t('onlyTrips')
-        : '',
+        : selectedTrip && tripLabel(selectedTrip, locale),
     accounts.find((account) => account.id === filters.account)?.name,
   ]
     .filter(Boolean)

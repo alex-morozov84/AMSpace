@@ -37,6 +37,7 @@ export function asJournalRow(row: FinanceOperation): Operation {
     id: row.id,
     kind: row.kind,
     at: moscowMinute(new Date(row.occurredAt)),
+    instant: row.occurredAt,
     amount: row.amountMinor,
     category: row.category
       ? { value: row.category, mode: row.needsReview ? 'review' : undefined }
@@ -61,7 +62,7 @@ export function moscowInstant(minute: string): string {
 function toInput(row: Operation): FinanceOperationInput {
   return {
     kind: row.kind,
-    occurredAt: moscowInstant(row.at),
+    occurredAt: row.instant ?? moscowInstant(row.at),
     amountMinor: row.amount,
     currency: 'RUB',
     category: row.category?.value ?? null,

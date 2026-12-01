@@ -205,10 +205,12 @@ export function OperationEditor({
           className={manage ? 'hidden' : 'flex min-h-0 flex-col gap-4'}
           onSubmit={form.handleSubmit((values) => {
             if (pending || linkDraft.trim()) return
+            const moment = values.date + 'T' + values.time
             save({
               id: operation?.id ?? state.draftId ?? crypto.randomUUID(),
               kind,
-              at: values.date + 'T' + values.time,
+              at: moment,
+              instant: moment === operation?.at ? operation.instant : undefined,
               amount: amountInCents(values.amount),
               category,
               merchant: kind === 'expense' ? merchant : undefined,

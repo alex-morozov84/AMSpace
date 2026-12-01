@@ -54,6 +54,51 @@ describe('finance preview forms', () => {
     )
   })
 
+  it.each([undefined, 'Новый комментарий'])(
+    'preserves the original instant on save with comment %s',
+    async (note) => {
+      const save = vi.fn()
+      const instant = '2026-12-01T10:00:37.456Z'
+      renderRussian(
+        <OperationEditor
+          state={{
+            kind: 'expense',
+            operation: {
+              id: 'existing',
+              kind: 'expense',
+              at: '2026-12-01T13:00',
+              instant,
+              amount: 1234,
+              note: 'Исходный комментарий',
+              files: [],
+            },
+          }}
+          accounts={[]}
+          trips={[]}
+          catalogs={{ expense: [], income: [], merchant: [] }}
+          favorites={{ expense: [], income: [], merchant: [] }}
+          toggleFavorite={vi.fn()}
+          close={vi.fn()}
+          save={save}
+        />
+      )
+      if (note) {
+        fireEvent.click(screen.getByText(t.details))
+        fireEvent.change(screen.getByRole('textbox', { name: t.note }), { target: { value: note } })
+      }
+      fireEvent.click(screen.getByRole('button', { name: t.save }))
+      await vi.waitFor(() =>
+        expect(save).toHaveBeenCalledWith(
+          expect.objectContaining({
+            instant,
+            at: '2026-12-01T13:00',
+            note: note ?? 'Исходный комментарий',
+          })
+        )
+      )
+    }
+  )
+
   it('keeps the amount and attachment when switching a new expense to income', async () => {
     const save = vi.fn()
     const file = new File(['receipt'], 'receipt.pdf', { type: 'application/pdf' })
