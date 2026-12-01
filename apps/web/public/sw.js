@@ -1,6 +1,6 @@
 importScripts('/finance-offline-db.js')
 
-const CACHE_NAME = 'amcore-v6'
+const CACHE_NAME = 'amcore-v7'
 
 // Assets to cache on install
 const STATIC_ASSETS = ['/icons/icon-192x192.png', '/icons/icon-512x512.png']
@@ -24,7 +24,7 @@ self.addEventListener('install', (event) => {
     (async () => {
       const cache = await caches.open(CACHE_NAME)
       const shell = await self.financeOfflineDb.shell()
-      await cache.addAll([...STATIC_ASSETS, ...OFFLINE_ASSETS, ...(shell ? [shell] : [])])
+      await cache.addAll([...STATIC_ASSETS, ...(shell ? [shell, ...OFFLINE_ASSETS] : [])])
       await self.skipWaiting()
     })()
   )
@@ -86,8 +86,8 @@ self.addEventListener('message', (event) => {
   )
 })
 
-// Only public install icons have an offline fallback. Documents, RSC, API and
-// Next build assets stay on the network so cached old code cannot revive a tab.
+// Allow public icons and the dedicated finance fallback only. Authenticated
+// documents, RSC, API and Next build assets stay on the network.
 self.addEventListener('fetch', (event) => {
   // Skip non-GET requests
   if (event.request.method !== 'GET') return

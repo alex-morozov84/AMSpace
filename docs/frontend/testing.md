@@ -99,8 +99,8 @@ cover request coalescing, cleanup and session guards separately.
 This lane does not prove a genuinely frozen/background browser or full-stack
 BFF authentication. Test real browser suspension and your CDN/custom worker on
 the deployment target; use the real-stack lane below for auth/session flows.
-The bundled worker caches only install icons; it must not serve old HTML, RSC,
-API/version responses or chunks as an offline application. See the
+This lane checks the default cache on a browser without offline finance access.
+Only the public install icons should appear in that cache. See the
 [deployment contract](../operations/deployment.md#open-tabs-after-a-web-deployment).
 
 ## Complete CI E2E locally
