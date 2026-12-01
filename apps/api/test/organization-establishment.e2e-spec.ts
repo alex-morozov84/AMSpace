@@ -218,7 +218,7 @@ describe('Organization establishment (e2e)', () => {
     })
     const interruptedId = randomUUID()
     const storage = context.app.get(StorageService)
-    const storageUpload = jest
+    const storageUpload = import.meta.jest
       .spyOn(storage, 'upload')
       .mockRejectedValueOnce(new Error('Fixture storage upload interrupted'))
     try {
