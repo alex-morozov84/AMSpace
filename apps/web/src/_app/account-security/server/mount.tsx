@@ -6,7 +6,7 @@ import { ClientMessages } from '@/i18n/client-message-boundary'
 import { getOptionalSession, redirectToLogin, requireSession } from '@/shared/api/bff/dal'
 import { resolveProductWebContext } from '@/shared/api/bff/product-web-context.server'
 
-import { AccountSecurityClient } from '../ui/client'
+import { AccountSecurityClient } from '../ui/load-client'
 
 import 'server-only'
 
