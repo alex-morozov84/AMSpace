@@ -11,6 +11,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query'
 
 import { AccountMfaController, AccountMfaJourney } from '@/features/account-mfa'
+import { type RequestFinanceLogout, useFinanceLogoutGuard } from '@/features/finance-logout'
 import { apiClient } from '@/shared/api/http-client'
 import { useRouteProgressRouter } from '@/shared/lib/route-progress/use-route-progress-router'
 
@@ -22,23 +23,44 @@ export interface AccountSecurityPlacement {
   completeHref: string
 }
 
-export function AccountSecurityClient({ placement }: { placement: AccountSecurityPlacement }) {
+export function AccountSecurityClient({
+  placement,
+  guardPersonalLogout,
+}: {
+  placement: AccountSecurityPlacement
+  guardPersonalLogout?: boolean
+}) {
   const requestedFlow = useSearchParams().get('flow') ?? ''
+  const props = { placement, requestedFlow }
+  const key = `${placement.apiBase}:${requestedFlow}`
+  return guardPersonalLogout ? (
+    <PersonalAccountSecurity key={key} {...props} />
+  ) : (
+    <AccountSecurityInstance key={key} {...props} />
+  )
+}
+
+function PersonalAccountSecurity(props: {
+  placement: AccountSecurityPlacement
+  requestedFlow: string
+}) {
+  const { request, feedback } = useFinanceLogoutGuard()
   return (
-    <AccountSecurityInstance
-      key={`${placement.apiBase}:${requestedFlow}`}
-      placement={placement}
-      requestedFlow={requestedFlow}
-    />
+    <>
+      <AccountSecurityInstance {...props} requestLogout={request} />
+      {feedback}
+    </>
   )
 }
 
 function AccountSecurityInstance({
   placement,
   requestedFlow,
+  requestLogout,
 }: {
   placement: AccountSecurityPlacement
   requestedFlow: string
+  requestLogout?: RequestFinanceLogout
 }) {
   const router = useRouteProgressRouter()
   const queryClient = useQueryClient()
@@ -75,24 +97,34 @@ function AccountSecurityInstance({
     <AccountMfaJourney
       controller={controller}
       passwordRecoveryHref={placement.passwordRecoveryHref}
+      deferSettingsConceal={!!requestLogout}
       onExit={async () => {
-        try {
-          const flowBinding = controller.getFlowBinding()
-          if (flowBinding)
-            await apiClient.post(placement.apiBase, {
-              action: 'cancel',
-              operationId: crypto.randomUUID(),
-              flowBinding,
-            })
-          else if (controller.getSessionIntent())
-            await apiClient.post(placement.logoutPath, undefined, {
-              headers: { 'x-amcore-context-session': controller.getSessionIntent() ?? '' },
-            })
-          const restart = placement.loginHref.replace(/\/login$/, '/sign-in-again')
-          router.replace(`${restart}?entryId=${crypto.randomUUID()}`)
-        } finally {
-          queryClient.clear()
+        const flowBinding = controller.getFlowBinding()
+        const contextSession = controller.getSessionIntent()
+        async function exit() {
+          try {
+            if (flowBinding)
+              await apiClient.post(placement.apiBase, {
+                action: 'cancel',
+                operationId: crypto.randomUUID(),
+                flowBinding,
+              })
+            else if (contextSession)
+              await apiClient.post(placement.logoutPath, undefined, {
+                headers: { 'x-amcore-context-session': contextSession },
+              })
+            const restart = placement.loginHref.replace(/\/login$/, '/sign-in-again')
+            router.replace(`${restart}?entryId=${crypto.randomUUID()}`)
+          } finally {
+            queryClient.clear()
+          }
         }
+        if (requestLogout && contextSession && !flowBinding) {
+          await requestLogout(async () => {
+            controller.conceal()
+            await exit()
+          }, contextSession)
+        } else await exit()
       }}
       onComplete={() => {
         const view = controller.getSnapshot().view

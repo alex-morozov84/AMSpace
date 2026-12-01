@@ -6,9 +6,8 @@
 -- Predefined-role grants also require actual delegation authority; see
 -- docs/operations/pg-stat-statements-observer-role.md.
 --
--- AMCore models currently use core, notifications, and ai. If a fork adds a
--- model to another schema, add the matching grants and default privileges
--- before deploying that migration.
+-- AMSpace models use core, notifications, ai, and finance. Review the matching
+-- grants and default privileges when adding another application schema.
 
 -- Step 1: run before the first `prisma migrate deploy`. Roles stay NOLOGIN
 -- until an operator assigns strong, unique passwords interactively. Never put
@@ -67,6 +66,15 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA ai TO amcore_runtime;
 ALTER DEFAULT PRIVILEGES IN SCHEMA ai
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO amcore_runtime;
 ALTER DEFAULT PRIVILEGES IN SCHEMA ai
+  GRANT USAGE, SELECT ON SEQUENCES TO amcore_runtime;
+
+-- SCHEMA: finance (personal journal and attachment cleanup)
+GRANT USAGE ON SCHEMA finance TO amcore_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA finance TO amcore_runtime;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA finance TO amcore_runtime;
+ALTER DEFAULT PRIVILEGES IN SCHEMA finance
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO amcore_runtime;
+ALTER DEFAULT PRIVILEGES IN SCHEMA finance
   GRANT USAGE, SELECT ON SEQUENCES TO amcore_runtime;
 
 RESET ROLE;

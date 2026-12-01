@@ -26,7 +26,8 @@ export async function fixture(f, migrator, previous, current, redis) {
     GRANT CREATE ON SCHEMA public TO amcore_migrator;
     CREATE SCHEMA core AUTHORIZATION amcore_migrator;
     CREATE SCHEMA notifications AUTHORIZATION amcore_migrator;
-    CREATE SCHEMA ai AUTHORIZATION amcore_migrator;`)
+    CREATE SCHEMA ai AUTHORIZATION amcore_migrator;
+    CREATE SCHEMA finance AUTHORIZATION amcore_migrator;`)
   await f.admin.query(f.grants) // Future object ACLs precede fresh migration and application startup.
   f.names = Object.fromEntries(
     Object.entries({

@@ -7,7 +7,7 @@ import {
 } from '@amcore/shared'
 
 import { ConflictException, NotFoundException } from '../../common/exceptions/index.js'
-import type { FinanceAttachment } from '../../generated/prisma/client.js'
+import type { FinanceAttachment, Prisma } from '../../generated/prisma/client.js'
 import { StorageService } from '../../infrastructure/storage/index.js'
 
 import {
@@ -43,11 +43,7 @@ export class FinanceAttachmentsService {
         }
         return
       }
-      const count = await db.financeAttachment.count({
-        where: { ownerId, operationId: path.operationId, state: { not: 'deleting' } },
-      })
-      if (count >= FINANCE_ATTACHMENT_COUNT_LIMIT)
-        throw new ConflictException('Finance attachment limit reached')
+      await assertAttachmentSlot(db, ownerId, path.operationId)
       await db.financeAttachment.create({
         data: {
           ...data,
@@ -61,6 +57,7 @@ export class FinanceAttachmentsService {
       const row = await db.financeAttachment.findUnique({ where })
       if (!row || row.state === 'deleting') throw new NotFoundException('Finance attachment')
       if (row.state === 'ready') return asAttachment(row)
+      await assertAttachmentSlot(db, ownerId, path.operationId)
       await this.storage.upload({
         key: row.storageKey,
         body: file.buffer,
@@ -108,4 +105,18 @@ export class FinanceAttachmentsService {
     })
     await this.storage.delete(row.storageKey)
   }
+}
+
+// The operation lock holds through promotion. Interrupted uploads keep their
+// retry identity, while only completed attachments occupy a visible slot.
+async function assertAttachmentSlot(
+  db: Prisma.TransactionClient,
+  ownerId: string,
+  operationId: string
+): Promise<void> {
+  const count = await db.financeAttachment.count({
+    where: { ownerId, operationId, state: 'ready' },
+  })
+  if (count >= FINANCE_ATTACHMENT_COUNT_LIMIT)
+    throw new ConflictException('Finance attachment limit reached')
 }

@@ -20,6 +20,7 @@ import { Label } from '@/shared/ui/label'
 import { toast } from '@/shared/ui/toast'
 
 import { DateField } from './date-fields'
+import { moscowInstant } from './journal-api'
 import { type Account, currentMoment, money, type Point } from './model'
 
 const pointSchema = z.object({
@@ -104,7 +105,14 @@ export function SnapshotEditor({
               setError('invalidBalance')
               return
             }
-            if (points.some((item) => item.id !== point?.id && item.at === details.at)) {
+            const instant = details.at === point?.at ? point.instant : undefined
+            const capturedAt = instant ?? moscowInstant(details.at)
+            if (
+              points.some(
+                (item) =>
+                  item.id !== point?.id && (item.instant ?? moscowInstant(item.at)) === capturedAt
+              )
+            ) {
               setError('duplicatePoint')
               return
             }
@@ -113,7 +121,7 @@ export function SnapshotEditor({
                 id: point?.id ?? crypto.randomUUID(),
                 balances,
                 ...details,
-                instant: details.at === point?.at ? point.instant : undefined,
+                instant,
               })
               toast.add({ type: 'success', title: t('snapshotSaved') })
             } catch (failure) {

@@ -9,16 +9,17 @@ import { RouteProgressLink } from '@/shared/ui/route-progress-link'
 import { FinanceEntry } from '@/widgets/finance-preview'
 
 import { loadPortalAccess } from './access'
-import { PortalAccountMenu } from './portal-account-menu'
 
 import styles from './portal.module.css'
 
 function PortalFrame({
   children,
+  accountMenu,
   header,
   home,
 }: {
   children: ReactNode
+  accountMenu: ReactNode
   header?: ReactNode
   home?: boolean
 }) {
@@ -32,7 +33,7 @@ function PortalFrame({
           <div className="flex items-center gap-3">
             {header}
             <ClientMessages namespaces={['account', 'auth', 'nav', 'financePreview']}>
-              <PortalAccountMenu />
+              {accountMenu}
             </ClientMessages>
           </div>
         </div>
@@ -44,10 +45,10 @@ function PortalFrame({
 
 const icons = { finance: Wallet, numismatics: Coins }
 
-export async function PortalHome() {
+export async function PortalHome({ accountMenu }: { accountMenu: ReactNode }) {
   const [access, t] = await Promise.all([loadPortalAccess(), getTranslations('portal')])
   return (
-    <PortalFrame home>
+    <PortalFrame home accountMenu={accountMenu}>
       <h1 className="mb-8 text-3xl font-semibold tracking-tight sm:text-4xl">
         {t('applications')}
       </h1>
@@ -83,7 +84,13 @@ export async function PortalHome() {
   )
 }
 
-export async function PortalApplication({ params }: { params: Promise<{ app: string }> }) {
+export async function PortalApplication({
+  accountMenu,
+  params,
+}: {
+  accountMenu: ReactNode
+  params: Promise<{ app: string }>
+}) {
   const [access, { app }, t] = await Promise.all([
     loadPortalAccess(),
     params,
@@ -94,6 +101,7 @@ export async function PortalApplication({ params }: { params: Promise<{ app: str
 
   return (
     <PortalFrame
+      accountMenu={accountMenu}
       header={
         <RouteProgressLink
           href="/"

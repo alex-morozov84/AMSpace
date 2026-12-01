@@ -10,6 +10,7 @@ import type { EstablishmentDatabase } from '../src/core/organizations/establishm
 import { OrganizationSetupOperations } from '../src/core/organizations/organization-setup-operations'
 import { portalRoleId } from '../src/core/organizations/portal-access.service'
 import { setupPortalRoles } from '../src/core/organizations/portal-setup'
+import { StorageService } from '../src/infrastructure/storage/index'
 
 import { signInFixtureAccount } from './account-fixture'
 import {
@@ -167,6 +168,85 @@ describe('Organization establishment (e2e)', () => {
     expect((await access()).body.apps).toEqual(['finance', 'numismatics'])
     await setupPortalRoles(db, organizationId, userId)
     expect((await access(guestToken)).body.apps).toEqual(['finance'])
+  })
+
+  it('frees a visible attachment slot after an interrupted upload and resumes safely', async () => {
+    const db = context.prisma
+    await db.user.update({ where: { id: userId }, data: { emailVerified: true } })
+    await setup().bootstrap({ ...intent, adminUserId: userId })
+    const { organizationId } = await db.organizationBootstrapResult.findFirstOrThrow()
+    await setupPortalRoles(db, organizationId, userId)
+
+    const operationId = randomUUID()
+    await http()
+      .post('/finance/operations')
+      .auth(token, { type: 'bearer' })
+      .send({
+        id: operationId,
+        kind: 'expense',
+        occurredAt: '2026-11-30T12:00:00.000Z',
+        amountMinor: 1234,
+        currency: 'RUB',
+        category: null,
+        needsReview: true,
+        merchant: null,
+        description: null,
+        note: null,
+      })
+      .expect(201)
+
+    const file = Buffer.from('%PDF-1.7\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n', 'latin1')
+    const attachments = '/finance/operations/' + operationId + '/attachments'
+    const putFile = (fileId: string) =>
+      http()
+        .put(attachments + '/' + fileId)
+        .auth(token, { type: 'bearer' })
+        .attach('file', file, 'receipt.pdf')
+    const readyIds = Array.from({ length: 4 }, () => randomUUID())
+    await db.financeAttachment.createMany({
+      data: readyIds.map((id) => ({
+        id,
+        operationId,
+        ownerId: userId,
+        name: 'seeded.pdf',
+        contentType: 'application/pdf',
+        sizeBytes: file.length,
+        contentHash: '0'.repeat(64),
+        storageKey: `finance-attachments/${userId}/${operationId}/${id}`,
+        state: 'ready',
+      })),
+    })
+    const interruptedId = randomUUID()
+    const storage = context.app.get(StorageService)
+    const storageUpload = import.meta.jest
+      .spyOn(storage, 'upload')
+      .mockRejectedValueOnce(new Error('Fixture storage upload interrupted'))
+    try {
+      await putFile(interruptedId).expect(500)
+      expect(storageUpload).toHaveBeenCalledTimes(1)
+      const pending = await db.financeAttachment.findFirstOrThrow({ where: { id: interruptedId } })
+      expect(pending.state).toBe('pending')
+    } finally {
+      storageUpload.mockRestore()
+    }
+    const replacementId = randomUUID()
+    const replacement = await putFile(replacementId).expect(200)
+    await putFile(replacementId).expect(200, replacement.body)
+    await putFile(interruptedId).expect(409)
+    const afterRetry = await http().get(attachments).auth(token, { type: 'bearer' }).expect(200)
+    expect(afterRetry.body.items.map(({ id }: { id: string }) => id).sort()).toEqual(
+      [...readyIds, replacementId].sort()
+    )
+    await http()
+      .delete(attachments + '/' + replacementId)
+      .auth(token, { type: 'bearer' })
+      .expect(204)
+    const resumed = await putFile(interruptedId).expect(200)
+    await putFile(interruptedId).expect(200, resumed.body)
+    const afterResume = await http().get(attachments).auth(token, { type: 'bearer' }).expect(200)
+    expect(afterResume.body.items.map(({ id }: { id: string }) => id).sort()).toEqual(
+      [...readyIds, interruptedId].sort()
+    )
   })
 
   it('scopes finance operations to the signed-in member and accepts a durable creation retry', async () => {

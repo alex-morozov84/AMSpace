@@ -20,6 +20,8 @@ async function saveLocally(owner: QueryOwner, row: Operation, operationSaved = f
 }
 
 export async function saveJournalEntry(owner: QueryOwner, row: Operation, editing: boolean) {
+  if (!editing && !navigator.onLine) return saveLocally(owner, row)
+
   let saved
   try {
     saved = await saveOperation(owner, row, editing)

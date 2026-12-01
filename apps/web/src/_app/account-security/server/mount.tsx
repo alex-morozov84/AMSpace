@@ -6,7 +6,7 @@ import { ClientMessages } from '@/i18n/client-message-boundary'
 import { getOptionalSession, redirectToLogin, requireSession } from '@/shared/api/bff/dal'
 import { resolveProductWebContext } from '@/shared/api/bff/product-web-context.server'
 
-import { AccountSecurityClient } from '../ui/client'
+import { AccountSecurityClient } from '../ui/load-client'
 
 import 'server-only'
 
@@ -25,20 +25,29 @@ export async function AccountSecurityMount({
     if (frontend === 'site') await requireSession()
     else if (!(await getOptionalSession('admin-auth'))) await redirectToLogin(context.loginPath)
   }
+  const guardPersonalLogout = frontend === 'site' && !pending
+  const settings = (
+    <AccountSecurityClient
+      key={`${context.audience}:${frontend}`}
+      guardPersonalLogout={guardPersonalLogout}
+      placement={{
+        apiBase: frontend === 'site' ? '/auth/mfa' : '/product-admin/auth/mfa',
+        logoutPath: frontend === 'site' ? '/auth/logout' : '/product-admin/auth/logout',
+        passwordRecoveryHref:
+          frontend === 'site' ? '/forgot-password' : productAdminPath('/forgot-password'),
+        loginHref: context.loginPath,
+        completeHref: frontend === 'site' ? '/' : productAdminPath('/organizations'),
+      }}
+    />
+  )
   return (
     <ClientMessages namespaces={['accountMfa']}>
       <AccountSecurityPage>
-        <AccountSecurityClient
-          key={`${context.audience}:${frontend}`}
-          placement={{
-            apiBase: frontend === 'site' ? '/auth/mfa' : '/product-admin/auth/mfa',
-            logoutPath: frontend === 'site' ? '/auth/logout' : '/product-admin/auth/logout',
-            passwordRecoveryHref:
-              frontend === 'site' ? '/forgot-password' : productAdminPath('/forgot-password'),
-            loginHref: context.loginPath,
-            completeHref: frontend === 'site' ? '/' : productAdminPath('/organizations'),
-          }}
-        />
+        {guardPersonalLogout ? (
+          <ClientMessages namespaces={['financePreview']}>{settings}</ClientMessages>
+        ) : (
+          settings
+        )}
       </AccountSecurityPage>
     </ClientMessages>
   )
