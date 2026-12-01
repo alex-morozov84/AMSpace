@@ -97,6 +97,7 @@ function AccountSecurityInstance({
     <AccountMfaJourney
       controller={controller}
       passwordRecoveryHref={placement.passwordRecoveryHref}
+      deferSettingsConceal={!!requestLogout}
       onExit={async () => {
         const flowBinding = controller.getFlowBinding()
         const contextSession = controller.getSessionIntent()

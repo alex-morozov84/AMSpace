@@ -25,6 +25,7 @@ export function AccountMfaJourney({
   embedded = false,
   exitLabel,
   inspectOnMount = true,
+  deferSettingsConceal = false,
 }: {
   controller: AccountMfaController
   onExit: () => void | Promise<void>
@@ -33,6 +34,7 @@ export function AccountMfaJourney({
   embedded?: boolean
   exitLabel?: string
   inspectOnMount?: boolean
+  deferSettingsConceal?: boolean
 }) {
   const t = useTranslations('accountMfa')
   const [exiting, setExiting] = useState(false)
@@ -72,7 +74,7 @@ export function AccountMfaJourney({
     if (exiting) return
     setExiting(true)
     setExitError(undefined)
-    controller.conceal()
+    if (!deferSettingsConceal || state.view?.kind !== 'settings') controller.conceal()
     try {
       await onExit()
     } catch {
