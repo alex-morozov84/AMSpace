@@ -26,23 +26,28 @@ export async function AccountSecurityMount({
     else if (!(await getOptionalSession('admin-auth'))) await redirectToLogin(context.loginPath)
   }
   const guardPersonalLogout = frontend === 'site' && !pending
+  const settings = (
+    <AccountSecurityClient
+      key={`${context.audience}:${frontend}`}
+      guardPersonalLogout={guardPersonalLogout}
+      placement={{
+        apiBase: frontend === 'site' ? '/auth/mfa' : '/product-admin/auth/mfa',
+        logoutPath: frontend === 'site' ? '/auth/logout' : '/product-admin/auth/logout',
+        passwordRecoveryHref:
+          frontend === 'site' ? '/forgot-password' : productAdminPath('/forgot-password'),
+        loginHref: context.loginPath,
+        completeHref: frontend === 'site' ? '/' : productAdminPath('/organizations'),
+      }}
+    />
+  )
   return (
-    <ClientMessages
-      namespaces={guardPersonalLogout ? ['accountMfa', 'financePreview'] : ['accountMfa']}
-    >
+    <ClientMessages namespaces={['accountMfa']}>
       <AccountSecurityPage>
-        <AccountSecurityClient
-          key={`${context.audience}:${frontend}`}
-          guardPersonalLogout={guardPersonalLogout}
-          placement={{
-            apiBase: frontend === 'site' ? '/auth/mfa' : '/product-admin/auth/mfa',
-            logoutPath: frontend === 'site' ? '/auth/logout' : '/product-admin/auth/logout',
-            passwordRecoveryHref:
-              frontend === 'site' ? '/forgot-password' : productAdminPath('/forgot-password'),
-            loginHref: context.loginPath,
-            completeHref: frontend === 'site' ? '/' : productAdminPath('/organizations'),
-          }}
-        />
+        {guardPersonalLogout ? (
+          <ClientMessages namespaces={['financePreview']}>{settings}</ClientMessages>
+        ) : (
+          settings
+        )}
       </AccountSecurityPage>
     </ClientMessages>
   )

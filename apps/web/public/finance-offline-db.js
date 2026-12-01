@@ -120,12 +120,12 @@ self.financeOfflineDb = (() => {
     logout({ ownerId, sessionTag, discard }) {
       return transaction('readwrite', async (device, operations) => {
         const trusted = await requestResult(device.get('active'))
-        if (trusted?.ownerId === ownerId && trusted.sessionTag !== sessionTag)
-          throw new Error('not-trusted')
+        const matches = trusted?.ownerId === ownerId && trusted.sessionTag === sessionTag
+        if (!matches && (discard || trusted?.ownerId === ownerId)) throw new Error('not-trusted')
         const keys = await requestResult(operations.index('byOwner').getAllKeys(ownerId))
         if (keys.length && !discard) return false
         for (const key of keys) await requestResult(operations.delete(key))
-        if (trusted?.ownerId === ownerId) await requestResult(device.delete('active'))
+        if (matches) await requestResult(device.delete('active'))
         if (sessionTag) await requestResult(device.put(true, 'revoked:' + sessionTag))
         return true
       })
