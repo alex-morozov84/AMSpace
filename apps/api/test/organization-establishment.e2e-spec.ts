@@ -170,6 +170,84 @@ describe('Organization establishment (e2e)', () => {
     expect((await access(guestToken)).body.apps).toEqual(['finance'])
   })
 
+  it('frees a visible attachment slot after an interrupted upload and resumes safely', async () => {
+    const db = context.prisma
+    await db.user.update({ where: { id: userId }, data: { emailVerified: true } })
+    await setup().bootstrap({ ...intent, adminUserId: userId })
+    const { organizationId } = await db.organizationBootstrapResult.findFirstOrThrow()
+    await setupPortalRoles(db, organizationId, userId)
+
+    const operationId = randomUUID()
+    await http()
+      .post('/finance/operations')
+      .auth(token, { type: 'bearer' })
+      .send({
+        id: operationId,
+        kind: 'expense',
+        occurredAt: '2026-11-30T12:00:00.000Z',
+        amountMinor: 1234,
+        currency: 'RUB',
+        category: null,
+        needsReview: true,
+        merchant: null,
+        description: null,
+        note: null,
+      })
+      .expect(201)
+
+    const file = Buffer.from('%PDF-1.7\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n', 'latin1')
+    const attachments = '/finance/operations/' + operationId + '/attachments'
+    const putFile = (fileId: string) =>
+      http()
+        .put(attachments + '/' + fileId)
+        .auth(token, { type: 'bearer' })
+        .attach('file', file, 'receipt.pdf')
+    const readyIds = Array.from({ length: 4 }, () => randomUUID())
+    await db.financeAttachment.createMany({
+      data: readyIds.map((id) => ({
+        id,
+        operationId,
+        ownerId: userId,
+        name: 'seeded.pdf',
+        contentType: 'application/pdf',
+        sizeBytes: file.length,
+        contentHash: '0'.repeat(64),
+        storageKey: `finance-attachments/${userId}/${operationId}/${id}`,
+        state: 'ready',
+      })),
+    })
+    const interruptedId = randomUUID()
+    const storage = context.app.get(StorageService)
+    const storageUpload = jest
+      .spyOn(storage, 'upload')
+      .mockRejectedValueOnce(new Error('Fixture storage upload interrupted'))
+    try {
+      await putFile(interruptedId).expect(500)
+      const pending = await db.financeAttachment.findFirstOrThrow({ where: { id: interruptedId } })
+      expect(pending.state).toBe('pending')
+    } finally {
+      storageUpload.mockRestore()
+    }
+    const replacementId = randomUUID()
+    const replacement = await putFile(replacementId).expect(200)
+    await putFile(replacementId).expect(200, replacement.body)
+    await putFile(interruptedId).expect(409)
+    const afterRetry = await http().get(attachments).auth(token, { type: 'bearer' }).expect(200)
+    expect(afterRetry.body.items.map(({ id }: { id: string }) => id).sort()).toEqual(
+      [...readyIds, replacementId].sort()
+    )
+    await http()
+      .delete(attachments + '/' + replacementId)
+      .auth(token, { type: 'bearer' })
+      .expect(204)
+    const resumed = await putFile(interruptedId).expect(200)
+    await putFile(interruptedId).expect(200, resumed.body)
+    const afterResume = await http().get(attachments).auth(token, { type: 'bearer' }).expect(200)
+    expect(afterResume.body.items.map(({ id }: { id: string }) => id).sort()).toEqual(
+      [...readyIds, interruptedId].sort()
+    )
+  })
+
   it('scopes finance operations to the signed-in member and accepts a durable creation retry', async () => {
     const db = context.prisma
     await db.user.update({ where: { id: userId }, data: { emailVerified: true } })
@@ -446,50 +524,6 @@ describe('Organization establishment (e2e)', () => {
     await http().delete(attachment).auth(guestToken, { type: 'bearer' }).expect(204)
     await http().get(attachment).auth(guestToken, { type: 'bearer' }).expect(404)
     await upload(guestToken, file).expect(404)
-
-    const putFile = (fileId: string) =>
-      http()
-        .put(attachments + '/' + fileId)
-        .auth(guestToken, { type: 'bearer' })
-        .attach('file', file, 'receipt.pdf')
-    const readyIds = Array.from({ length: 4 }, () => randomUUID())
-    for (const readyId of readyIds) await putFile(readyId).expect(200)
-    const interruptedId = randomUUID()
-    const storage = context.app.get(StorageService)
-    const storageUpload = jest
-      .spyOn(storage, 'upload')
-      .mockRejectedValueOnce(new Error('Fixture storage upload interrupted'))
-    try {
-      await putFile(interruptedId).expect(500)
-      const pending = await db.financeAttachment.findFirstOrThrow({ where: { id: interruptedId } })
-      expect(pending.state).toBe('pending')
-    } finally {
-      storageUpload.mockRestore()
-    }
-    const replacementId = randomUUID()
-    const replacement = await putFile(replacementId).expect(200)
-    await putFile(replacementId).expect(200, replacement.body)
-    await putFile(interruptedId).expect(409)
-    const afterRetry = await http()
-      .get(attachments)
-      .auth(guestToken, { type: 'bearer' })
-      .expect(200)
-    expect(afterRetry.body.items.map(({ id }: { id: string }) => id).sort()).toEqual(
-      [...readyIds, replacementId].sort()
-    )
-    await http()
-      .delete(attachments + '/' + replacementId)
-      .auth(guestToken, { type: 'bearer' })
-      .expect(204)
-    const resumed = await putFile(interruptedId).expect(200)
-    await putFile(interruptedId).expect(200, resumed.body)
-    const afterResume = await http()
-      .get(attachments)
-      .auth(guestToken, { type: 'bearer' })
-      .expect(200)
-    expect(afterResume.body.items.map(({ id }: { id: string }) => id).sort()).toEqual(
-      [...readyIds, interruptedId].sort()
-    )
 
     const catalog = '/finance/catalog'
     const choice = { group: 'expense', value: 'Groceries', favorite: false }
