@@ -7,8 +7,7 @@ import { useCurrentUser } from '@/entities/user'
 import { financeOfflineRequest, offlineSessionTag } from '@/shared/lib/finance-offline/client'
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
-
-import { AccountMenu } from './AccountMenu'
+import { AccountMenu } from '@/widgets/account-menu'
 
 export function SiteAccountMenu() {
   const t = useTranslations('financePreview')

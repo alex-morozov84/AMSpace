@@ -223,6 +223,7 @@ describe('Organization establishment (e2e)', () => {
       .mockRejectedValueOnce(new Error('Fixture storage upload interrupted'))
     try {
       await putFile(interruptedId).expect(500)
+      expect(storageUpload).toHaveBeenCalledTimes(1)
       const pending = await db.financeAttachment.findFirstOrThrow({ where: { id: interruptedId } })
       expect(pending.state).toBe('pending')
     } finally {
