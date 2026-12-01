@@ -298,14 +298,15 @@ describe('Organization establishment (e2e)', () => {
         .get(balances + '/comparison')
         .auth(credential, { type: 'bearer' })
         .query({ start: snapshot.id, end: end.id })
-    await compare(guestToken).expect(200, {
+    const expectedComparison = {
       changeMinor: '3750',
       incomeMinor: '5000',
       expenseMinor: '1250',
       differenceMinor: '0',
       accountsChanged: true,
       operationCount: 2,
-    })
+    }
+    await compare(guestToken).expect(200, expectedComparison)
     await compare(token).expect(404)
     const detail = await list(guestToken)
       .query({ after: snapshot.capturedAt, through: end.capturedAt })
@@ -313,6 +314,22 @@ describe('Organization establishment (e2e)', () => {
     expect(detail.body.items.map((row: { amountMinor: number }) => row.amountMinor)).toEqual([
       1250, 5000,
     ])
+
+    const outside = await list(guestToken).query({ after: end.capturedAt }).expect(200)
+    const precise = outside.body.items.find(
+      ({ occurredAt }: { occurredAt: string }) => occurredAt === '2026-11-30T10:00:00.001Z'
+    )
+    expect(precise).toBeDefined()
+    for (const note of [precise.note, 'Edited comment']) {
+      const updated = await http()
+        .patch(operations + '/' + precise.id)
+        .auth(guestToken, { type: 'bearer' })
+        .send({ ...fields, occurredAt: precise.occurredAt, amountMinor: precise.amountMinor, note })
+        .expect(200)
+      expect(updated.body.occurredAt).toBe(precise.occurredAt)
+      expect(updated.body.note).toBe(note)
+      await compare(guestToken).expect(200, expectedComparison)
+    }
 
     const trip = {
       id: randomUUID(),
