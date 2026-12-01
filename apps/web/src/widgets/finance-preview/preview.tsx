@@ -1,11 +1,12 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
+import { financeCatalogNameKey } from '@amcore/shared'
 
 import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs'
+import { Tabs, TabsContent } from '@/shared/ui/tabs'
 import { toast } from '@/shared/ui/toast'
 
 import { useAttachmentUrls } from './attachment-urls'
@@ -23,13 +24,11 @@ import {
   type Operation,
   sampleExpense,
 } from './model'
-import { FinanceQuickEntry } from './quick-entry'
+import { FinanceNavigation, type FinancePanel } from './navigation'
 import { ExportDialog, MonthlyReport } from './reports'
 import { TripModeNotice, useTripMode } from './trip-mode'
 import { TripsPanel } from './trips'
 
-const panels = ['operations', 'trips', 'reports', 'balance'] as const
-type Panel = (typeof panels)[number]
 const collected = (kind: Kind) => [
   ...new Set(
     initialOperations.flatMap((row) =>
@@ -53,12 +52,7 @@ function upsert<T extends { id: string }>(rows: T[], value: T) {
 export function FinancePreview() {
   const t = useTranslations('financePreview')
   const locale = useLocale()
-  const [panel, setPanel] = useState<Panel>('operations')
-  const [showJournal, setShowJournal] = useState(false)
-  const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => {
-    if (showJournal) heading.current?.focus()
-  }, [showJournal])
+  const [panel, setPanel] = useState<FinancePanel>('operations')
   const [editor, setEditor] = useState<EditorState>()
   const [exporting, setExporting] = useState(false)
   const [rows, setRows] = useState(() =>
@@ -80,6 +74,22 @@ export function FinancePreview() {
     income: [],
     merchant: sampleExpense.merchant ? [sampleExpense.merchant.value] : [],
   })
+  const [placeFavorites, setPlaceFavorites] = useState<Record<string, string[]>>(() =>
+    sampleExpense.category && sampleExpense.merchant
+      ? { [financeCatalogNameKey(sampleExpense.category.value)]: [sampleExpense.merchant.value] }
+      : {}
+  )
+  const categoryPlaces = new Map<string, { items: string[]; favorites: string[] }>()
+  for (const { kind, category, merchant } of rows) {
+    if (kind !== 'expense' || !category || !merchant || merchant.mode === 'review') continue
+    const key = financeCatalogNameKey(category.value)
+    const group = categoryPlaces.get(key) ?? { items: [], favorites: placeFavorites[key] ?? [] }
+    if (!group.items.includes(merchant.value)) group.items.push(merchant.value)
+    categoryPlaces.set(key, group)
+  }
+  for (const [key, items] of Object.entries(placeFavorites)) {
+    if (!categoryPlaces.has(key)) categoryPlaces.set(key, { items, favorites: items })
+  }
   const { activeId, setActive, ready } = useTripMode()
   const [dismissedTrip, setDismissedTrip] = useState('')
   const today = currentMoment().slice(0, 10)
@@ -138,15 +148,13 @@ export function FinancePreview() {
 
   return (
     <div className="finance-preview space-y-4 max-sm:-mx-2">
-      {!showJournal && (
-        <FinanceQuickEntry open={open} showMenu={() => setShowJournal(true)} notice={tripNotice} />
-      )}
-      <section className={showJournal ? 'space-y-4' : 'hidden space-y-4 sm:block'} lang={locale}>
-        <header className="flex flex-wrap items-center justify-between gap-3">
+      <section
+        className="space-y-4 max-sm:pb-[calc(8rem+env(safe-area-inset-bottom))]"
+        lang={locale}
+      >
+        <header className="flex flex-wrap items-center justify-between gap-3 max-sm:hidden">
           <div>
-            <h1 ref={heading} tabIndex={-1} className="text-3xl font-semibold tracking-tight">
-              {t('title')}
-            </h1>
+            <h1 className="text-3xl font-semibold tracking-tight">{t('title')}</h1>
             <p className="text-sm text-muted-foreground">{t('demo')}</p>
           </div>
           <div className="ms-auto flex gap-2 sm:ms-0">
@@ -166,14 +174,12 @@ export function FinancePreview() {
           </div>
         </header>
         {tripNotice}
-        <Tabs className="gap-4" value={panel} onValueChange={(value) => setPanel(value as Panel)}>
-          <TabsList aria-label={t('title')} className="overflow-x-auto">
-            {panels.map((value) => (
-              <TabsTrigger key={value} value={value} className="px-2 sm:px-3">
-                {t(value)}
-              </TabsTrigger>
-            ))}
-          </TabsList>
+        <Tabs
+          className="gap-4"
+          value={panel}
+          onValueChange={(value) => setPanel(value as FinancePanel)}
+        >
+          <FinanceNavigation add={() => open('expense')} />
           <TabsContent value="operations" keepMounted className="space-y-4">
             <Metrics rows={shown} />
             <Card className="p-4 sm:p-6">
@@ -239,14 +245,20 @@ export function FinancePreview() {
           trips={trips}
           catalogs={catalogs}
           favorites={favorites}
-          toggleFavorite={(group, value) =>
-            setFavorites((previous) => ({
-              ...previous,
-              [group]: previous[group].includes(value)
-                ? previous[group].filter((item) => item !== value)
-                : [...previous[group], value],
-            }))
-          }
+          categoryPlaces={categoryPlaces}
+          toggleFavorite={(group, value, category) => {
+            const toggle = (items: string[]) =>
+              items.includes(value) ? items.filter((item) => item !== value) : [...items, value]
+            if (category) {
+              const key = financeCatalogNameKey(category)
+              setPlaceFavorites((previous) => ({
+                ...previous,
+                [key]: toggle(previous[key] ?? []),
+              }))
+            } else {
+              setFavorites((previous) => ({ ...previous, [group]: toggle(previous[group]) }))
+            }
+          }}
           close={() => setEditor(undefined)}
           save={save}
           remove={remove}

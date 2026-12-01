@@ -445,6 +445,7 @@ describe('Organization establishment (e2e)', () => {
     expect(catalogItems.body.items).toEqual([
       choice,
       { group: 'merchant', value: 'Market', favorite: false },
+      { group: 'merchant', value: 'Market', category: 'Groceries', favorite: false },
     ])
     const favorite = { ...choice, favorite: true }
     await http()
@@ -454,6 +455,78 @@ describe('Organization establishment (e2e)', () => {
       .expect(200, favorite)
     const savedCatalog = await http().get(catalog).auth(guestToken, { type: 'bearer' }).expect(200)
     expect(savedCatalog.body.items).toContainEqual(favorite)
+
+    const place = { group: 'merchant', value: 'Market', category: 'Groceries', favorite: true }
+    await http()
+      .put(catalog + '/favorite')
+      .auth(guestToken, { type: 'bearer' })
+      .send({ ...place, category: 'groceries', value: 'MARKET' })
+      .expect(200, place)
+    await add(guestToken, {
+      ...input,
+      id: randomUUID(),
+      category: 'Cafes',
+      merchant: 'Market',
+    }).expect(201)
+    const scopedCatalog = await http().get(catalog).auth(guestToken, { type: 'bearer' }).expect(200)
+    expect(scopedCatalog.body.items).toEqual(
+      expect.arrayContaining([
+        place,
+        { ...place, category: 'Cafes', favorite: false },
+        { group: 'merchant', value: 'Market', favorite: false },
+      ])
+    )
+    await http().get(catalog).auth(token, { type: 'bearer' }).expect(200, { items: [] })
+
+    const previewRename = (credential: string, value: object) =>
+      http()
+        .post(catalog + '/rename/preview')
+        .auth(credential, { type: 'bearer' })
+        .send(value)
+    const rename = (value: object) =>
+      http()
+        .put(catalog + '/rename')
+        .auth(guestToken, { type: 'bearer' })
+        .send(value)
+    const renamePlace = { group: 'merchant', from: 'Market', to: 'Shop' }
+    const renameImpact = { operations: 2, destination: 'Shop', merge: false }
+    await previewRename(token, renamePlace).expect(404)
+    await previewRename(guestToken, renamePlace).expect(200, renameImpact)
+    await rename({ ...renamePlace, expected: { ...renameImpact, operations: 1 } }).expect(409)
+    await rename({ ...renamePlace, expected: renameImpact }).expect(200, renameImpact)
+    const listed = await list(guestToken).expect(200)
+    expect(
+      listed.body.items.filter((row: { merchant?: string }) => row.merchant === 'Shop')
+    ).toHaveLength(2)
+
+    const spare = { group: 'merchant', value: 'Shop duplicate', category: 'Cafes', favorite: true }
+    await http()
+      .put(catalog + '/favorite')
+      .auth(guestToken, { type: 'bearer' })
+      .send(spare)
+      .expect(200, spare)
+    const mergePlace = { group: 'merchant', from: spare.value, to: 'Shop' }
+    const mergeImpact = { operations: 0, destination: 'Shop', merge: true }
+    await previewRename(guestToken, mergePlace).expect(200, mergeImpact)
+    await rename({ ...mergePlace, expected: mergeImpact }).expect(200, mergeImpact)
+
+    const renameCategory = { group: 'expense', from: 'Groceries', to: 'Food' }
+    const categoryImpact = { operations: 1, destination: 'Food', merge: false }
+    await rename({ ...renameCategory, expected: categoryImpact }).expect(200, categoryImpact)
+    const renamedCatalog = await http()
+      .get(catalog)
+      .auth(guestToken, { type: 'bearer' })
+      .expect(200)
+    expect(renamedCatalog.body.items).toEqual(
+      expect.arrayContaining([
+        { group: 'expense', value: 'Food', favorite: true },
+        { group: 'merchant', value: 'Shop', category: 'Food', favorite: true },
+        { group: 'merchant', value: 'Shop', category: 'Cafes', favorite: true },
+      ])
+    )
+    expect(
+      renamedCatalog.body.items.some((item: { value: string }) => item.value === spare.value)
+    ).toBe(false)
 
     await db.financeOperation.createMany({
       data: Array.from({ length: 101 }, (_, index) => ({

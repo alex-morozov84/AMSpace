@@ -1,6 +1,6 @@
 importScripts('/finance-offline-db.js')
 
-const CACHE_NAME = 'amcore-v3'
+const CACHE_NAME = 'amcore-v5'
 
 // Assets to cache on install
 const STATIC_ASSETS = ['/icons/icon-192x192.png', '/icons/icon-512x512.png']
@@ -21,11 +21,13 @@ const OFFLINE_ACTIONS = new Set([
 // Install event - cache static assets
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(STATIC_ASSETS)
-    })
+    (async () => {
+      const cache = await caches.open(CACHE_NAME)
+      const shell = await self.financeOfflineDb.shell()
+      await cache.addAll([...STATIC_ASSETS, ...OFFLINE_ASSETS, ...(shell ? [shell] : [])])
+      await self.skipWaiting()
+    })()
   )
-  self.skipWaiting()
 })
 
 // Activate event - clean old caches
@@ -113,7 +115,13 @@ self.addEventListener('fetch', (event) => {
     )
     return
   }
-  if (!STATIC_ASSETS.includes(url.pathname) && !OFFLINE_ASSETS.includes(url.pathname)) return
+  if (OFFLINE_ASSETS.includes(url.pathname)) {
+    event.respondWith(
+      caches.match(event.request).then((response) => response ?? fetch(event.request))
+    )
+    return
+  }
+  if (!STATIC_ASSETS.includes(url.pathname)) return
 
   event.respondWith(
     fetch(event.request)

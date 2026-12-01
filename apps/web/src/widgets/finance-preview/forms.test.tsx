@@ -54,6 +54,68 @@ describe('finance preview forms', () => {
     )
   })
 
+  it('keeps the amount and attachment when switching a new expense to income', async () => {
+    const save = vi.fn()
+    const file = new File(['receipt'], 'receipt.pdf', { type: 'application/pdf' })
+    renderRussian(
+      <OperationEditor
+        state={{ kind: 'expense', trip: 'trip' }}
+        accounts={[]}
+        trips={[]}
+        catalogs={{ expense: [], income: [], merchant: [] }}
+        favorites={{ expense: [], income: [], merchant: [] }}
+        toggleFavorite={vi.fn()}
+        close={vi.fn()}
+        save={save}
+        createAttachment={() => ({ name: file.name, file, url: 'blob:receipt' })}
+      />
+    )
+    const amount = screen.getByRole('textbox', { name: t.amount })
+    fireEvent.change(amount, { target: { value: '81,09' } })
+    fireEvent.change(screen.getByLabelText(t.chooseFiles), { target: { files: [file] } })
+    fireEvent.click(screen.getByRole('button', { name: t.income }))
+    expect(amount).toHaveValue('81,09')
+    fireEvent.click(screen.getByRole('button', { name: t.save }))
+    await vi.waitFor(() =>
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: 'income',
+          amount: 8109,
+          trip: undefined,
+          files: [expect.objectContaining({ file })],
+        })
+      )
+    )
+  })
+
+  it('shows place chips only for the selected category', () => {
+    const toggleFavorite = vi.fn()
+    renderRussian(
+      <OperationEditor
+        state={{ kind: 'expense' }}
+        accounts={[]}
+        trips={[]}
+        catalogs={{ expense: ['Продукты', 'Кафе'], income: [], merchant: ['Ozon', 'Кофейня'] }}
+        favorites={{ expense: ['Продукты', 'Кафе'], income: [], merchant: [] }}
+        categoryPlaces={
+          new Map([
+            ['продукты', { items: ['Ozon'], favorites: ['Ozon'] }],
+            ['кафе', { items: ['Кофейня'], favorites: ['Кофейня'] }],
+          ])
+        }
+        toggleFavorite={toggleFavorite}
+        close={vi.fn()}
+        save={vi.fn()}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Продукты' }))
+    expect(screen.getByRole('button', { name: 'Ozon' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Кофейня' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Кафе' }))
+    expect(screen.getByRole('button', { name: 'Кофейня' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Ozon' })).toBeNull()
+  })
+
   it('uses the page language for an empty or whitespace-only account name', async () => {
     const save = vi.fn()
     renderRussian(<AccountsEditor accounts={[]} close={vi.fn()} save={save} />)

@@ -23,7 +23,7 @@ import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
 import { Skeleton } from '@/shared/ui/skeleton'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs'
+import { Tabs, TabsContent } from '@/shared/ui/tabs'
 import { toast } from '@/shared/ui/toast'
 
 import { useAttachmentUrls } from './attachment-urls'
@@ -44,8 +44,8 @@ import {
   moscowMinute,
 } from './journal-api'
 import type { Kind, Operation } from './model'
+import { FinanceNavigation } from './navigation'
 import { useFinanceOffline } from './offline-operations'
-import { FinanceQuickEntry } from './quick-entry'
 import { OfflineSaveError, saveJournalEntry } from './save-journal-entry'
 import { ServerBalance } from './server-balance'
 import { ServerExport } from './server-export'
@@ -77,7 +77,6 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
   const [fileError, setFileError] = useState<unknown>()
   const [uploadedIds, setUploadedIds] = useState<string[]>([])
   const urls = useAttachmentUrls([], Boolean(editor))
-  const [showJournal, setShowJournal] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [filters, setFilters] = useState(currentJournalFilters)
   const search = asOperationFilters(filters)
@@ -174,11 +173,9 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
   }
   return (
     <div className="finance-preview space-y-4 max-sm:-mx-2">
-      {(offline.pending > 0 || offline.failed) && (
+      {offline.failed && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
-          <p role="status">
-            {t(offline.failed ? 'offlineSyncError' : 'offlinePending')} · {offline.pending}
-          </p>
+          <p role="status">{t('offlineSyncError')}</p>
           <Button
             variant="outline"
             type="button"
@@ -189,11 +186,8 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
           </Button>
         </div>
       )}
-      {!showJournal && (
-        <FinanceQuickEntry open={open} showMenu={() => setShowJournal(true)} notice={mode.notice} />
-      )}
-      <section className={showJournal ? 'space-y-4' : 'hidden space-y-4 sm:block'}>
-        <header className="flex flex-wrap items-center justify-between gap-3">
+      <section className="space-y-4 max-sm:pb-[calc(8rem+env(safe-area-inset-bottom))]">
+        <header className="flex flex-wrap items-center justify-between gap-3 max-sm:hidden">
           <h1 className="text-3xl font-semibold tracking-tight">{t('title')}</h1>
           <div className="ms-auto flex gap-2">
             <Button className="finance-preview-action max-sm:h-12" onClick={() => open('expense')}>
@@ -206,12 +200,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
         </header>
         {mode.notice}
         <Tabs defaultValue="operations" className="gap-4">
-          <TabsList aria-label={t('title')}>
-            <TabsTrigger value="operations">{t('operations')}</TabsTrigger>
-            <TabsTrigger value="trips">{t('trips')}</TabsTrigger>
-            <TabsTrigger value="reports">{t('reports')}</TabsTrigger>
-            <TabsTrigger value="balance">{t('balance')}</TabsTrigger>
-          </TabsList>
+          <FinanceNavigation add={() => open('expense')} />
           <TabsContent value="operations" className="space-y-4">
             {totalsQuery.isError && <ApiErrorAlert error={totalsQuery.error} />}
             {totalsQuery.data && <Metrics exact={totalsQuery.data} />}
@@ -338,6 +327,8 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
           trips={trips}
           catalogs={catalog.catalogs}
           favorites={catalog.favorites}
+          categoryPlaces={catalog.categoryPlaces}
+          management={catalog.management}
           toggleFavorite={catalog.toggleFavorite}
           close={() => setEditor(undefined)}
           save={(row) => mutation.mutate({ row, editing: Boolean(editor.operation) })}

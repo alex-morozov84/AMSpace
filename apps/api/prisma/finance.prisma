@@ -150,14 +150,16 @@ enum FinanceCatalogGroup {
 }
 
 model FinanceCatalogChoice {
-  ownerId  String
-  group    FinanceCatalogGroup
-  nameKey  String
-  value    String
-  favorite Boolean             @default(false)
-  owner    User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  ownerId     String
+  group       FinanceCatalogGroup
+  category    String              @default("")
+  categoryKey String              @default("")
+  nameKey     String
+  value       String
+  favorite    Boolean             @default(false)
+  owner       User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 
-  @@id([ownerId, group, nameKey])
+  @@id([ownerId, group, categoryKey, nameKey])
   @@map("catalog_choices")
   @@schema("finance")
 }

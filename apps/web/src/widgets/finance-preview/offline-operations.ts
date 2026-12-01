@@ -63,7 +63,6 @@ async function sendOperation(
 export function useFinanceOffline({ contextSession, userId }: QueryOwner) {
   const client = useQueryClient()
   const send = useRef<() => void>(() => undefined)
-  const [pending, setPending] = useState(0)
   const [failed, setFailed] = useState(false)
   const [sending, setSending] = useState(false)
 
@@ -81,7 +80,6 @@ export function useFinanceOffline({ contextSession, userId }: QueryOwner) {
       try {
         const waiting = await financeOfflineRequest<QueuedOperation[]>('list', { ownerId: userId })
         if (!current()) return
-        setPending(waiting.length)
         if (!navigator.onLine || !waiting.length) return
         setSending(true)
         setFailed(false)
@@ -95,7 +93,6 @@ export function useFinanceOffline({ contextSession, userId }: QueryOwner) {
           }
         }
         if (!current()) return
-        setPending(failures)
         setFailed(failures > 0)
         void client.invalidateQueries({ queryKey: financeKey(owner) })
       } catch {
@@ -128,5 +125,5 @@ export function useFinanceOffline({ contextSession, userId }: QueryOwner) {
     }
   }, [client, contextSession, userId])
 
-  return { pending, failed, sending, retry: () => send.current() }
+  return { failed, sending, retry: () => send.current() }
 }

@@ -1,7 +1,11 @@
 import { useId, useRef, useState } from 'react'
 import { useFormState, useWatch } from 'react-hook-form'
 import { useLocale, useTranslations } from 'next-intl'
-import { FINANCE_ATTACHMENT_COUNT_LIMIT, FINANCE_ATTACHMENT_MAX_BYTES } from '@amcore/shared'
+import {
+  FINANCE_ATTACHMENT_COUNT_LIMIT,
+  FINANCE_ATTACHMENT_MAX_BYTES,
+  financeCatalogNameKey,
+} from '@amcore/shared'
 import { UploadCloudIcon } from 'lucide-react'
 import { z } from 'zod'
 
@@ -20,8 +24,10 @@ import {
 import { Disclosure } from '@/shared/ui/disclosure'
 import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
+import { toast } from '@/shared/ui/toast'
 
 import { Attachments } from './attachments'
+import { type CatalogManagement, CatalogManager } from './catalog-manager'
 import { ChoicePicker, FieldSelect } from './controls'
 import { DateField } from './date-fields'
 import {
@@ -34,6 +40,7 @@ import {
   type Trip,
   tripLabel,
 } from './model'
+import { OperationKind } from './operation-kind'
 import { ReceiptLinksEditor } from './receipt-links'
 
 function amountInCents(value: string) {
@@ -55,6 +62,7 @@ const schema = z.object({
 })
 type FavoriteGroup = Kind | 'merchant'
 export type Catalogs = Record<FavoriteGroup, string[]>
+export type CategoryPlaces = ReadonlyMap<string, { items: string[]; favorites: string[] }>
 export type EditorState = { kind: Kind; operation?: Operation; trip?: string; draftId?: string }
 
 export function OperationEditor({
@@ -63,6 +71,8 @@ export function OperationEditor({
   trips,
   catalogs,
   favorites,
+  categoryPlaces,
+  management,
   toggleFavorite,
   close,
   save,
@@ -82,7 +92,9 @@ export function OperationEditor({
   trips: Trip[]
   catalogs: Catalogs
   favorites: Catalogs
-  toggleFavorite: (group: FavoriteGroup, value: string) => void
+  categoryPlaces?: CategoryPlaces
+  management?: CatalogManagement
+  toggleFavorite: (group: FavoriteGroup, value: string, category?: string) => void
   close: () => void
   save: (operation: Operation) => void
   remove?: (id: string) => void
@@ -100,9 +112,16 @@ export function OperationEditor({
   const locale = useLocale()
   const id = useId()
   const amountInput = useRef<HTMLInputElement>(null)
-  const { operation, kind } = state
+  const { operation } = state
+  const [manage, setManage] = useState<FavoriteGroup>()
+  const [kind, setKind] = useState(state.kind)
   const [at] = useState(() => operation?.at ?? initialAt ?? currentMoment())
-  const [category, setCategory] = useState<Choice | undefined>(operation?.category)
+  const [categories, setCategories] = useState<Partial<Record<Kind, Choice | undefined>>>({
+    [state.kind]: operation?.category,
+  })
+  const category = categories[kind]
+  const scope = category?.mode !== 'review' ? category?.value : undefined
+  const places = scope ? categoryPlaces?.get(financeCatalogNameKey(scope)) : undefined
   const [merchant, setMerchant] = useState<Choice | undefined>(operation?.merchant)
   const [receiptLinks, setReceiptLinks] = useState(operation?.receiptLinks ?? [])
   const [linkDraft, setLinkDraft] = useState('')
@@ -154,13 +173,36 @@ export function OperationEditor({
         className="flex max-h-[calc(100dvh-1rem)] flex-col sm:max-w-lg"
       >
         <DialogHeader>
-          <DialogTitle>{t(kind)}</DialogTitle>
-          <DialogDescription>
+          <DialogTitle className={operation || manage ? undefined : 'max-sm:sr-only'}>
+            {manage ? t('catalogManage') : t(kind)}
+          </DialogTitle>
+          {!operation && !manage && (
+            <OperationKind kind={kind} change={setKind} pending={pending} />
+          )}
+          <DialogDescription className={manage ? 'sr-only' : 'max-sm:sr-only'}>
             {t(createAttachment && !serverFiles ? 'demo' : 'journalEntryHint')}
           </DialogDescription>
         </DialogHeader>
+        {manage && management && (
+          <CatalogManager
+            group={manage}
+            items={catalogs[manage]}
+            management={management}
+            back={() => setManage(undefined)}
+            renamed={(from, to) => {
+              const replace = (choice?: Choice) =>
+                choice && financeCatalogNameKey(choice.value) === financeCatalogNameKey(from)
+                  ? { value: to }
+                  : choice
+              if (manage === 'merchant') setMerchant(replace)
+              else setCategories((prior) => ({ ...prior, [manage]: replace(prior[manage]) }))
+              setManage(undefined)
+              toast.add({ type: 'success', title: t('catalogUpdated') })
+            }}
+          />
+        )}
         <form
-          className="flex min-h-0 flex-col gap-4"
+          className={manage ? 'hidden' : 'flex min-h-0 flex-col gap-4'}
           onSubmit={form.handleSubmit((values) => {
             if (pending || linkDraft.trim()) return
             save({
@@ -169,11 +211,11 @@ export function OperationEditor({
               at: values.date + 'T' + values.time,
               amount: amountInCents(values.amount),
               category,
-              merchant,
+              merchant: kind === 'expense' ? merchant : undefined,
               description: values.description.trim(),
               note: values.note.trim(),
               account,
-              trip,
+              trip: kind === 'expense' ? trip : undefined,
               receiptLinks: createAttachment && !serverFiles ? undefined : receiptLinks,
               files,
             })
@@ -204,17 +246,23 @@ export function OperationEditor({
               items={catalogs[kind]}
               choice={category}
               favorites={favorites[kind]}
+              manage={management ? () => setManage(kind) : undefined}
               toggleFavorite={(value) => toggleFavorite(kind, value)}
-              change={setCategory}
+              change={(choice) => setCategories((prior) => ({ ...prior, [kind]: choice }))}
               optional
             />
             {kind === 'expense' ? (
               <ChoicePicker
-                label={t('shop')}
+                label={t('place')}
                 items={catalogs.merchant}
                 choice={merchant}
-                favorites={favorites.merchant}
-                toggleFavorite={(value) => toggleFavorite('merchant', value)}
+                preferred={places?.items}
+                favorites={places?.favorites ?? []}
+                favoriteLimit={3}
+                manage={management ? () => setManage('merchant') : undefined}
+                toggleFavorite={
+                  scope ? (value) => toggleFavorite('merchant', value, scope) : undefined
+                }
                 change={setMerchant}
                 optional
               />
@@ -224,7 +272,7 @@ export function OperationEditor({
                 <Input id={id + '-description'} {...form.register('description')} />
               </div>
             )}
-            {selectedTrip && (
+            {kind === 'expense' && selectedTrip && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted p-2">
                 <span className="text-sm">{tripLabel(selectedTrip, locale)}</span>
                 <Button type="button" variant="outline" onClick={() => setTrip('')}>

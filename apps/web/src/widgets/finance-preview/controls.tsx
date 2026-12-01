@@ -105,24 +105,31 @@ export function ChoicePicker({
   items,
   choice,
   favorites,
+  preferred,
+  favoriteLimit,
   toggleFavorite,
   change,
   optional,
+  manage,
 }: {
   label: string
   items: string[]
   choice?: Choice
   favorites: string[]
-  toggleFavorite: (value: string) => void
+  preferred?: string[]
+  favoriteLimit?: number
+  toggleFavorite?: (value: string) => void
   change: (choice?: Choice) => void
   optional?: boolean
+  manage?: () => void
 }) {
   const t = useTranslations('financePreview')
   const id = useId()
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const search = query.trim()
-  const matches = items.filter((item) => item.toLowerCase().includes(search.toLowerCase()))
+  const ordered = [...new Set([...(preferred ?? []), ...items])]
+  const matches = ordered.filter((item) => item.toLowerCase().includes(search.toLowerCase()))
   const canCreate = search && !items.some((item) => item.toLowerCase() === search.toLowerCase())
   const active =
     choice && items.includes(choice.value) && choice.mode !== 'review' ? choice.value : null
@@ -155,6 +162,14 @@ export function ChoicePicker({
             search={search}
             canCreate={Boolean(canCreate)}
             optional={optional}
+            manage={
+              manage
+                ? () => {
+                    setOpen(false)
+                    manage()
+                  }
+                : undefined
+            }
             matches={matches}
             favorites={favorites}
             toggleFavorite={toggleFavorite}
@@ -167,7 +182,7 @@ export function ChoicePicker({
       </div>
       {favorites.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
-          {favorites.map((value) => (
+          {favorites.slice(0, favoriteLimit).map((value) => (
             <Button
               key={value}
               type="button"
@@ -190,6 +205,7 @@ function ChoicePopup({
   search,
   canCreate,
   optional,
+  manage,
   matches,
   favorites,
   toggleFavorite,
@@ -199,9 +215,10 @@ function ChoicePopup({
   search: string
   canCreate: boolean
   optional?: boolean
+  manage?: () => void
   matches: string[]
   favorites: string[]
-  toggleFavorite: (value: string) => void
+  toggleFavorite?: (value: string) => void
   change: (choice?: Choice) => void
 }) {
   const t = useTranslations('financePreview')
@@ -217,24 +234,25 @@ function ChoicePopup({
           ))}
         </ComboboxList>
         <div className="grid">
-          {matches.map((value) => (
-            <Button
-              key={value}
-              type="button"
-              size="icon"
-              variant="ghost"
-              className="size-9"
-              aria-pressed={favorites.includes(value)}
-              aria-label={t('favorite', { name: value })}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => toggleFavorite(value)}
-            >
-              <StarIcon
-                aria-hidden="true"
-                fill={favorites.includes(value) ? 'currentColor' : 'none'}
-              />
-            </Button>
-          ))}
+          {toggleFavorite &&
+            matches.map((value) => (
+              <Button
+                key={value}
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="size-9"
+                aria-pressed={favorites.includes(value)}
+                aria-label={t('favorite', { name: value })}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => toggleFavorite(value)}
+              >
+                <StarIcon
+                  aria-hidden="true"
+                  fill={favorites.includes(value) ? 'currentColor' : 'none'}
+                />
+              </Button>
+            ))}
         </div>
       </div>
       {canCreate && (
@@ -258,6 +276,11 @@ function ChoicePopup({
       {optional && !search && (
         <Button type="button" variant="ghost" onClick={() => change()}>
           {t('clear')}
+        </Button>
+      )}
+      {manage && (
+        <Button type="button" variant="ghost" onClick={manage}>
+          {t('catalogManage')}
         </Button>
       )}
     </ComboboxContent>

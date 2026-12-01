@@ -14,6 +14,7 @@ import type { FinanceOperation as OperationRow, Prisma } from '../../generated/p
 
 import { asAttachment } from './finance-attachment-data.js'
 import { registerOperationChoices } from './finance-catalog.service.js'
+import { lockFinanceCatalog } from './finance-catalog-rename.js'
 import { operationFilter } from './finance-operation-filter.js'
 import { FinanceSessionService } from './finance-session.service.js'
 
@@ -142,6 +143,7 @@ export class FinanceOperationsService {
       )
       .digest('hex')
     return this.session.forOwner(ownerId, async (db) => {
+      await lockFinanceCatalog(db, ownerId)
       const { count } = await db.financeOperationReceipt.createMany({
         data: { ownerId, id, requestHash },
         skipDuplicates: true,
@@ -164,6 +166,7 @@ export class FinanceOperationsService {
 
   update(ownerId: string, id: string, input: FinanceOperationInput): Promise<FinanceOperation> {
     return this.session.forOwner(ownerId, async (db) => {
+      await lockFinanceCatalog(db, ownerId)
       await checkTrip(db, ownerId, input)
       await checkAccount(db, ownerId, input.accountId)
       const [row] = await db.financeOperation.updateManyAndReturn({
@@ -183,6 +186,7 @@ export class FinanceOperationsService {
 
   remove(ownerId: string, id: string): Promise<void> {
     return this.session.forOwner(ownerId, async (db) => {
+      await lockFinanceCatalog(db, ownerId)
       const { count } = await db.financeOperation.deleteMany({ where: { ownerId, id } })
       if (!count) throw new NotFoundException('Finance operation')
     })

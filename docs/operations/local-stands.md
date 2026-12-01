@@ -489,11 +489,18 @@ return to quick entry, and save an expense. Reopen the trip to see that expense
 and its contribution to the total. Create a second trip with the same name and
 different dates to check that it has its own total.
 
+To check places, create an expense with a category and a place. Open a new
+expense and select the same category. Star the place in **Where** and check
+that it appears below the field. Change categories and search for the same
+place. The new category has its own favorites.
+
 To check offline finance entry, open **Finance** while online. Disable the
-connection, close the page, then reopen the portal on the same device. Enter an
-expense with sample files, close the page again and reopen it offline. Verify
-the saved amount and files. Restore the connection and open **Finance** to sync
-the queue. Check that the journal contains one operation and the original files.
+connection, close the page, then reopen the portal on the same device. On a
+phone, tap **+** and enter an expense. Select a sample photo, then open the file picker again and select a
+sample PDF. Check that both appear in the form. Save the expense, close the
+page and reopen it offline. Restore the connection with the form closed.
+The app returns to Finance and sends the expense when the session is valid.
+Open the journal and check that it contains one expense with both original files.
 
 ## What an agent gives the reviewer
 
