@@ -1,6 +1,8 @@
 importScripts('/finance-offline-db.js')
 
-const CACHE_NAME = 'amcore-v7'
+const VERSIONED_CACHE_NAME = /^amcore-v[0-9]+$/u
+const CACHE_NAME = 'amcore-v8'
+const FINANCE_CACHE_NAME = 'amspace-finance-offline-v1'
 
 // Assets to cache on install
 const STATIC_ASSETS = ['/icons/icon-192x192.png', '/icons/icon-512x512.png']
@@ -24,7 +26,11 @@ self.addEventListener('install', (event) => {
     (async () => {
       const cache = await caches.open(CACHE_NAME)
       const shell = await self.financeOfflineDb.shell()
-      await cache.addAll([...STATIC_ASSETS, ...(shell ? [shell, ...OFFLINE_ASSETS] : [])])
+      if (shell) {
+        const financeCache = await caches.open(FINANCE_CACHE_NAME)
+        await financeCache.addAll([shell, ...OFFLINE_ASSETS])
+      }
+      await cache.addAll(STATIC_ASSETS)
       await self.skipWaiting()
     })()
   )
@@ -35,7 +41,9 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((cacheNames) => {
       return Promise.all(
-        cacheNames.filter((name) => name !== CACHE_NAME).map((name) => caches.delete(name))
+        cacheNames
+          .filter((name) => VERSIONED_CACHE_NAME.test(name) && name !== CACHE_NAME)
+          .map((name) => caches.delete(name))
       )
     })
   )
@@ -46,7 +54,7 @@ async function warmFinanceShell(client) {
   const match = new URL(client.url).pathname.match(FINANCE_PATH)
   if (!match) throw new Error('not-finance')
   const shell = match[1] + '/finance-offline'
-  const cache = await caches.open(CACHE_NAME)
+  const cache = await caches.open(FINANCE_CACHE_NAME)
   const cached = await Promise.all([shell, ...OFFLINE_ASSETS].map((path) => cache.match(path)))
   if (!cached.every(Boolean)) await cache.addAll([shell, ...OFFLINE_ASSETS])
   return shell
@@ -110,14 +118,16 @@ self.addEventListener('fetch', (event) => {
         ) {
           return Response.error()
         }
-        return (await caches.match(shell)) ?? Response.error()
+        return (await caches.match(shell, { cacheName: FINANCE_CACHE_NAME })) ?? Response.error()
       })
     )
     return
   }
   if (OFFLINE_ASSETS.includes(url.pathname)) {
     event.respondWith(
-      caches.match(event.request).then((response) => response ?? fetch(event.request))
+      caches
+        .match(event.request, { cacheName: FINANCE_CACHE_NAME })
+        .then((response) => response ?? fetch(event.request))
     )
     return
   }
@@ -137,7 +147,7 @@ self.addEventListener('fetch', (event) => {
       })
       .catch(() => {
         // Fallback to cache
-        return caches.match(event.request)
+        return caches.match(event.request, { cacheName: CACHE_NAME })
       })
   )
 })
