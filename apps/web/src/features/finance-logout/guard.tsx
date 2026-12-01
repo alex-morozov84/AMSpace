@@ -4,7 +4,6 @@ import { useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { useQueryClient } from '@tanstack/react-query'
 
-import { useCurrentUser } from '@/entities/user'
 import { captureQuerySession, isCurrentQuerySession } from '@/shared/api/query-session'
 import { financeOfflineRequest, offlineSessionTag } from '@/shared/lib/finance-offline/client'
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
@@ -22,7 +21,6 @@ type Confirmation = {
 
 export function useFinanceLogoutGuard() {
   const t = useTranslations('financePreview')
-  useCurrentUser()
   const client = useQueryClient()
   const [confirm, setConfirm] = useState<Confirmation>()
   const [error, setError] = useState<unknown>()
