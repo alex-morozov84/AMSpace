@@ -119,9 +119,12 @@ function AccountSecurityInstance({
             queryClient.clear()
           }
         }
-        if (requestLogout && contextSession && !flowBinding)
-          await requestLogout(exit, contextSession)
-        else await exit()
+        if (requestLogout && contextSession && !flowBinding) {
+          await requestLogout(async () => {
+            controller.conceal()
+            await exit()
+          }, contextSession)
+        } else await exit()
       }}
       onComplete={() => {
         const view = controller.getSnapshot().view
