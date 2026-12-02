@@ -416,6 +416,7 @@ export function OperationEditor({
           <ConfirmDialog
             open={confirm}
             onOpenChange={setConfirm}
+            backdrop={{ forceRender: true }}
             title={t('deleteTitle')}
             description={t('deleteText')}
             confirmLabel={t('delete')}

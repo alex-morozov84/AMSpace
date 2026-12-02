@@ -181,8 +181,8 @@ export function FinancePreview() {
             <Metrics rows={shown} />
             <Card className="p-4 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-lg font-semibold">{t('operations')}</h2>
-                <div className="flex flex-wrap gap-2">
+                <h2 className="text-lg font-semibold max-sm:sr-only">{t('operations')}</h2>
+                <div className="flex flex-wrap gap-2 max-sm:ms-auto">
                   <Button variant="ghost" onClick={() => setJournal(journalFilters())}>
                     {t('resetFilters')}
                   </Button>

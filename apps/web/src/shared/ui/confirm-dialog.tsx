@@ -29,6 +29,7 @@ export interface ConfirmDialogProps {
   onConfirm: () => void
   disabled?: boolean
   scrollable?: boolean
+  backdrop?: ComponentProps<typeof AlertDialogContent>['backdrop']
   finalFocus?: ComponentProps<typeof AlertDialogContent>['finalFocus']
 }
 
@@ -56,6 +57,7 @@ export function ConfirmDialog({
   onConfirm,
   disabled,
   finalFocus,
+  backdrop,
   scrollable = false,
 }: ConfirmDialogProps) {
   const cancel = useRef<HTMLButtonElement>(null)
@@ -64,6 +66,7 @@ export function ConfirmDialog({
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent
         finalFocus={finalFocus}
+        backdrop={backdrop}
         initialFocus={scrollable ? cancel : undefined}
         className={
           scrollable ? 'flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden' : undefined

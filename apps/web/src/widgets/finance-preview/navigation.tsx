@@ -81,8 +81,8 @@ export function OperationsHeader({
 
   return (
     <div className="flex items-center justify-between gap-2">
-      <h2 className="text-lg font-semibold">{t('operations')}</h2>
-      <div className="flex flex-wrap justify-end gap-2">
+      <h2 className="text-lg font-semibold max-sm:sr-only">{t('operations')}</h2>
+      <div className="flex flex-wrap justify-end gap-2 max-sm:ms-auto">
         <Button variant="outline" disabled={!reset} onClick={reset}>
           {t('resetFilters')}
         </Button>

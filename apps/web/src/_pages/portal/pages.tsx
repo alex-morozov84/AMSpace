@@ -17,11 +17,13 @@ function PortalFrame({
   accountMenu,
   header,
   home,
+  compact,
 }: {
   children: ReactNode
   accountMenu: ReactNode
   header?: ReactNode
   home?: boolean
+  compact?: boolean
 }) {
   return (
     <div className={home ? styles.home : 'min-h-dvh bg-background'}>
@@ -38,7 +40,15 @@ function PortalFrame({
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-8 sm:py-12">{children}</main>
+      <main
+        className={
+          compact
+            ? 'mx-auto max-w-6xl px-4 py-4 sm:px-8 sm:py-12'
+            : 'mx-auto max-w-6xl px-4 py-8 sm:px-8 sm:py-12'
+        }
+      >
+        {children}
+      </main>
     </div>
   )
 }
@@ -102,6 +112,7 @@ export async function PortalApplication({
   return (
     <PortalFrame
       accountMenu={accountMenu}
+      compact={parsed.data === 'finance'}
       header={
         <RouteProgressLink
           href="/"
