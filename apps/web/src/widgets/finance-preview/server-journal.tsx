@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import type { FinanceOperationList } from '@amcore/shared'
 import {
@@ -13,6 +13,7 @@ import {
 
 import { useCurrentUser } from '@/entities/user'
 import { ClientErrorCode, ClientStateError } from '@/shared/api/error-codes'
+import { getRetryAfterMs } from '@/shared/api/errors'
 import {
   captureQuerySession,
   isCurrentQuerySession,
@@ -56,14 +57,27 @@ import { StoredAttachments } from './stored-attachments'
 import { useStoredFileDownload } from './stored-file-download'
 
 export function FinanceJournal() {
+  const t = useTranslations('financePreview')
   const me = useCurrentUser()
+  const retryAt = me.errorUpdatedAt + (getRetryAfterMs(me.error) ?? 0)
+  const [readyAt, setReadyAt] = useState(0)
+  useEffect(() => {
+    const delay = Math.max(0, retryAt - Date.now())
+    const timer = setTimeout(() => setReadyAt(retryAt), delay)
+    return () => clearTimeout(timer)
+  }, [retryAt])
   const owner = queryOwner(me.data)
   if (owner) return <OwnedJournal key={owner.contextSession} owner={owner} />
-  if (me.isPending) return <FinanceLoading />
+  if (me.isPending || me.isFetching) return <FinanceLoading />
   return (
-    <ApiErrorAlert
-      error={me.error ?? new ClientStateError(ClientErrorCode.AUTH_CONTINUATION_CHANGED)}
-    />
+    <div className="space-y-2">
+      <ApiErrorAlert
+        error={me.error ?? new ClientStateError(ClientErrorCode.AUTH_CONTINUATION_CHANGED)}
+      />
+      <Button variant="outline" disabled={readyAt < retryAt} onClick={() => void me.refetch()}>
+        {t('retryJournal')}
+      </Button>
+    </div>
   )
 }
 
@@ -72,8 +86,8 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
   const client = useQueryClient()
   const offline = useFinanceOffline(owner)
   const openStoredFile = useStoredFileDownload(owner)
-  const catalog = useFinanceCatalog(owner)
   const [editor, setEditor] = useState<EditorState>()
+  const catalog = useFinanceCatalog(owner, Boolean(editor))
   const [fileError, setFileError] = useState<unknown>()
   const [uploadedIds, setUploadedIds] = useState<string[]>([])
   const urls = useAttachmentUrls([], Boolean(editor))
@@ -85,29 +99,24 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
   const totalsQuery = useQuery({
     queryKey: [...operationsKey, 'totals', search],
     queryFn: ({ signal }) => loadOperationTotals(owner, search, signal),
-    retry: false,
   })
   const groups = useQuery({
     queryKey: [...operationsKey, 'monthly', search],
     queryFn: ({ signal }) => loadMonthlyReport(owner, search, signal),
-    retry: false,
   })
   const filterOptions = useQuery({
     queryKey: [...operationsKey, 'filter-options'],
     queryFn: ({ signal }) => loadFilterOptions(owner, signal),
-    retry: false,
   })
   const journal = useInfiniteQuery({
     queryKey: key,
     initialPageParam: null as FinanceOperationList['next'],
     queryFn: ({ pageParam, signal }) => listOperations(owner, pageParam, signal, search),
     getNextPageParam: (last) => last.next,
-    retry: false,
   })
   const balanceResource = useQuery({
     queryKey: [...financeKey(owner), 'balances'],
     queryFn: ({ signal }) => loadBalances(owner, signal),
-    retry: false,
   })
   const accounts = balanceResource.data?.accounts ?? []
   const tripResource = useServerTrips(owner)
@@ -243,7 +252,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
                   {t('retryJournal')}
                 </Button>
               )}
-              {!journal.isError && journal.data && (
+              {journal.data && (
                 <JournalTable
                   rows={rows}
                   accounts={accounts}

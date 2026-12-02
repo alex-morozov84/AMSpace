@@ -40,7 +40,6 @@ export function useServerTrips(owner: QueryOwner) {
       financeTripListSchema.parse(
         await apiClient.get(path, { signal, headers: sessionHeaders(owner) })
       ),
-    retry: false,
   })
   const save = useMutation({
     mutationFn: async (trip: Trip) => {
@@ -157,7 +156,6 @@ function TripOperations({
     queryFn: ({ pageParam, signal }) =>
       listOperations(owner, pageParam, signal, { tripId: trip.id }),
     getNextPageParam: (last) => last.next,
-    retry: false,
   })
   if (query.isError) return <ApiErrorAlert error={query.error} />
   if (!query.data) return <JournalSkeleton />

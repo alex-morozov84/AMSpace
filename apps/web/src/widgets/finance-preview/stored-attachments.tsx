@@ -33,7 +33,6 @@ export function StoredAttachments({
   const query = useQuery({
     queryKey: key,
     queryFn: ({ signal }) => listAttachments(owner, operationId, signal),
-    retry: false,
   })
   const remove = useMutation({
     mutationFn: (id: string) => deleteAttachment(owner, operationId, id),

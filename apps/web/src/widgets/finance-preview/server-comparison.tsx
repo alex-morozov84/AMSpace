@@ -94,7 +94,6 @@ function ComparisonResult({
   const summary = useQuery({
     queryKey: key,
     queryFn: ({ signal }) => loadComparison(owner, start, end, signal),
-    retry: false,
   })
   const operations = useInfiniteQuery({
     queryKey: [...key, 'operations'],
@@ -103,7 +102,6 @@ function ComparisonResult({
       listOperations(owner, pageParam, signal, { after, through }),
     getNextPageParam: (last) => last.next,
     enabled: expanded && Boolean(summary.data) && !summary.isError,
-    retry: false,
   })
   if (summary.isError) return <ApiErrorAlert error={summary.error} />
   if (!summary.data) return <ComparisonSkeleton />

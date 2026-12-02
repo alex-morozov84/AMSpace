@@ -31,7 +31,6 @@ export function ServerBalance({
   const query = useQuery({
     queryKey: key,
     queryFn: ({ signal }) => loadBalances(owner, signal),
-    retry: false,
   })
 
   const save = useMutation({

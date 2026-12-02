@@ -21,6 +21,10 @@ function shouldRetry(failureCount: number, error: unknown): boolean {
   return true
 }
 
+export function retryRateLimitedRead(failureCount: number, error: unknown): boolean {
+  return getErrorStatus(error) === 429 && shouldRetry(failureCount, error)
+}
+
 const MAX_RETRY_DELAY_MS = 30_000
 
 /**

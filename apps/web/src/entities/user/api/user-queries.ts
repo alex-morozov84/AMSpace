@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { authApi } from '@/shared/api'
 import { ClientErrorCode, ClientStateError } from '@/shared/api/error-codes'
+import { retryRateLimitedRead } from '@/shared/api/query-client'
 import {
   captureQuerySession,
   currentUserKey,
@@ -42,7 +43,7 @@ export function useCurrentUser() {
       return envelope
     },
     staleTime: 5 * 60 * 1000, // 5 minutes
-    retry: false,
+    retry: retryRateLimitedRead,
   })
 }
 

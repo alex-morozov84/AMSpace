@@ -51,7 +51,6 @@ export function ServerReports({
   const report = useQuery({
     queryKey: [...financeKey(owner), 'operations', 'monthly', search],
     queryFn: ({ signal }) => loadMonthlyReport(owner, search, signal),
-    retry: false,
   })
   return (
     <Card className="p-4 sm:p-6">
@@ -119,7 +118,6 @@ export function MonthOperations({
     initialPageParam: null as FinanceOperationList['next'],
     queryFn: ({ pageParam, signal }) => listOperations(owner, pageParam, signal, search),
     getNextPageParam: (last) => last.next,
-    retry: false,
   })
   if (rows.isError) return <ApiErrorAlert error={rows.error} />
   if (!rows.data) return <JournalSkeleton inset={Boolean(tripId)} />

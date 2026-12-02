@@ -221,6 +221,10 @@ slow or unreachable answers `503` with `errorCode` `SERVICE_UNAVAILABLE` and kee
 the default Query policy can retry this 5xx, while organization access readers require explicit recovery. Details:
 [Authentication when Redis is slow or unavailable](../auth/redis-outage.md#the-web-servers-session-vault).
 
+The current-user bootstrap (`useCurrentUser()`) uses this delay and retries
+only HTTP 429. Its shared query key and session retirement rules also apply
+during recovery.
+
 Only `useQuery`/`useInfiniteQuery` are affected — `useMutation` never
 retries by default in TanStack Query, and this starter doesn't override
 that.
