@@ -1,6 +1,6 @@
 import { type ComponentProps, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
-import { DownloadIcon, SlidersHorizontalIcon, XIcon } from 'lucide-react'
+import { DownloadIcon, RotateCcwIcon, SlidersHorizontalIcon, XIcon } from 'lucide-react'
 
 import { Button } from '@/shared/ui/button'
 import { Drawer, DrawerContent, DrawerTitle, DrawerTrigger } from '@/shared/ui/drawer'
@@ -60,52 +60,62 @@ export function JournalToolbar({ categories, reset, download, ...fields }: Props
         ]
       : []),
   ]
+  const canReset = Boolean(reset) && (chips.length > 0 || value.period !== 'today')
   return (
-    <div className="space-y-2">
-      <div className="flex items-start gap-2">
-        <h2 className="sr-only">{t('operations')}</h2>
-        <div className="min-w-0 flex-1 sm:max-w-md" inert={!reset}>
+    <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-2 sm:flex">
+      <h2 className="sr-only">{t('operations')}</h2>
+      <div className="row-span-2 flex min-w-0 flex-1 flex-wrap items-start gap-2">
+        <div className="w-full min-w-0 sm:w-auto" inert={!reset}>
           <FilterBar {...fields} presentation="period" />
         </div>
-        <div className="ms-auto flex shrink-0 gap-2">
-          <JournalFilterPanel
-            {...fields}
-            categories={categories}
-            count={chips.length}
-            disabled={!reset}
-          />
-          <Button
-            size="icon"
-            variant="outline"
-            aria-label={t('downloadOperations')}
-            title={t('downloadOperations')}
-            disabled={!download}
-            onClick={download}
-            className="size-11 sm:size-9"
-          >
-            <DownloadIcon aria-hidden="true" />
-          </Button>
-        </div>
+        {chips.length > 0 && (
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:min-h-9">
+            {chips.map(({ label, remove }, index) => (
+              <Button
+                key={index}
+                size="sm"
+                variant="selection"
+                onClick={remove}
+                aria-label={t('removeFilter', { label })}
+              >
+                <span className="max-w-40 truncate">{label}</span>
+                <XIcon aria-hidden="true" />
+              </Button>
+            ))}
+          </div>
+        )}
       </div>
-      {(chips.length > 0 || value.period !== 'today') && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {chips.map(({ label, remove }, index) => (
-            <Button
-              key={index}
-              size="sm"
-              variant="selection"
-              onClick={remove}
-              aria-label={t('removeFilter', { label })}
-            >
-              <span className="max-w-40 truncate">{label}</span>
-              <XIcon aria-hidden="true" />
-            </Button>
-          ))}
-          <Button size="sm" variant="outline" className="ms-auto" onClick={reset}>
-            {t('clearFilters')}
-          </Button>
-        </div>
+      {canReset && (
+        <Button
+          size="icon"
+          variant="outline"
+          aria-label={t('clearFilters')}
+          title={t('clearFilters')}
+          onClick={reset}
+          className="col-start-3 row-start-2 size-11 sm:size-9"
+        >
+          <RotateCcwIcon aria-hidden="true" />
+        </Button>
       )}
+      <div className="col-start-2 row-start-1">
+        <JournalFilterPanel
+          {...fields}
+          categories={categories}
+          count={chips.length}
+          disabled={!reset}
+        />
+      </div>
+      <Button
+        size="icon"
+        variant="outline"
+        aria-label={t('downloadOperations')}
+        title={t('downloadOperations')}
+        disabled={!download}
+        onClick={download}
+        className="col-start-3 row-start-1 size-11 sm:size-9"
+      >
+        <DownloadIcon aria-hidden="true" />
+      </Button>
     </div>
   )
 }
@@ -153,10 +163,11 @@ function JournalFilterPanel({
         availableCategories={categories?.(draft.kind)}
       />
       <div className="flex justify-end gap-2">
-        <Button variant="outline" onClick={close}>
+        <Button variant="outline" className="max-sm:hidden" onClick={close}>
           {t('cancel')}
         </Button>
         <Button
+          className="max-sm:h-12 max-sm:w-full"
           onClick={() => {
             fields.change(draft)
             close()

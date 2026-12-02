@@ -149,6 +149,7 @@ export function FilterBar({
         <MonthPicker
           compact={presentation === 'period'}
           initial={value.interval.from?.slice(0, 7) ?? thisMonth}
+          latestYear={Number(thisMonth.slice(0, 4)) + 1}
           apply={(month) => change({ ...value, interval: monthInterval(month) })}
         />
       )}
@@ -251,10 +252,12 @@ function MonthPicker({
   initial,
   apply,
   compact,
+  latestYear,
 }: {
   initial: string
   apply: (month: string) => void
   compact: boolean
+  latestYear: number
 }) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
@@ -274,12 +277,10 @@ function MonthPicker({
       ),
     }
   })
-  const years = [
-    ...new Set([Number(year), ...Array.from({ length: 201 }, (_, index) => 2100 - index)]),
-  ]
-    .sort((left, right) => right - left)
-    .map(String)
-    .map((value) => ({ value, label: value }))
+  const years = Array.from({ length: latestYear - 2019 }, (_, index) => {
+    const value = String(latestYear - index)
+    return { value, label: value }
+  })
   const fields = (
     <div className="grid grid-cols-2 gap-2">
       <FieldSelect
