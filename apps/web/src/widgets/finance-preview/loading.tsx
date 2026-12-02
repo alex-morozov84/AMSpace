@@ -6,9 +6,11 @@ import { Skeleton } from '@/shared/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/ui/table'
 import { Tabs, TabsContent } from '@/shared/ui/tabs'
 
+import { BalanceSkeleton } from './balance-loading'
 import { FilterBar } from './filters'
 import { FinanceHeader, FinanceNavigation, OperationsHeader } from './navigation'
 import { currentJournalFilters } from './server-filters'
+import { useFinancePanel } from './use-finance-panel'
 
 export const journalSurface =
   'max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0 max-sm:shadow-none'
@@ -76,11 +78,13 @@ export function MetricsSkeleton() {
 }
 
 export function FinanceLoading() {
+  const [panel] = useFinancePanel()
+
   return (
     <div className="finance-preview max-sm:-mx-2">
       <section className="space-y-4 max-sm:pb-[calc(8rem+env(safe-area-inset-bottom))]">
         <FinanceHeader />
-        <Tabs defaultValue="operations" className="gap-4">
+        <Tabs value={panel} className="gap-4">
           <FinanceNavigation />
           <TabsContent value="operations" className="space-y-4" aria-busy="true">
             <MetricsSkeleton />
@@ -96,6 +100,17 @@ export function FinanceLoading() {
               </div>
               <JournalSkeleton />
             </Card>
+          </TabsContent>
+          <TabsContent value="trips" aria-busy="true">
+            <TripsSkeleton />
+          </TabsContent>
+          <TabsContent value="reports" aria-busy="true">
+            <Card className="p-4 sm:p-6">
+              <ReportSkeleton />
+            </Card>
+          </TabsContent>
+          <TabsContent value="balance" aria-busy="true">
+            <BalanceSkeleton />
           </TabsContent>
         </Tabs>
       </section>

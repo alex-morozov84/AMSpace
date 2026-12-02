@@ -1,32 +1,22 @@
-import { useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 
-import { type FinancePanel, isFinancePanel } from './navigation'
+import { isFinancePanel } from './navigation'
 
 import 'client-only'
 
-const storageKey = 'amspace:finance:panel'
-
-function readPanel(): FinancePanel {
-  try {
-    const saved = window.sessionStorage.getItem(storageKey)
-    if (isFinancePanel(saved)) return saved
-  } catch {
-    // The tabs remain usable when browser storage is unavailable.
-  }
-  return 'operations'
-}
+const panelParam = 'tab'
+const defaultPanel = 'operations'
 
 export function useFinancePanel() {
-  const [panel, setPanel] = useState(readPanel)
+  const value = useSearchParams().get(panelParam)
+  const panel = isFinancePanel(value) ? value : defaultPanel
 
   function selectPanel(value: unknown) {
-    if (!isFinancePanel(value)) return
-    setPanel(value)
-    try {
-      window.sessionStorage.setItem(storageKey, value)
-    } catch {
-      // The selection still applies to the current page.
-    }
+    if (!isFinancePanel(value) || value === panel) return
+    const url = new URL(window.location.href)
+    if (value === defaultPanel) url.searchParams.delete(panelParam)
+    else url.searchParams.set(panelParam, value)
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash)
   }
 
   return [panel, selectPanel] as const

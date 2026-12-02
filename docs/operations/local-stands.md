@@ -506,7 +506,9 @@ To verify the database-backed journal, use a separate stand ID and the
 `amspace-t004-pilot` profile. This profile starts with an empty journal.
 Sign in as the allowed participant, save a made-up operation and sign out.
 Sign in again and check that the same operation appears. The second fixture
-account still receives HTTP 404. The pilot profile and interface preview use
+account still receives HTTP 404. The selected finance tab is part of the URL.
+Reload the page to verify that the same tab stays selected during loading.
+The pilot profile and interface preview use
 different databases. Use made-up data on both stands.
 
 To check reconciliation, open **Balances**, add an account and record two
