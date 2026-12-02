@@ -55,6 +55,7 @@ import { MonthOperations, ServerReports } from './server-reports'
 import { ServerTrips, tripsKey, useServerTripMode, useServerTrips } from './server-trips'
 import { StoredAttachments } from './stored-attachments'
 import { useStoredFileDownload } from './stored-file-download'
+import { useFinancePanel } from './use-finance-panel'
 
 function useRetryWaiting(error: unknown, updatedAt: number) {
   const wait = getRetryAfterMs(error) ?? 0
@@ -101,6 +102,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
   const client = useQueryClient()
   const offline = useFinanceOffline(owner)
   const openStoredFile = useStoredFileDownload(owner)
+  const [panel, setPanel] = useFinancePanel()
   const [editor, setEditor] = useState<EditorState>()
   const catalog = useFinanceCatalog(owner, Boolean(editor))
   const [fileError, setFileError] = useState<unknown>()
@@ -215,7 +217,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
       <section className="space-y-4 max-sm:pb-[calc(8rem+env(safe-area-inset-bottom))]">
         <FinanceHeader expense={() => open('expense')} income={() => open('income')} />
         {mode.notice}
-        <Tabs defaultValue="operations" className="gap-4">
+        <Tabs value={panel} onValueChange={setPanel} className="gap-4">
           <FinanceNavigation add={() => open('expense')} />
           <TabsContent value="operations" className="space-y-4">
             {totalsQuery.isError && <ApiErrorAlert error={totalsQuery.error} />}

@@ -13,6 +13,10 @@ const tabs = [
 
 export type FinancePanel = (typeof tabs)[number][0]
 
+export function isFinancePanel(value: unknown): value is FinancePanel {
+  return tabs.some(([panel]) => panel === value)
+}
+
 export function FinanceNavigation({ add }: { add?: () => void }) {
   const t = useTranslations('financePreview')
 

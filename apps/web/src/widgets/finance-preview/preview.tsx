@@ -24,10 +24,11 @@ import {
   type Operation,
   sampleExpense,
 } from './model'
-import { FinanceNavigation, type FinancePanel } from './navigation'
+import { FinanceNavigation } from './navigation'
 import { ExportDialog, MonthlyReport } from './reports'
 import { TripModeNotice, useTripMode } from './trip-mode'
 import { TripsPanel } from './trips'
+import { useFinancePanel } from './use-finance-panel'
 
 const collected = (kind: Kind) => [
   ...new Set(
@@ -52,7 +53,7 @@ function upsert<T extends { id: string }>(rows: T[], value: T) {
 export function FinancePreview() {
   const t = useTranslations('financePreview')
   const locale = useLocale()
-  const [panel, setPanel] = useState<FinancePanel>('operations')
+  const [panel, setPanel] = useFinancePanel()
   const [editor, setEditor] = useState<EditorState>()
   const [exporting, setExporting] = useState(false)
   const [rows, setRows] = useState(() =>
@@ -174,11 +175,7 @@ export function FinancePreview() {
           </div>
         </header>
         {tripNotice}
-        <Tabs
-          className="gap-4"
-          value={panel}
-          onValueChange={(value) => setPanel(value as FinancePanel)}
-        >
+        <Tabs className="gap-4" value={panel} onValueChange={setPanel}>
           <FinanceNavigation add={() => open('expense')} />
           <TabsContent value="operations" keepMounted className="space-y-4">
             <Metrics rows={shown} />
