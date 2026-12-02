@@ -39,7 +39,7 @@ export function FinanceNavigation({ add }: { add?: () => void }) {
         ))}
       </TabsList>
       <Button
-        className="finance-preview-action fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 size-14 rounded-2xl shadow-lg sm:right-8 sm:bottom-16 sm:h-12 sm:w-auto sm:px-4"
+        className="finance-preview-action fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 size-14 rounded-2xl shadow-lg sm:right-8 sm:bottom-24 sm:h-12 sm:w-auto sm:px-4"
         size="icon"
         type="button"
         aria-label={t('addOperation')}

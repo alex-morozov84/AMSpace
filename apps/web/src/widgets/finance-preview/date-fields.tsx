@@ -20,23 +20,33 @@ function CalendarField({
   open,
   setOpen,
   children,
+  compact,
 }: {
   label: string
   text: string
   open: boolean
   setOpen: (open: boolean) => void
   children: ReactNode
+  compact?: boolean
 }) {
   const id = useId()
   return (
     <div className="grid min-w-0 content-start gap-1.5">
-      <span id={id} className="text-sm leading-none font-medium">
+      <span id={id} className={compact ? 'sr-only' : 'text-sm leading-none font-medium'}>
         {label}
       </span>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           render={
-            <Button type="button" variant="outline" className="h-9 w-full justify-between gap-2" />
+            <Button
+              type="button"
+              variant="outline"
+              className={
+                compact
+                  ? 'h-11 w-full justify-between gap-2 sm:h-9'
+                  : 'h-9 w-full justify-between gap-2'
+              }
+            />
           }
           aria-labelledby={id + ' ' + id + '-value'}
         >
@@ -95,7 +105,9 @@ export type DateInterval = { from?: string; to?: string }
 export function RangeField({
   value,
   apply,
+  compact,
 }: {
+  compact?: boolean
   value?: DateInterval
   apply: (interval: DateInterval) => void
 }) {
@@ -117,6 +129,7 @@ export function RangeField({
     <div className="max-w-sm">
       <CalendarField
         label={t('range')}
+        compact={compact}
         text={text}
         open={open}
         setOpen={(next) => {

@@ -512,7 +512,8 @@ The pilot profile and interface preview use
 different databases. Use made-up data on both stands.
 
 In **Operations**, choose the period above the table. Use the filter icon to
-set the remaining conditions, then select **Apply**. Remove an active condition
+set the remaining conditions, then select **Apply**. On a phone, drag the panel
+handle down to close it and discard unapplied changes. Remove an active condition
 with its chip or use **Clear all** to return to the default period. The download
 icon opens the format picker for the applied filters. Use **Add** on desktop or
 **+** on a phone to open the editor, then choose expense or income.

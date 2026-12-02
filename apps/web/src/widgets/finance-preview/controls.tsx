@@ -23,18 +23,25 @@ export function FieldSelect({
   items,
   value,
   change,
+  compact,
 }: {
   label: string
   items: Option[]
   value: string
+  compact?: boolean
   change: (value: string) => void
 }) {
   const id = useId()
   return (
     <div className="grid min-w-0 content-start gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
+      <Label htmlFor={id} className={compact ? 'sr-only' : undefined}>
+        {label}
+      </Label>
       <Select items={items} value={value} onValueChange={(next) => next !== null && change(next)}>
-        <SelectTrigger id={id} className="w-full min-w-0">
+        <SelectTrigger
+          id={id}
+          className={compact ? 'h-11 w-full min-w-0 sm:h-9' : 'w-full min-w-0'}
+        >
           <span className="truncate">{items.find((item) => item.value === value)?.label}</span>
         </SelectTrigger>
         <SelectContent>

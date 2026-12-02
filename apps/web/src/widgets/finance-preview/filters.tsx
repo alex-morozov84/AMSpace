@@ -3,8 +3,7 @@ import { useLocale, useTranslations } from 'next-intl'
 import { SlidersHorizontal } from 'lucide-react'
 
 import { Button } from '@/shared/ui/button'
-import { Input } from '@/shared/ui/input'
-import { Label } from '@/shared/ui/label'
+import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover'
 
 import { FieldSelect, MultiPicker } from './controls'
 import { type DateInterval as Interval, RangeField } from './date-fields'
@@ -121,6 +120,7 @@ export function FilterBar({
   const periodControl = (
     <FieldSelect
       label={t('period')}
+      compact={presentation === 'period'}
       value={value.period}
       change={setPeriod}
       items={[
@@ -146,13 +146,15 @@ export function FilterBar({
   const periodFields = (
     <>
       {value.period === 'month' && (
-        <MonthFields
+        <MonthPicker
+          compact={presentation === 'period'}
           initial={value.interval.from?.slice(0, 7) ?? thisMonth}
           apply={(month) => change({ ...value, interval: monthInterval(month) })}
         />
       )}
       {value.period === 'days' && (
         <RangeField
+          compact={presentation === 'period'}
           value={value.customRange}
           apply={(interval) => change({ ...value, interval, customRange: interval })}
         />
@@ -161,9 +163,11 @@ export function FilterBar({
   )
   if (presentation === 'period')
     return (
-      <div className="space-y-2">
-        {periodControl}
-        {periodFields}
+      <div className="grid gap-2 sm:flex">
+        <div className="min-w-0 sm:w-56">{periodControl}</div>
+        {value.period === 'month' || value.period === 'days' ? (
+          <div className="min-w-0 sm:w-56">{periodFields}</div>
+        ) : null}
       </div>
     )
   return (
@@ -243,47 +247,73 @@ export function FilterBar({
   )
 }
 
-function MonthFields({ initial, apply }: { initial: string; apply: (month: string) => void }) {
+function MonthPicker({
+  initial,
+  apply,
+  compact,
+}: {
+  initial: string
+  apply: (month: string) => void
+  compact: boolean
+}) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
-  const [month, setMonth] = useState(initial.slice(5))
-  const [year, setYear] = useState(initial.slice(0, 4))
-  const items = Array.from({ length: 12 }, (_, index) => {
+  const year = initial.slice(0, 4)
+  const month = initial.slice(5)
+  const displayMonth = new Intl.DateTimeFormat(locale, {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+  const months = Array.from({ length: 12 }, (_, index) => {
     const value = String(index + 1).padStart(2, '0')
     return {
       value,
       label: new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' }).format(
-        new Date('2026-' + value + '-01T00:00Z')
+        new Date(year + '-' + value + '-01T00:00Z')
       ),
     }
   })
-  return (
-    <div className="grid max-w-sm grid-cols-2 gap-2">
+  const years = [
+    ...new Set([Number(year), ...Array.from({ length: 201 }, (_, index) => 2100 - index)]),
+  ]
+    .sort((left, right) => right - left)
+    .map(String)
+    .map((value) => ({ value, label: value }))
+  const fields = (
+    <div className="grid grid-cols-2 gap-2">
       <FieldSelect
         label={t('month')}
-        items={items}
+        items={months}
         value={month}
-        change={(next) => {
-          setMonth(next)
-          if (/^[1-9]\d{3}$/.test(year)) apply(year + '-' + next)
-        }}
+        change={(next) => apply(year + '-' + next)}
       />
-      <Label className="grid gap-1.5">
-        {t('year')}
-        <Input
-          inputMode="numeric"
-          maxLength={4}
-          value={year}
-          onChange={(event) => {
-            const next = event.target.value.replace(/\D/g, '')
-            setYear(next)
-            if (/^[1-9]\d{3}$/.test(next)) apply(next + '-' + month)
-          }}
-        />
-      </Label>
+      <FieldSelect
+        label={t('year')}
+        items={years}
+        value={year}
+        change={(next) => apply(next + '-' + month)}
+      />
     </div>
   )
+  if (!compact) return fields
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={
+          <Button type="button" variant="outline" className="h-11 w-full justify-start sm:h-9" />
+        }
+        aria-label={t('pickMonth')}
+      >
+        <span className="truncate">{displayMonth.format(new Date(initial + '-01T00:00Z'))}</span>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-72 max-w-[calc(100vw-2rem)] p-4">
+        {fields}
+      </PopoverContent>
+    </Popover>
+  )
 }
+
 export function periodText(value: Filters, locale: string, allTime: string) {
   const { from, to } = value.interval
   return from && to ? dateLabel(from, locale) + ' - ' + dateLabel(to, locale) : allTime

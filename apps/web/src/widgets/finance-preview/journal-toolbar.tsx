@@ -3,7 +3,7 @@ import { useLocale, useTranslations } from 'next-intl'
 import { DownloadIcon, SlidersHorizontalIcon, XIcon } from 'lucide-react'
 
 import { Button } from '@/shared/ui/button'
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/shared/ui/dialog'
+import { Drawer, DrawerContent, DrawerTitle, DrawerTrigger } from '@/shared/ui/drawer'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/shared/ui/popover'
 
 import { FilterBar, type Filters } from './filters'
@@ -64,10 +64,10 @@ export function JournalToolbar({ categories, reset, download, ...fields }: Props
     <div className="space-y-2">
       <div className="flex items-start gap-2">
         <h2 className="sr-only">{t('operations')}</h2>
-        <div className="min-w-0 flex-1 sm:max-w-80" inert={!reset}>
+        <div className="min-w-0 flex-1 sm:max-w-md" inert={!reset}>
           <FilterBar {...fields} presentation="period" />
         </div>
-        <div className="ms-auto flex shrink-0 gap-2 pt-5">
+        <div className="ms-auto flex shrink-0 gap-2">
           <JournalFilterPanel
             {...fields}
             categories={categories}
@@ -81,7 +81,7 @@ export function JournalToolbar({ categories, reset, download, ...fields }: Props
             title={t('downloadOperations')}
             disabled={!download}
             onClick={download}
-            className="max-sm:size-11"
+            className="size-11 sm:size-9"
           >
             <DownloadIcon aria-hidden="true" />
           </Button>
@@ -93,7 +93,7 @@ export function JournalToolbar({ categories, reset, download, ...fields }: Props
             <Button
               key={index}
               size="sm"
-              variant="selection-soft"
+              variant="selection"
               onClick={remove}
               aria-label={t('removeFilter', { label })}
             >
@@ -101,7 +101,7 @@ export function JournalToolbar({ categories, reset, download, ...fields }: Props
               <XIcon aria-hidden="true" />
             </Button>
           ))}
-          <Button size="sm" variant="ghost" onClick={reset}>
+          <Button size="sm" variant="outline" className="ms-auto" onClick={reset}>
             {t('clearFilters')}
           </Button>
         </div>
@@ -133,7 +133,7 @@ function JournalFilterPanel({
       disabled={disabled}
       aria-label={label}
       title={label}
-      className={mobile ? 'size-11 sm:hidden' : 'max-sm:hidden'}
+      className={mobile ? 'size-11 sm:hidden' : 'size-9 max-sm:hidden'}
     >
       <SlidersHorizontalIcon aria-hidden="true" />
       {count > 0 && (
@@ -169,16 +169,17 @@ function JournalFilterPanel({
   )
   return (
     <>
-      <Dialog open={Boolean(draft) && mobile} onOpenChange={(open) => openChange(open, true)}>
-        <DialogTrigger render={trigger(true)} />
-        <DialogContent
-          closeLabel={t('close')}
-          className="top-auto right-0 bottom-0 left-0 max-h-[85dvh] w-full max-w-none translate-x-0 translate-y-0 overflow-y-auto rounded-b-none pb-[calc(1rem+env(safe-area-inset-bottom))]"
-        >
-          <DialogTitle>{t('filters')}</DialogTitle>
+      <Drawer
+        open={Boolean(draft) && mobile}
+        swipeDirection="down"
+        onOpenChange={(open) => openChange(open, true)}
+      >
+        <DrawerTrigger render={trigger(true)} />
+        <DrawerContent closeLabel={t('close')}>
+          <DrawerTitle className="pe-8 font-medium">{t('filters')}</DrawerTitle>
           {form}
-        </DialogContent>
-      </Dialog>
+        </DrawerContent>
+      </Drawer>
       <Popover open={Boolean(draft) && !mobile} onOpenChange={(open) => openChange(open, false)}>
         <PopoverTrigger render={trigger(false)} />
         <PopoverContent align="end" className="w-96 max-w-[calc(100vw-2rem)] gap-4 p-4">
