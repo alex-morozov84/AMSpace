@@ -523,6 +523,12 @@ On Android Chrome, verify that Back closes the deletion confirmation first
 and leaves the editor open. A second Back closes the editor. Also check the
 filter and download dialogs. Use a physical phone for the system gesture.
 
+To check receipt links, open an operation and select **Add receipt link**.
+Save the operation. In the desktop journal, open each link from its numbered
+icon in **Attachments**. Saved files use separate file icons. In the editor,
+file names are visible before any file content loads. Select a saved file to
+open its preview or download controls.
+
 To check reconciliation, open **Balances**, add an account and record two
 snapshots with different times. Record one expense between those times.
 Select both snapshots and expand the operations. Check the balance change

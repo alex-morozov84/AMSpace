@@ -123,6 +123,7 @@
     "attachmentDownloadFailed": "Не удалось скачать вложение",
     "attachmentDetails": "{type} · {size}",
     "previewFile": "Посмотреть {name}",
+    "openAttachment": "Открыть файл",
     "downloadAttachment": "Скачать файл",
     "removeFile": "Удалить {name}",
     "favorite": "Избранное: {name}",

@@ -324,7 +324,11 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
           discardAttachment={urls.discard}
           storedAttachments={
             editor.operation && (
-              <StoredAttachments owner={owner} operationId={editor.operation.id} />
+              <StoredAttachments
+                owner={owner}
+                operationId={editor.operation.id}
+                initialFiles={editor.operation.storedFiles}
+              />
             )
           }
           accounts={accounts.filter(

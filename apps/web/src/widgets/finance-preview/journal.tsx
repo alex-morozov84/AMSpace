@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableRow } from '@/shared/ui/table'
 import { Timestamp } from '@/shared/ui/timestamp'
 
 import { exactMoney } from './exact-money'
+import { JournalFiles } from './journal-files'
 import { JournalColumnHeadings, journalSurface } from './loading'
 import { type Account, money, numericDate, type Operation, totals, type Trip } from './model'
 
@@ -285,31 +286,7 @@ function OperationRow({
         {accounts.find((account) => account.id === row.account)?.name ?? '-'}
       </TableCell>
       <TableCell className="hidden max-w-40 whitespace-normal md:table-cell">
-        {row.files.length
-          ? row.files.map((file) => (
-              <a
-                key={file.url}
-                className="block break-all underline"
-                href={file.url}
-                target="_blank"
-                rel="noreferrer"
-              >
-                {file.name}
-              </a>
-            ))
-          : !row.storedFiles?.length && '-'}
-        {openStoredFile &&
-          row.storedFiles?.map((file) => (
-            <Button
-              key={file.id}
-              variant="link"
-              className="h-auto max-w-full justify-start px-0 py-1"
-              type="button"
-              onClick={() => openStoredFile(row, file)}
-            >
-              <span className="truncate">{file.name}</span>
-            </Button>
-          ))}
+        <JournalFiles row={row} openStoredFile={openStoredFile} />
       </TableCell>
       <TableCell
         className={

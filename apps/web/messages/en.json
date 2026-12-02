@@ -123,6 +123,7 @@
     "attachmentDownloadFailed": "Could not download the attachment",
     "attachmentDetails": "{type} · {size}",
     "previewFile": "Preview {name}",
+    "openAttachment": "Open file",
     "downloadAttachment": "Download file",
     "removeFile": "Remove {name}",
     "favorite": "Favorite: {name}",

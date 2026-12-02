@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import type { QueryOwner } from '@/shared/api/query-session'
 
@@ -11,31 +11,42 @@ export function usePrivateAttachmentUrl(
   operationId: string,
   attachmentId: string
 ) {
-  const { contextSession, userId } = owner
+  const request = useRef<AbortController>(null)
+  const objectUrl = useRef('')
   const [url, setUrl] = useState('')
   const [error, setError] = useState<unknown>()
-  useEffect(() => {
+
+  useEffect(
+    () => () => {
+      request.current?.abort()
+      if (objectUrl.current) URL.revokeObjectURL(objectUrl.current)
+    },
+    []
+  )
+
+  function clear() {
+    request.current?.abort()
+    request.current = null
+    if (objectUrl.current) URL.revokeObjectURL(objectUrl.current)
+    objectUrl.current = ''
+    setUrl('')
+    setError(undefined)
+  }
+
+  function load() {
+    clear()
     const controller = new AbortController()
-    let objectUrl: string | undefined
-    void downloadAttachment(
-      { contextSession, userId },
-      operationId,
-      attachmentId,
-      controller.signal
-    ).then(
+    request.current = controller
+    void downloadAttachment(owner, operationId, attachmentId, controller.signal).then(
       (blob) => {
         if (controller.signal.aborted) return
-        objectUrl = URL.createObjectURL(blob)
-        setUrl(objectUrl)
+        objectUrl.current = URL.createObjectURL(blob)
+        setUrl(objectUrl.current)
       },
       (failure: unknown) => {
         if (!controller.signal.aborted) setError(failure)
       }
     )
-    return () => {
-      controller.abort()
-      if (objectUrl) URL.revokeObjectURL(objectUrl)
-    }
-  }, [contextSession, userId, operationId, attachmentId])
-  return { url, error }
+  }
+  return { url, error, load, clear }
 }

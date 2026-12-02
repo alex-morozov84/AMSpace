@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { financeReceiptLinkSchema } from '@amcore/shared'
-import { LinkIcon } from 'lucide-react'
+import { LinkIcon, XIcon } from 'lucide-react'
 
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
@@ -30,30 +30,32 @@ export function ReceiptLinksEditor({ links, change, draft, changeDraft }: Props)
   }
   return (
     <fieldset className="min-w-0 space-y-2">
-      <legend className="text-sm font-medium max-sm:sr-only">{t('receiptLinks')}</legend>
-      <ul className="space-y-2">
-        {links.map((url, index) => (
-          <li key={index} className="flex items-center justify-between gap-2">
-            <a
-              className="min-w-0 truncate underline"
-              href={url}
-              target="_blank"
-              rel="noopener noreferrer"
-              referrerPolicy="no-referrer"
-            >
-              {t('openReceiptLink', { number: index + 1 })} · {new URL(url).hostname}
-            </a>
-            <Button
-              type="button"
-              variant="outline"
-              aria-label={t('removeReceiptLink', { number: index + 1 })}
-              onClick={() => change(links.filter((_, position) => position !== index))}
-            >
-              ×
-            </Button>
-          </li>
-        ))}
-      </ul>
+      <legend className="sr-only">{t('receiptLinks')}</legend>
+      {links.length > 0 && (
+        <ul className="space-y-2">
+          {links.map((url, index) => (
+            <li key={index} className="flex items-center justify-between gap-2">
+              <a
+                className="min-w-0 truncate underline"
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                referrerPolicy="no-referrer"
+              >
+                {t('openReceiptLink', { number: index + 1 })} · {new URL(url).hostname}
+              </a>
+              <Button
+                type="button"
+                variant="outline"
+                aria-label={t('removeReceiptLink', { number: index + 1 })}
+                onClick={() => change(links.filter((_, position) => position !== index))}
+              >
+                <XIcon aria-hidden="true" />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
       {full ? (
         <p className="text-sm text-muted-foreground">{t('receiptLinkLimit')}</p>
       ) : (
@@ -61,7 +63,7 @@ export function ReceiptLinksEditor({ links, change, draft, changeDraft }: Props)
           <Button
             type="button"
             variant="ghost"
-            className="min-h-11 sm:hidden"
+            className="min-h-11"
             aria-expanded={expanded}
             aria-controls={id + '-fields'}
             onClick={() => {
@@ -75,13 +77,16 @@ export function ReceiptLinksEditor({ links, change, draft, changeDraft }: Props)
             <LinkIcon aria-hidden="true" />
             {t(expanded ? 'cancel' : 'showReceiptLink')}
           </Button>
-          <div id={id + '-fields'} className={expanded ? 'space-y-2' : 'hidden space-y-2 sm:block'}>
-            <Label htmlFor={id}>{t('receiptLink')}</Label>
+          <div id={id + '-fields'} hidden={!expanded} className="space-y-2">
+            <Label htmlFor={id} className="sr-only">
+              {t('receiptLink')}
+            </Label>
             <div className="flex flex-wrap gap-2">
               <Input
                 id={id}
                 type="text"
                 inputMode="url"
+                placeholder="https://"
                 maxLength={4096}
                 className="min-w-0 flex-1"
                 value={draft}
