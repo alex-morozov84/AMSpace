@@ -12,6 +12,26 @@ versions they name. For current source-update instructions, see
 
 ## [Unreleased]
 
+## [0.13.2] - 2026-12-02
+
+### Added
+
+- Document how to attach a fork and both administration panels to an existing
+  containerized nginx without replacing its current sites.
+
+### Fixed
+
+- Allow avatar uploads through the portal in the existing nginx example.
+
+- Check PostgreSQL HBA file access before the first single-host Compose start and
+  document how to resume an interrupted database setup on the existing volume.
+
+### Changed
+
+- Refresh the API and web base images and update pnpm to 12.26.0.
+- Update zlib and Zstandard from Debian security in the API runtime image.
+- Guide first-time VPS deployments through file storage, backups and email choices before configuration.
+
 ## [0.13.1] - 2026-12-01
 
 ### Updating an existing fork
@@ -3010,7 +3030,8 @@ production-readiness work and the platform foundation built so far.
 
 ---
 
-[unreleased]: https://github.com/alex-morozov84/AMCore/compare/v0.13.1...HEAD
+[unreleased]: https://github.com/alex-morozov84/AMCore/compare/v0.13.2...HEAD
+[0.13.2]: https://github.com/alex-morozov84/AMCore/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/alex-morozov84/AMCore/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/alex-morozov84/AMCore/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/alex-morozov84/AMCore/compare/v0.12.0...v0.12.1
