@@ -12,6 +12,10 @@ server {
 }
 
 # TLS phase. All four names must be covered by the certificate.
+# In the manual panel path guards below, use your Console alias in place of
+# the example's admin and your product administration alias in place of manage.
+# Match the locale prefixes to your build. A single-locale build uses bare URLs.
+# The /api/console and /api/product-admin guards use fixed API paths.
 log_format amcore_existing '$remote_addr $host "$request_method $uri" $status';
 
 server {

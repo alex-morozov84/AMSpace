@@ -1292,7 +1292,8 @@ the container. Arrange that separately before this procedure if needed.
    [product administration settings](../product-admin/placement-and-sessions.md)
    and [Console settings](../operations-console/configuration.md). The example
    uses aliases `manage` and `admin`, and locales `en` and `ru` with `en` as
-   default. Match the explicit path guards to your build if these values differ.
+   default. Match the manual nginx path guards and the HTTPS checks below to
+   the panel aliases and served locales in your build.
    Set `FRONTEND_URL`, `PRODUCT_ADMIN_ORIGIN`, `ADMIN_CONSOLE_HOSTNAME` and
    `ADMIN_CONSOLE_ORIGIN` to the corresponding public values. Keep web's
    `API_URL=http://api:5002`. Generate the edge files from the same source
@@ -1341,8 +1342,12 @@ the container. Arrange that separately before this procedure if needed.
 5. Check HTTPS with certificate validation by name. Open `/en/login` on the
    portal, `/api/v1/health/ready` on the API (HTTP 200, JSON `status: "ok"`),
    `/` on the product administration host (its own sign-in form), and
-   `/en/login` on the Console host (the Console sign-in form). Check that
-   `/en/admin/login` and `/en/manage/login` return 404 on all three web hosts.
+   `/en/login` on the Console host (the Console sign-in form). For each served
+   locale, request the login path under each configured panel alias on all three
+   web hosts. Expect HTTP 404 from each request without following redirects.
+   For example, with product administration alias `admin` and Console alias
+   `console`, check `/en/admin/login` and `/en/console/login` when `en` is served.
+   For a single-locale build, omit the locale prefix.
    Confirm that the existing site still answers with its expected content.
    Run `docker port <container>` for API and web and expect no published ports.
 6. Sign in to the portal with a test account. Open the profile and upload a

@@ -609,9 +609,13 @@ references other buckets, include them in the recovery point before using it.
 
 5. Verify the destination is an isolated, empty database and an isolated, empty,
    closed bucket. Use separate credentials and Redis. Disable public access at
-   the provider and keep application consumers stopped. Restore the downloaded
-   dump with `pg_restore --exit-on-error --dbname="$TARGET_DB_URL" bundle/database.dump`.
-   Follow [role verification](#verify-a-role-separated-restore) where applicable.
+   the provider and keep application consumers stopped. Before importing, create
+   the source roles referenced by ownership and grants in the archive. Use a
+   restore administrator who can restore ownership and grants. Follow the
+   preparation in [Verify a role-separated restore](#verify-a-role-separated-restore)
+   where applicable. Restore the downloaded dump with
+   `pg_restore --exit-on-error --dbname="$TARGET_DB_URL" bundle/database.dump`.
+   After import, verify the restored owners and grants using the same guide.
    Set the SDK credentials, endpoint and `S3_BUCKET` to the target, then run
    `python3 objects.py restore bundle`. Compare the restored database references
    and migration history with the source record. If import or verification fails,
