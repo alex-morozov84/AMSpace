@@ -16,6 +16,7 @@ import { exactMoney } from './exact-money'
 import { type Filters, periodText } from './filters'
 import { JournalTable } from './journal'
 import { totals, tripLabel } from './model'
+import { useCloseRequest } from './use-close-request'
 
 type Props = Omit<ComponentProps<typeof JournalTable>, 'group'> & {
   filters: Filters
@@ -135,6 +136,7 @@ export function ExportDialog({
   trips,
   close,
 }: Omit<Props, 'edit'> & { close: () => void }) {
+  useCloseRequest('export', close)
   const t = useTranslations('financePreview')
   const locale = useLocale()
   const scope = [

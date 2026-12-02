@@ -31,7 +31,6 @@ import { attachmentQueryKey } from './attachments-api'
 import { loadBalances } from './balances-api'
 import { useFinanceCatalog } from './catalog'
 import { type EditorState, OperationEditor } from './editor'
-import { FilterBar } from './filters'
 import { JournalTable, Metrics } from './journal'
 import {
   asJournalRow,
@@ -43,9 +42,10 @@ import {
   loadOperationTotals,
   moscowMinute,
 } from './journal-api'
+import { JournalToolbar } from './journal-toolbar'
 import { FinanceLoading, JournalSkeleton, MetricsSkeleton } from './loading'
 import type { Kind, Operation } from './model'
-import { FinanceHeader, FinanceNavigation, OperationsHeader } from './navigation'
+import { FinanceNavigation } from './navigation'
 import { useFinanceOffline } from './offline-operations'
 import { OfflineSaveError, saveJournalEntry } from './save-journal-entry'
 import { ServerBalance } from './server-balance'
@@ -214,8 +214,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
           </Button>
         </div>
       )}
-      <section className="space-y-4 max-sm:pb-[calc(8rem+env(safe-area-inset-bottom))]">
-        <FinanceHeader expense={() => open('expense')} income={() => open('income')} />
+      <section className="space-y-4 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:pb-20">
         {mode.notice}
         <Tabs value={panel} onValueChange={setPanel} className="gap-4">
           <FinanceNavigation add={() => open('expense')} />
@@ -224,19 +223,17 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
             {totalsQuery.isPending && <MetricsSkeleton />}
             {totalsQuery.data && <Metrics exact={totalsQuery.data} />}
             <Card className="p-4 sm:p-6">
-              <OperationsHeader
-                reset={() => setFilters(currentJournalFilters())}
-                download={totalsQuery.data ? () => setExporting(true) : undefined}
-              />
               {filterOptions.isError && <ApiErrorAlert error={filterOptions.error} />}
-              <FilterBar
+              <JournalToolbar
                 rows={rows}
                 accounts={accounts}
                 value={filters}
                 change={setFilters}
                 currentMonth={moscowMinute(new Date()).slice(0, 7)}
-                availableCategories={filterCategories(filterOptions.data, filters.kind)}
+                categories={(kind) => filterCategories(filterOptions.data, kind)}
                 trips={trips}
+                reset={() => setFilters(currentJournalFilters())}
+                download={totalsQuery.data ? () => setExporting(true) : undefined}
               />
               {journal.isPending && <JournalSkeleton />}
               {journal.isError && <ApiErrorAlert error={journal.error} />}

@@ -7,8 +7,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent } from '@/shared/ui/tabs'
 
 import { BalanceSkeleton } from './balance-loading'
-import { FilterBar } from './filters'
-import { FinanceHeader, FinanceNavigation, OperationsHeader } from './navigation'
+import { JournalToolbar } from './journal-toolbar'
+import { FinanceNavigation } from './navigation'
 import { currentJournalFilters } from './server-filters'
 import { useFinancePanel } from './use-finance-panel'
 
@@ -82,22 +82,18 @@ export function FinanceLoading() {
 
   return (
     <div className="finance-preview max-sm:-mx-2">
-      <section className="space-y-4 max-sm:pb-[calc(8rem+env(safe-area-inset-bottom))]">
-        <FinanceHeader />
+      <section className="space-y-4 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:pb-20">
         <Tabs value={panel} className="gap-4">
           <FinanceNavigation />
           <TabsContent value="operations" className="space-y-4" aria-busy="true">
             <MetricsSkeleton />
             <Card className="p-4 sm:p-6">
-              <OperationsHeader />
-              <div inert>
-                <FilterBar
-                  rows={[]}
-                  accounts={[]}
-                  value={currentJournalFilters()}
-                  change={() => undefined}
-                />
-              </div>
+              <JournalToolbar
+                rows={[]}
+                accounts={[]}
+                value={currentJournalFilters()}
+                change={() => undefined}
+              />
               <JournalSkeleton />
             </Card>
           </TabsContent>

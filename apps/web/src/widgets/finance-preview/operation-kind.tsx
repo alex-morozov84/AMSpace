@@ -20,7 +20,7 @@ export function OperationKind({
     <div
       role="group"
       aria-label={t('type')}
-      className="me-9 grid min-w-0 grid-cols-2 gap-1 rounded-lg bg-muted p-1 sm:hidden"
+      className="me-9 grid min-w-0 grid-cols-2 gap-1 rounded-lg bg-muted p-1"
     >
       {kinds.map((value) => (
         <Button

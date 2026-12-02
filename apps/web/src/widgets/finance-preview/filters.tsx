@@ -75,6 +75,7 @@ export function FilterBar({
   availableCategories,
   currentMonth,
   trips,
+  presentation = 'inline',
 }: {
   rows: Operation[]
   accounts: { id: string; name: string }[]
@@ -84,6 +85,7 @@ export function FilterBar({
   availableCategories?: string[]
   currentMonth?: string
   trips?: Trip[]
+  presentation?: 'inline' | 'period' | 'panel'
 }) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
@@ -116,43 +118,86 @@ export function FilterBar({
     else if (period.length === 7) interval = monthInterval(period)
     change({ ...value, period, interval })
   }
+  const periodControl = (
+    <FieldSelect
+      label={t('period')}
+      value={value.period}
+      change={setPeriod}
+      items={[
+        { value: 'today', label: t('thisMonth') },
+        { value: 'all', label: t('allTime') },
+        ...months
+          .filter((key) => key !== thisMonth || value.period === key)
+          .map((key) => ({
+            value: key,
+            label: report
+              ? key
+              : new Intl.DateTimeFormat(locale, {
+                  month: 'long',
+                  year: 'numeric',
+                  timeZone: 'UTC',
+                }).format(new Date(key + '-01T00:00Z')),
+          })),
+        { value: 'month', label: t('pickMonth') },
+        { value: 'days', label: t('range') },
+      ]}
+    />
+  )
+  const periodFields = (
+    <>
+      {value.period === 'month' && (
+        <MonthFields
+          initial={value.interval.from?.slice(0, 7) ?? thisMonth}
+          apply={(month) => change({ ...value, interval: monthInterval(month) })}
+        />
+      )}
+      {value.period === 'days' && (
+        <RangeField
+          value={value.customRange}
+          apply={(interval) => change({ ...value, interval, customRange: interval })}
+        />
+      )}
+    </>
+  )
+  if (presentation === 'period')
+    return (
+      <div className="space-y-2">
+        {periodControl}
+        {periodFields}
+      </div>
+    )
   return (
     <div>
-      <Button
-        variant="outline"
-        className="h-11 w-full justify-start sm:hidden"
-        aria-expanded={expanded}
-        aria-controls={id}
-        onClick={() => setExpanded((current) => !current)}
+      {presentation === 'inline' && (
+        <Button
+          variant="outline"
+          className="h-11 w-full justify-start sm:hidden"
+          aria-expanded={expanded}
+          aria-controls={id}
+          onClick={() => setExpanded((current) => !current)}
+        >
+          <SlidersHorizontal aria-hidden="true" />
+          {activeCount ? t('activeFilters', { count: activeCount }) : t('filters')}
+        </Button>
+      )}
+      <div
+        id={id}
+        className={
+          presentation === 'panel'
+            ? undefined
+            : expanded
+              ? 'mt-3 space-y-3 sm:mt-0'
+              : 'hidden space-y-3 sm:block'
+        }
       >
-        <SlidersHorizontal aria-hidden="true" />
-        {activeCount ? t('activeFilters', { count: activeCount }) : t('filters')}
-      </Button>
-      <div id={id} className={expanded ? 'mt-3 space-y-3 sm:mt-0' : 'hidden space-y-3 sm:block'}>
-        <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
-          <FieldSelect
-            label={t('period')}
-            value={value.period}
-            change={setPeriod}
-            items={[
-              { value: 'today', label: t('thisMonth') },
-              { value: 'all', label: t('allTime') },
-              ...months
-                .filter((key) => key !== thisMonth || value.period === key)
-                .map((key) => ({
-                  value: key,
-                  label: report
-                    ? key
-                    : new Intl.DateTimeFormat(locale, {
-                        month: 'long',
-                        year: 'numeric',
-                        timeZone: 'UTC',
-                      }).format(new Date(key + '-01T00:00Z')),
-                })),
-              { value: 'month', label: t('pickMonth') },
-              { value: 'days', label: t('range') },
-            ]}
-          />
+        <div
+          className={
+            presentation === 'panel'
+              ? 'grid gap-3 sm:grid-cols-2'
+              : 'grid grid-cols-2 gap-2 lg:grid-cols-5'
+          }
+        >
+          {presentation === 'inline' && periodControl}
           <FieldSelect
             label={t('type')}
             value={value.kind}
@@ -192,18 +237,7 @@ export function FilterBar({
             ]}
           />
         </div>
-        {value.period === 'month' && (
-          <MonthFields
-            initial={value.interval.from?.slice(0, 7) ?? thisMonth}
-            apply={(month) => change({ ...value, interval: monthInterval(month) })}
-          />
-        )}
-        {value.period === 'days' && (
-          <RangeField
-            value={value.customRange}
-            apply={(interval) => change({ ...value, interval, customRange: interval })}
-          />
-        )}
+        {presentation === 'inline' && periodFields}
       </div>
     </div>
   )

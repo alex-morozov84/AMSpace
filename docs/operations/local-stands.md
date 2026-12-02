@@ -511,6 +511,16 @@ Reload the page to verify that the same tab stays selected during loading.
 The pilot profile and interface preview use
 different databases. Use made-up data on both stands.
 
+In **Operations**, choose the period above the table. Use the filter icon to
+set the remaining conditions, then select **Apply**. Remove an active condition
+with its chip or use **Clear all** to return to the default period. The download
+icon opens the format picker for the applied filters. Use **Add** on desktop or
+**+** on a phone to open the editor, then choose expense or income.
+
+On Android Chrome, verify that Back closes the deletion confirmation first
+and leaves the editor open. A second Back closes the editor. Also check the
+filter and download dialogs. Use a physical phone for the system gesture.
+
 To check reconciliation, open **Balances**, add an account and record two
 snapshots with different times. Record one expense between those times.
 Select both snapshots and expand the operations. Check the balance change

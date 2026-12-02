@@ -4,7 +4,6 @@ import { useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { financeCatalogNameKey } from '@amcore/shared'
 
-import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
 import { Tabs, TabsContent } from '@/shared/ui/tabs'
 import { toast } from '@/shared/ui/toast'
@@ -14,6 +13,7 @@ import { BalancePanel } from './balance'
 import { type Catalogs, type EditorState, OperationEditor } from './editor'
 import { FilterBar, filterRows, journalFilters, reportFilters } from './filters'
 import { JournalTable, Metrics } from './journal'
+import { JournalToolbar } from './journal-toolbar'
 import {
   currentMoment,
   initialAccounts,
@@ -150,48 +150,24 @@ export function FinancePreview() {
   return (
     <div className="finance-preview space-y-4 max-sm:-mx-2">
       <section
-        className="space-y-4 max-sm:pb-[calc(8rem+env(safe-area-inset-bottom))]"
+        className="space-y-4 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:pb-20"
         lang={locale}
       >
-        <header className="flex flex-wrap items-center justify-between gap-3 max-sm:hidden">
-          <div>
-            <h1 className="text-3xl font-semibold tracking-tight">{t('title')}</h1>
-            <p className="text-sm text-muted-foreground">{t('demo')}</p>
-          </div>
-          <div className="ms-auto flex gap-2 sm:ms-0">
-            <Button
-              className="finance-preview-action max-sm:h-12 max-sm:px-4"
-              onClick={() => open('expense')}
-            >
-              {t('expense')}
-            </Button>
-            <Button
-              variant="outline"
-              className="max-sm:h-12 max-sm:px-4"
-              onClick={() => open('income')}
-            >
-              {t('income')}
-            </Button>
-          </div>
-        </header>
         {tripNotice}
         <Tabs className="gap-4" value={panel} onValueChange={setPanel}>
           <FinanceNavigation add={() => open('expense')} />
           <TabsContent value="operations" keepMounted className="space-y-4">
             <Metrics rows={shown} />
             <Card className="p-4 sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-lg font-semibold max-sm:sr-only">{t('operations')}</h2>
-                <div className="flex flex-wrap gap-2 max-sm:ms-auto">
-                  <Button variant="ghost" onClick={() => setJournal(journalFilters())}>
-                    {t('resetFilters')}
-                  </Button>
-                  <Button variant="outline" onClick={() => setExporting(true)}>
-                    {t('export')}
-                  </Button>
-                </div>
-              </div>
-              <FilterBar rows={rows} accounts={accounts} value={journal} change={setJournal} />
+              <JournalToolbar
+                rows={rows}
+                accounts={accounts}
+                value={journal}
+                change={setJournal}
+                trips={trips}
+                reset={() => setJournal(journalFilters())}
+                download={() => setExporting(true)}
+              />
               <JournalTable rows={shown} accounts={accounts} trips={trips} edit={edit} group />
             </Card>
           </TabsContent>

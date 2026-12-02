@@ -42,6 +42,7 @@ import {
 } from './model'
 import { OperationKind } from './operation-kind'
 import { ReceiptLinksEditor } from './receipt-links'
+import { useCloseRequest } from './use-close-request'
 
 function amountInCents(value: string) {
   const match = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(value.trim())
@@ -132,6 +133,13 @@ export function OperationEditor({
   const [trip, setTrip] = useState(operation?.trip ?? state.trip ?? '')
   const [confirm, setConfirm] = useState(false)
   const [pendingFile, setPendingFile] = useState<Attachment>()
+  const closeLayer = confirm ? 'delete' : pendingFile ? 'file' : manage ? 'catalog' : 'editor'
+  useCloseRequest(!pending && closeLayer, () => {
+    if (confirm) setConfirm(false)
+    else if (pendingFile) setPendingFile(undefined)
+    else if (manage) setManage(undefined)
+    else close()
+  })
   const form = useLocalizedForm(schema, {
     defaultValues: {
       amount: operation ? String(operation.amount / 100) : '',
@@ -173,7 +181,7 @@ export function OperationEditor({
         className="flex max-h-[calc(100dvh-1rem)] flex-col sm:max-w-lg"
       >
         <DialogHeader>
-          <DialogTitle className={operation || manage ? undefined : 'max-sm:sr-only'}>
+          <DialogTitle className={operation || manage ? undefined : 'sr-only'}>
             {manage ? t('catalogManage') : t(kind)}
           </DialogTitle>
           {!operation && !manage && (
