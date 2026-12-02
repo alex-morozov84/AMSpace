@@ -2,11 +2,7 @@
 
 import dynamic from 'next/dynamic'
 
-import { Skeleton } from '@/shared/ui/skeleton'
-
-function FinanceLoading() {
-  return <Skeleton className="h-20 w-full" />
-}
+import { FinanceLoading } from './loading'
 
 const Journal = dynamic(() => import('./server-journal').then((module) => module.FinanceJournal), {
   ssr: false,

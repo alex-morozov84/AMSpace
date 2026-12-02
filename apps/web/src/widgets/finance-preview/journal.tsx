@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Timestamp } from '@/shared/ui/timestamp'
 
 import { exactMoney } from './exact-money'
+import { journalSurface } from './loading'
 import { type Account, money, numericDate, type Operation, totals, type Trip } from './model'
 
 type TableProps = {
@@ -99,11 +100,7 @@ export function JournalTable({
     }
   }
   return (
-    <DataTableSurface
-      className={
-        inset ? undefined : 'max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0 max-sm:shadow-none'
-      }
-    >
+    <DataTableSurface className={inset ? undefined : journalSurface}>
       <Table>
         <TableHeader>
           <TableRow>

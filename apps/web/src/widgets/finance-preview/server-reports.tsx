@@ -7,7 +7,6 @@ import type { QueryOwner } from '@/shared/api/query-session'
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
-import { Skeleton } from '@/shared/ui/skeleton'
 
 import { FilterBar, type Filters, monthInterval } from './filters'
 import { JournalTable } from './journal'
@@ -18,6 +17,7 @@ import {
   loadMonthlyReport,
   moscowMinute,
 } from './journal-api'
+import { JournalSkeleton, ReportSkeleton } from './loading'
 import type { Account, Operation, Trip } from './model'
 import { MonthlyReport } from './reports'
 import { asOperationFilters, currentJournalFilters, filterCategories } from './server-filters'
@@ -67,7 +67,7 @@ export function ServerReports({
         report
       />
       {report.isError && <ApiErrorAlert error={report.error} />}
-      {report.isPending && <Skeleton className="h-28 w-full" />}
+      {report.isPending && <ReportSkeleton />}
       {report.data && (
         <MonthlyReport
           rows={[]}
@@ -122,7 +122,7 @@ export function MonthOperations({
     retry: false,
   })
   if (rows.isError) return <ApiErrorAlert error={rows.error} />
-  if (!rows.data) return <Skeleton className="h-16 w-full" />
+  if (!rows.data) return <JournalSkeleton inset={Boolean(tripId)} />
   return (
     <>
       <JournalTable

@@ -22,7 +22,6 @@ import {
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
-import { Skeleton } from '@/shared/ui/skeleton'
 import { Tabs, TabsContent } from '@/shared/ui/tabs'
 import { toast } from '@/shared/ui/toast'
 
@@ -43,6 +42,7 @@ import {
   loadOperationTotals,
   moscowMinute,
 } from './journal-api'
+import { FinanceLoading, JournalSkeleton, MetricsSkeleton } from './loading'
 import type { Kind, Operation } from './model'
 import { FinanceNavigation } from './navigation'
 import { useFinanceOffline } from './offline-operations'
@@ -59,7 +59,7 @@ export function FinanceJournal() {
   const me = useCurrentUser()
   const owner = queryOwner(me.data)
   if (owner) return <OwnedJournal key={owner.contextSession} owner={owner} />
-  if (me.isPending) return <Skeleton className="h-20 w-full" />
+  if (me.isPending) return <FinanceLoading />
   return (
     <ApiErrorAlert
       error={me.error ?? new ClientStateError(ClientErrorCode.AUTH_CONTINUATION_CHANGED)}
@@ -204,6 +204,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
           <FinanceNavigation add={() => open('expense')} />
           <TabsContent value="operations" className="space-y-4">
             {totalsQuery.isError && <ApiErrorAlert error={totalsQuery.error} />}
+            {totalsQuery.isPending && <MetricsSkeleton />}
             {totalsQuery.data && <Metrics exact={totalsQuery.data} />}
             <Card className="p-4 sm:p-6">
               <div className="flex items-center justify-between gap-2">
@@ -231,7 +232,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
                 availableCategories={filterCategories(filterOptions.data, filters.kind)}
                 trips={trips}
               />
-              {journal.isPending && <Skeleton className="h-16 w-full" />}
+              {journal.isPending && <JournalSkeleton />}
               {journal.isError && <ApiErrorAlert error={journal.error} />}
               {journal.isError && (
                 <Button

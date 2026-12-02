@@ -12,7 +12,6 @@ import {
 } from '@/shared/api/query-session'
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
-import { Skeleton } from '@/shared/ui/skeleton'
 
 import { exactMoney } from './exact-money'
 import { JournalTable } from './journal'
@@ -23,6 +22,7 @@ import {
   moscowMinute,
   sessionHeaders,
 } from './journal-api'
+import { JournalSkeleton, TripsSkeleton } from './loading'
 import type { Account, Operation, Trip } from './model'
 import { useStoredFileDownload } from './stored-file-download'
 import { TripModeNotice, useTripMode } from './trip-mode'
@@ -115,7 +115,7 @@ export function ServerTrips({ owner, accounts, edit, openExpense, resource, mode
         </Button>
       </div>
     )
-  if (!query.data) return <Skeleton className="h-24 w-full" />
+  if (!query.data) return <TripsSkeleton />
   const trips = query.data.items
   return (
     <TripsPanel
@@ -160,7 +160,7 @@ function TripOperations({
     retry: false,
   })
   if (query.isError) return <ApiErrorAlert error={query.error} />
-  if (!query.data) return <Skeleton className="h-16 w-full" />
+  if (!query.data) return <JournalSkeleton />
   return (
     <>
       <JournalTable
