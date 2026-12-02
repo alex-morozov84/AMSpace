@@ -45,7 +45,7 @@ import {
 } from './journal-api'
 import { FinanceLoading, JournalSkeleton, MetricsSkeleton } from './loading'
 import type { Kind, Operation } from './model'
-import { FinanceNavigation } from './navigation'
+import { FinanceHeader, FinanceNavigation, OperationsHeader } from './navigation'
 import { useFinanceOffline } from './offline-operations'
 import { OfflineSaveError, saveJournalEntry } from './save-journal-entry'
 import { ServerBalance } from './server-balance'
@@ -213,17 +213,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
         </div>
       )}
       <section className="space-y-4 max-sm:pb-[calc(8rem+env(safe-area-inset-bottom))]">
-        <header className="flex flex-wrap items-center justify-between gap-3 max-sm:hidden">
-          <h1 className="text-3xl font-semibold tracking-tight">{t('title')}</h1>
-          <div className="ms-auto flex gap-2">
-            <Button className="finance-preview-action max-sm:h-12" onClick={() => open('expense')}>
-              {t('expense')}
-            </Button>
-            <Button variant="outline" className="max-sm:h-12" onClick={() => open('income')}>
-              {t('income')}
-            </Button>
-          </div>
-        </header>
+        <FinanceHeader expense={() => open('expense')} income={() => open('income')} />
         {mode.notice}
         <Tabs defaultValue="operations" className="gap-4">
           <FinanceNavigation add={() => open('expense')} />
@@ -232,21 +222,10 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
             {totalsQuery.isPending && <MetricsSkeleton />}
             {totalsQuery.data && <Metrics exact={totalsQuery.data} />}
             <Card className="p-4 sm:p-6">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-lg font-semibold">{t('operations')}</h2>
-                <div className="flex flex-wrap justify-end gap-2">
-                  <Button variant="outline" onClick={() => setFilters(currentJournalFilters())}>
-                    {t('resetFilters')}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    disabled={!totalsQuery.data}
-                    onClick={() => setExporting(true)}
-                  >
-                    {t('export')}
-                  </Button>
-                </div>
-              </div>
+              <OperationsHeader
+                reset={() => setFilters(currentJournalFilters())}
+                download={totalsQuery.data ? () => setExporting(true) : undefined}
+              />
               {filterOptions.isError && <ApiErrorAlert error={filterOptions.error} />}
               <FilterBar
                 rows={rows}

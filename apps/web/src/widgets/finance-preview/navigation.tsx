@@ -13,7 +13,7 @@ const tabs = [
 
 export type FinancePanel = (typeof tabs)[number][0]
 
-export function FinanceNavigation({ add }: { add: () => void }) {
+export function FinanceNavigation({ add }: { add?: () => void }) {
   const t = useTranslations('financePreview')
 
   return (
@@ -26,6 +26,7 @@ export function FinanceNavigation({ add }: { add: () => void }) {
           <TabsTrigger
             key={value}
             value={value}
+            disabled={!add}
             className="max-sm:grid max-sm:h-12 max-sm:place-items-center"
           >
             <Icon aria-hidden="true" className="size-5 sm:hidden" />
@@ -38,10 +39,53 @@ export function FinanceNavigation({ add }: { add: () => void }) {
         size="icon"
         type="button"
         aria-label={t('addOperation')}
+        disabled={!add}
         onClick={add}
       >
         <PlusIcon aria-hidden="true" className="size-6" />
       </Button>
     </>
+  )
+}
+
+export function FinanceHeader({ expense, income }: { expense?: () => void; income?: () => void }) {
+  const t = useTranslations('financePreview')
+
+  return (
+    <header className="flex flex-wrap items-center justify-between gap-3 max-sm:hidden">
+      <h1 className="text-3xl font-semibold tracking-tight">{t('title')}</h1>
+      <div className="ms-auto flex gap-2">
+        <Button className="finance-preview-action" disabled={!expense} onClick={expense}>
+          {t('expense')}
+        </Button>
+        <Button variant="outline" disabled={!income} onClick={income}>
+          {t('income')}
+        </Button>
+      </div>
+    </header>
+  )
+}
+
+export function OperationsHeader({
+  reset,
+  download,
+}: {
+  reset?: () => void
+  download?: () => void
+}) {
+  const t = useTranslations('financePreview')
+
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <h2 className="text-lg font-semibold">{t('operations')}</h2>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button variant="outline" disabled={!reset} onClick={reset}>
+          {t('resetFilters')}
+        </Button>
+        <Button variant="outline" disabled={!download} onClick={download}>
+          {t('export')}
+        </Button>
+      </div>
+    </div>
   )
 }

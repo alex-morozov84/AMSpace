@@ -7,11 +7,11 @@ import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
 import { DataTableSurface } from '@/shared/ui/data-table-surface'
 import { Empty, EmptyHeader, EmptyTitle } from '@/shared/ui/empty'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/ui/table'
+import { Table, TableBody, TableCell, TableRow } from '@/shared/ui/table'
 import { Timestamp } from '@/shared/ui/timestamp'
 
 import { exactMoney } from './exact-money'
-import { journalSurface } from './loading'
+import { JournalColumnHeadings, journalSurface } from './loading'
 import { type Account, money, numericDate, type Operation, totals, type Trip } from './model'
 
 type TableProps = {
@@ -102,15 +102,7 @@ export function JournalTable({
   return (
     <DataTableSurface className={inset ? undefined : journalSurface}>
       <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t('date')}</TableHead>
-            <TableHead>{t('operation')}</TableHead>
-            <TableHead className="hidden md:table-cell">{t('account')}</TableHead>
-            <TableHead className="hidden md:table-cell">{t('files')}</TableHead>
-            <TableHead className="text-end">{t('sum')}</TableHead>
-          </TableRow>
-        </TableHeader>
+        <JournalColumnHeadings />
         <TableBody>
           {entries.map(({ row, key, trip }) =>
             key && trip ? (
