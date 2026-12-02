@@ -56,16 +56,31 @@ import { ServerTrips, tripsKey, useServerTripMode, useServerTrips } from './serv
 import { StoredAttachments } from './stored-attachments'
 import { useStoredFileDownload } from './stored-file-download'
 
+function useRetryWaiting(error: unknown, updatedAt: number) {
+  const wait = getRetryAfterMs(error) ?? 0
+  const retryAt = wait > 0 ? updatedAt + wait : 0
+  const [readyAt, setReadyAt] = useState(0)
+  useEffect(() => {
+    if (!retryAt) return
+    let timer: ReturnType<typeof setTimeout>
+    function tick() {
+      const remaining = retryAt - Date.now()
+      if (remaining <= 0) {
+        setReadyAt(retryAt)
+        return
+      }
+      timer = setTimeout(tick, Math.min(remaining, 2_147_483_647))
+    }
+    timer = setTimeout(tick, 0)
+    return () => clearTimeout(timer)
+  }, [retryAt])
+  return readyAt < retryAt
+}
+
 export function FinanceJournal() {
   const t = useTranslations('financePreview')
   const me = useCurrentUser()
-  const retryAt = me.errorUpdatedAt + (getRetryAfterMs(me.error) ?? 0)
-  const [readyAt, setReadyAt] = useState(0)
-  useEffect(() => {
-    const delay = Math.max(0, retryAt - Date.now())
-    const timer = setTimeout(() => setReadyAt(retryAt), delay)
-    return () => clearTimeout(timer)
-  }, [retryAt])
+  const retryWaiting = useRetryWaiting(me.error, me.errorUpdatedAt)
   const owner = queryOwner(me.data)
   if (owner) return <OwnedJournal key={owner.contextSession} owner={owner} />
   if (me.isPending || me.isFetching) return <FinanceLoading />
@@ -74,7 +89,7 @@ export function FinanceJournal() {
       <ApiErrorAlert
         error={me.error ?? new ClientStateError(ClientErrorCode.AUTH_CONTINUATION_CHANGED)}
       />
-      <Button variant="outline" disabled={readyAt < retryAt} onClick={() => void me.refetch()}>
+      <Button variant="outline" disabled={retryWaiting} onClick={() => void me.refetch()}>
         {t('retryJournal')}
       </Button>
     </div>
@@ -114,6 +129,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
     queryFn: ({ pageParam, signal }) => listOperations(owner, pageParam, signal, search),
     getNextPageParam: (last) => last.next,
   })
+  const journalRetryWaiting = useRetryWaiting(journal.error, journal.errorUpdatedAt)
   const balanceResource = useQuery({
     queryKey: [...financeKey(owner), 'balances'],
     queryFn: ({ signal }) => loadBalances(owner, signal),
@@ -247,6 +263,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
                 <Button
                   variant="outline"
                   className="self-start"
+                  disabled={journalRetryWaiting || journal.isFetching}
                   onClick={() => void journal.refetch()}
                 >
                   {t('retryJournal')}
