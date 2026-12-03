@@ -182,7 +182,8 @@ no cookie and a non-empty unverified cookie during vault unavailability.
 Copied product/staff cookies do not become Console authority.
 
 **What to watch in the web server.** It logs `Vault Redis client generation replaced` with the reason,
-`Vault Redis alert` (with the same alert names as the API list below; lines that start with `Vault Redis` come from the web server, lines that start with `Auth Redis` from the API) and `Vault Redis client error`. It exports no metric for this connection and
+`Vault Redis alert` (with the same alert names as the API list below; lines that start with `Vault Redis` come from the web server, lines that start with `Auth Redis` from the API) and `Vault Redis client error` with an allowlisted transport or lifecycle code,
+or `unknown`. It exports no metric for this connection and
 installs no shutdown hook for it. The heartbeat check is a diagnostic, not a defense against
 arbitrary stream corruption.
 

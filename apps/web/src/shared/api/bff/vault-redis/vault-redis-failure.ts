@@ -40,6 +40,16 @@ const TRANSPORT_CODES = new Set([
 const OPERATIONAL_REPLY = /^(LOADING|BUSY|MASTERDOWN|TRYAGAIN|CLUSTERDOWN|OOM)\b/
 const MAX_CAUSE_DEPTH = 4
 
+/** Return a bounded diagnostic label without copying the error message or stack. */
+export function vaultRedisClientErrorCode(error: unknown, depth = 0): string {
+  if (depth > MAX_CAUSE_DEPTH || !(error instanceof Error)) return 'unknown'
+  const code = (error as { code?: unknown }).code
+  if (typeof code === 'string' && TRANSPORT_CODES.has(code)) return code
+  const lifecycle = LIFECYCLE_ERRORS.find((type) => error instanceof type)
+  if (lifecycle) return lifecycle.name
+  return vaultRedisClientErrorCode(error.cause, depth + 1)
+}
+
 /**
  * True only when the failure proves Redis is unavailable, slow or saturated. Programming and
  * schema errors (`TypeError`, `WRONGTYPE`, script errors, any other server reply) return false,
