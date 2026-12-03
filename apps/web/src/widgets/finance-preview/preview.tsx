@@ -153,6 +153,7 @@ export function FinancePreview() {
         className="space-y-4 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:pb-20"
         lang={locale}
       >
+        <h1 className="sr-only">{t('title')}</h1>
         {tripNotice}
         <Tabs className="gap-4" value={panel} onValueChange={setPanel}>
           <FinanceNavigation add={() => open('expense')} />
