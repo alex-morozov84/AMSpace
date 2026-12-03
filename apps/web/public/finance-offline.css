@@ -34,19 +34,6 @@ ul:empty {
   clip-path: inset(50%);
 }
 
-.quick-entry {
-  display: grid;
-  align-content: center;
-  gap: 0.75rem;
-  min-height: 65dvh;
-  padding-top: 3rem;
-  width: min(100%, 18rem);
-  margin: auto;
-}
-.quick-entry[hidden] {
-  display: none;
-}
-
 button,
 input {
   box-sizing: border-box;
@@ -69,21 +56,6 @@ button,
   color: var(--accent-foreground);
   border-color: transparent;
 }
-.quick-button {
-  min-height: 4rem;
-  font-size: 1.125rem;
-  font-weight: 500;
-}
-.menu {
-  display: grid;
-  min-height: 2.75rem;
-  place-items: center;
-  color: inherit;
-  text-decoration: none;
-  font-size: 0.875rem;
-  font-weight: 500;
-}
-
 dialog {
   box-sizing: border-box;
   width: min(calc(100% - 2rem), 32rem);
@@ -109,10 +81,12 @@ header {
   justify-content: space-between;
   gap: 0.75rem;
 }
-h2 {
-  margin: 0;
-  font-size: 1.125rem;
-  font-weight: 600;
+#operation-title {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 footer {
   border-top: 1px solid var(--border);
@@ -200,7 +174,7 @@ input[name='amount'] {
 }
 .toast {
   position: fixed;
-  inset: auto 1rem 1rem;
+  inset: auto 1rem calc(8.75rem + env(safe-area-inset-bottom));
   width: fit-content;
   max-width: calc(100% - 2rem);
   margin: auto;
@@ -210,61 +184,38 @@ input[name='amount'] {
   padding: 0.75rem 1rem;
 }
 
-.floating-add,
-.kind-switch {
-  display: none;
+.floating-add {
+  position: fixed;
+  right: 1rem;
+  bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 1rem;
+  font-size: 1.5rem;
+  line-height: 1;
+  box-shadow: 0 10px 15px rgb(0 0 0 / 15%);
 }
-
-@media (width < 40rem) {
-  .quick-entry {
-    min-height: 0;
-    padding: 0;
-  }
-  .quick-entry .menu,
-  .quick-entry .quick-button {
-    display: none;
-  }
-  .floating-add {
-    position: fixed;
-    right: 1rem;
-    bottom: calc(4.5rem + env(safe-area-inset-bottom));
-    display: grid;
-    place-items: center;
-    width: 3.5rem;
-    height: 3.5rem;
-    border-radius: 1rem;
-    font-size: 1.5rem;
-    line-height: 1;
-    box-shadow: 0 10px 15px rgb(0 0 0 / 15%);
-  }
-  .toast {
-    bottom: calc(8.75rem + env(safe-area-inset-bottom));
-  }
-  #operation-title {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .kind-switch {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    flex: 1;
-    gap: 0.25rem;
-    padding: 0.25rem;
-    border-radius: 0.625rem;
-    background: var(--background);
-  }
-  .kind-switch button {
-    min-height: 2.5rem;
-    border-color: transparent;
-    background: transparent;
-    font-size: 0.875rem;
-    font-weight: 500;
-  }
-  .kind-switch button[aria-pressed='true'] {
-    background: var(--accent);
-    color: var(--accent-foreground);
-  }
+.floating-add:not([hidden]) {
+  display: grid;
+  place-items: center;
+}
+.kind-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex: 1;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 0.625rem;
+  background: var(--background);
+}
+.kind-switch button {
+  min-height: 2.5rem;
+  border-color: transparent;
+  background: transparent;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.kind-switch button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-foreground);
 }

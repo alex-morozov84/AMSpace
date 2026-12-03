@@ -54,7 +54,6 @@ import { asOperationFilters, currentJournalFilters, filterCategories } from './s
 import { MonthOperations, ServerReports } from './server-reports'
 import { ServerTrips, tripsKey, useServerTripMode, useServerTrips } from './server-trips'
 import { StoredAttachments } from './stored-attachments'
-import { useStoredFileDownload } from './stored-file-download'
 import { useFinancePanel } from './use-finance-panel'
 
 function useRetryWaiting(error: unknown, updatedAt: number) {
@@ -101,7 +100,6 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
   const t = useTranslations('financePreview')
   const client = useQueryClient()
   const offline = useFinanceOffline(owner)
-  const openStoredFile = useStoredFileDownload(owner)
   const [panel, setPanel] = useFinancePanel()
   const [editor, setEditor] = useState<EditorState>()
   const catalog = useFinanceCatalog(owner, Boolean(editor))
@@ -254,7 +252,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
                   trips={trips}
                   group={Boolean(groups.data)}
                   tripGroups={groups.data?.trips}
-                  openStoredFile={openStoredFile}
+                  attachmentOwner={owner}
                   tripDetail={(trip, month) => (
                     <MonthOperations
                       owner={owner}

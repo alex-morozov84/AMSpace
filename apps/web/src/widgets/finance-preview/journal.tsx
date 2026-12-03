@@ -1,8 +1,9 @@
 import { useId, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
-import type { FinanceAttachmentInfo, FinanceTripMonth } from '@amcore/shared'
-import { ChevronDownIcon, PaperclipIcon } from 'lucide-react'
+import type { FinanceTripMonth } from '@amcore/shared'
+import { ChevronDownIcon, LinkIcon, PaperclipIcon } from 'lucide-react'
 
+import type { QueryOwner } from '@/shared/api/query-session'
 import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
 import { DataTableSurface } from '@/shared/ui/data-table-surface'
@@ -20,7 +21,7 @@ type TableProps = {
   accounts: Account[]
   trips: Trip[]
   edit: (row: Operation) => void
-  openStoredFile?: (row: Operation, attachment: FinanceAttachmentInfo) => void
+  attachmentOwner?: QueryOwner
   group?: boolean
   tripGroups?: FinanceTripMonth[]
   tripDetail?: (trip: Trip, month: string) => React.ReactNode
@@ -70,7 +71,7 @@ export function JournalTable({
   trips,
   edit,
   group,
-  openStoredFile,
+  attachmentOwner,
   tripGroups,
   tripDetail,
   inset,
@@ -116,7 +117,7 @@ export function JournalTable({
                   ({ month, tripId }) => month === row.at.slice(0, 7) && tripId === trip.id
                 )}
                 detail={tripDetail}
-                openStoredFile={openStoredFile}
+                attachmentOwner={attachmentOwner}
                 accounts={accounts}
                 trips={trips}
                 edit={edit}
@@ -127,7 +128,7 @@ export function JournalTable({
                 row={row}
                 accounts={accounts}
                 edit={edit}
-                openStoredFile={openStoredFile}
+                attachmentOwner={attachmentOwner}
               />
             )
           )}
@@ -146,7 +147,7 @@ function TripRows({
   month,
   summary,
   detail,
-  openStoredFile,
+  attachmentOwner,
 }: TableProps & {
   trip: Trip
   month: string
@@ -229,7 +230,7 @@ function TripRows({
                     trips={trips}
                     edit={edit}
                     inset
-                    openStoredFile={openStoredFile}
+                    attachmentOwner={attachmentOwner}
                   />
                 )}
               </div>
@@ -245,8 +246,8 @@ function OperationRow({
   row,
   accounts,
   edit,
-  openStoredFile,
-}: Pick<TableProps, 'accounts' | 'edit' | 'openStoredFile'> & { row: Operation }) {
+  attachmentOwner,
+}: Pick<TableProps, 'accounts' | 'edit' | 'attachmentOwner'> & { row: Operation }) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
   const title = row.merchant?.value || row.description || row.category?.value
@@ -280,13 +281,22 @@ function OperationRow({
               {row.files.length + (row.storedFiles?.length ?? 0)}
             </span>
           )}
+          {!!row.receiptLinks?.length && (
+            <span className="inline-flex items-center gap-0.5 md:hidden">
+              <LinkIcon aria-hidden="true" className="size-3" />
+              <span aria-hidden="true">{row.receiptLinks.length}</span>
+              <span className="sr-only">
+                {t('receiptLinkCount', { count: row.receiptLinks.length })}
+              </span>
+            </span>
+          )}
         </Button>
       </TableCell>
       <TableCell className="hidden md:table-cell">
         {accounts.find((account) => account.id === row.account)?.name ?? '-'}
       </TableCell>
       <TableCell className="hidden max-w-40 whitespace-normal md:table-cell">
-        <JournalFiles row={row} openStoredFile={openStoredFile} />
+        <JournalFiles row={row} attachmentOwner={attachmentOwner} />
       </TableCell>
       <TableCell
         className={

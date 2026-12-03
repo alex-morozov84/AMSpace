@@ -60,6 +60,7 @@ export function StoredAttachments({
         <StoredAttachmentCard
           key={file.id}
           file={file}
+          files={query.data.items}
           owner={owner}
           operationId={operationId}
           remove={() => {

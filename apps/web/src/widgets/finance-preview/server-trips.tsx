@@ -24,7 +24,6 @@ import {
 } from './journal-api'
 import { JournalSkeleton, TripsSkeleton } from './loading'
 import type { Account, Operation, Trip } from './model'
-import { useStoredFileDownload } from './stored-file-download'
 import { TripModeNotice, useTripMode } from './trip-mode'
 import { TripsPanel } from './trips'
 
@@ -149,7 +148,6 @@ function TripOperations({
   accounts: Account[]
 }) {
   const t = useTranslations('financePreview')
-  const openStoredFile = useStoredFileDownload(owner)
   const query = useInfiniteQuery({
     queryKey: [...tripsKey(owner), 'operations', trip.id],
     initialPageParam: null as FinanceOperationList['next'],
@@ -165,7 +163,7 @@ function TripOperations({
         rows={query.data.pages.flatMap(({ items }) => items.map(asJournalRow))}
         accounts={accounts}
         trips={[trip]}
-        openStoredFile={openStoredFile}
+        attachmentOwner={owner}
         edit={edit}
       />
       {query.hasNextPage && (

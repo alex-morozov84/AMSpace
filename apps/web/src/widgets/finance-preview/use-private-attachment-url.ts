@@ -33,11 +33,11 @@ export function usePrivateAttachmentUrl(
     setError(undefined)
   }
 
-  function load() {
+  function load(id = attachmentId) {
     clear()
     const controller = new AbortController()
     request.current = controller
-    void downloadAttachment(owner, operationId, attachmentId, controller.signal).then(
+    void downloadAttachment(owner, operationId, id, controller.signal).then(
       (blob) => {
         if (controller.signal.aborted) return
         objectUrl.current = URL.createObjectURL(blob)

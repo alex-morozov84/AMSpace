@@ -33,12 +33,7 @@ export function renderFinanceOffline(
     data-invalid-amount="${t('invalidAmount')}" data-invalid-files="${t('privateFileHint')}"
     data-failed="${t('offlineLocalError')}" data-remove="${t('delete')}">
     <h1 class="visually-hidden">${t('offlineTitle')}</h1>
-    <div class="quick-entry" hidden>
-      <a class="menu" href="${escape(prefix)}/apps/finance">${t('journal')}</a>
-      <button class="quick-button" type="button" data-kind="income">${t('income')}</button>
-      <button class="quick-button primary" type="button" data-kind="expense">${t('expense')}</button>
-      <button class="floating-add primary" type="button" aria-label="${t('addOperation')}">+</button>
-    </div>
+    <button class="floating-add primary" type="button" aria-label="${t('addOperation')}" hidden>+</button>
     <p class="notice" role="alert"></p>
     <p class="toast" role="status"></p>
     <dialog aria-labelledby="operation-title">

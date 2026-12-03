@@ -2,7 +2,8 @@ importScripts('/finance-offline-db.js')
 
 const VERSIONED_CACHE_NAME = /^amcore-v[0-9]+$/u
 const CACHE_NAME = 'amcore-v8'
-const FINANCE_CACHE_NAME = 'amspace-finance-offline-v1'
+const FINANCE_CACHE_NAME = 'amspace-finance-offline-v2'
+const OLD_FINANCE_CACHE_NAME = 'amspace-finance-offline-v1'
 
 // Assets to cache on install
 const STATIC_ASSETS = ['/icons/icon-192x192.png', '/icons/icon-512x512.png']
@@ -42,7 +43,11 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames
-          .filter((name) => VERSIONED_CACHE_NAME.test(name) && name !== CACHE_NAME)
+          .filter(
+            (name) =>
+              name === OLD_FINANCE_CACHE_NAME ||
+              (VERSIONED_CACHE_NAME.test(name) && name !== CACHE_NAME)
+          )
           .map((name) => caches.delete(name))
       )
     })

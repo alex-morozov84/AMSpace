@@ -21,7 +21,6 @@ import { JournalSkeleton, ReportSkeleton } from './loading'
 import type { Account, Operation, Trip } from './model'
 import { MonthlyReport } from './reports'
 import { asOperationFilters, currentJournalFilters, filterCategories } from './server-filters'
-import { useStoredFileDownload } from './stored-file-download'
 
 type Props = {
   owner: QueryOwner
@@ -103,7 +102,6 @@ export function MonthOperations({
   tripGroups,
 }: Props & { filters: Filters; month: string; tripId?: string; tripGroups?: FinanceTripMonth[] }) {
   const t = useTranslations('financePreview')
-  const openStoredFile = useStoredFileDownload(owner)
   const bounds = monthInterval(month)
   const from =
     filters.interval.from && filters.interval.from > bounds.from!
@@ -131,7 +129,7 @@ export function MonthOperations({
         group={!tripId && Boolean(tripGroups)}
         tripGroups={tripGroups}
         inset={Boolean(tripId)}
-        openStoredFile={openStoredFile}
+        attachmentOwner={owner}
         tripDetail={(trip) => (
           <MonthOperations
             owner={owner}
