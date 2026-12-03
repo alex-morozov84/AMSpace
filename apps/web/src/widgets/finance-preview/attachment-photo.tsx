@@ -61,7 +61,14 @@ export function AttachmentPhoto({
           index={index}
           carousel={{ finite: true, preload: 1, imageFit: 'contain', spacing: '8%' }}
           animation={{ swipe: 320, navigation: 280 }}
-          labels={{ Previous: t('previousPhoto'), Next: t('nextPhoto') }}
+          labels={{
+            Previous: t('previousPhoto'),
+            Next: t('nextPhoto'),
+            Carousel: t('photoCarousel'),
+            'Photo gallery': t('photoGallery'),
+            Slide: t('photoSlide'),
+            '{index} of {total}': t('photoPosition', { index: '{index}', total: '{total}' }),
+          }}
           controller={{ closeOnEscape: false, touchAction: 'none' }}
           zoom={{
             ref: controls,

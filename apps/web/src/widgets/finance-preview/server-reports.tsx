@@ -8,19 +8,14 @@ import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
 
-import { FilterBar, type Filters, monthInterval } from './filters'
+import { type Filters, monthInterval } from './filters'
 import { JournalTable } from './journal'
-import {
-  asJournalRow,
-  financeKey,
-  listOperations,
-  loadMonthlyReport,
-  moscowMinute,
-} from './journal-api'
+import { asJournalRow, financeKey, listOperations, loadMonthlyReport } from './journal-api'
 import { JournalSkeleton, ReportSkeleton } from './loading'
 import type { Account, Operation, Trip } from './model'
+import { defaultReportFilters, ReportControls } from './report-controls'
 import { MonthlyReport } from './reports'
-import { asOperationFilters, currentJournalFilters, filterCategories } from './server-filters'
+import { asOperationFilters, filterCategories } from './server-filters'
 
 type Props = {
   owner: QueryOwner
@@ -36,16 +31,7 @@ export function ServerReports({
   edit,
   options,
 }: Props & { options?: FinanceFilterOptions }) {
-  const t = useTranslations('financePreview')
-  const [filters, setFilters] = useState<Filters>(() => {
-    const year = moscowMinute(new Date()).slice(0, 4)
-    return {
-      ...currentJournalFilters(),
-      period: year,
-      interval: { from: year + '-01-01', to: year + '-12-31' },
-      kind: 'expense',
-    }
-  })
+  const [filters, setFilters] = useState(defaultReportFilters)
   const search = asOperationFilters(filters)
   const report = useQuery({
     queryKey: [...financeKey(owner), 'operations', 'monthly', search],
@@ -53,16 +39,12 @@ export function ServerReports({
   })
   return (
     <Card className="p-4 sm:p-6">
-      <h2 className="text-lg font-semibold">{t('monthly')}</h2>
-      <FilterBar
-        rows={[]}
-        accounts={accounts}
+      <ReportControls
         value={filters}
         change={setFilters}
-        currentMonth={moscowMinute(new Date()).slice(0, 7)}
-        availableCategories={filterCategories(options, filters.kind)}
+        accounts={accounts}
         trips={trips}
-        report
+        availableCategories={filterCategories(options, filters.kind)}
       />
       {report.isError && <ApiErrorAlert error={report.error} />}
       {report.isPending && <ReportSkeleton />}

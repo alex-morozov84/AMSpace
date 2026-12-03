@@ -22,6 +22,7 @@ import { toast } from '@/shared/ui/toast'
 import { DateField } from './date-fields'
 import { JournalTable } from './journal'
 import { money, totals, type Trip, tripDates, tripLabel } from './model'
+import { TripListHeader } from './trip-list-header'
 
 type Props = Omit<ComponentProps<typeof JournalTable>, 'group'> & {
   addTrip: (trip: Trip) => void | Promise<void>
@@ -103,12 +104,7 @@ export function TripsPanel({
         </>
       ) : (
         <>
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-lg font-semibold">{t('trips')}</h2>
-            <Button className="finance-preview-action" onClick={() => setCreating(true)}>
-              {t('newTrip')}
-            </Button>
-          </div>
+          <TripListHeader create={() => setCreating(true)} />
           <div className="grid gap-2">
             {[...trips]
               .sort((a, b) => b.start.localeCompare(a.start))

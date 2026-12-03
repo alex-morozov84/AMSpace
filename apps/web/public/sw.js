@@ -21,6 +21,12 @@ const OFFLINE_ACTIONS = new Set([
   'logout',
 ])
 
+function cacheFinanceShell(cache, shell) {
+  return cache.addAll(
+    [shell, ...OFFLINE_ASSETS].map((path) => new Request(path, { cache: 'reload' }))
+  )
+}
+
 // Install event - cache static assets
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -29,7 +35,7 @@ self.addEventListener('install', (event) => {
       const shell = await self.financeOfflineDb.shell()
       if (shell) {
         const financeCache = await caches.open(FINANCE_CACHE_NAME)
-        await financeCache.addAll([shell, ...OFFLINE_ASSETS])
+        await cacheFinanceShell(financeCache, shell)
       }
       await cache.addAll(STATIC_ASSETS)
       await self.skipWaiting()
@@ -40,8 +46,9 @@ self.addEventListener('install', (event) => {
 // Activate event - clean old caches
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((cacheNames) => {
-      return Promise.all(
+    (async () => {
+      const cacheNames = await caches.keys()
+      await Promise.all(
         cacheNames
           .filter(
             (name) =>
@@ -50,9 +57,9 @@ self.addEventListener('activate', (event) => {
           )
           .map((name) => caches.delete(name))
       )
-    })
+      await self.clients.claim()
+    })()
   )
-  self.clients.claim()
 })
 
 async function warmFinanceShell(client) {
@@ -61,7 +68,7 @@ async function warmFinanceShell(client) {
   const shell = match[1] + '/finance-offline'
   const cache = await caches.open(FINANCE_CACHE_NAME)
   const cached = await Promise.all([shell, ...OFFLINE_ASSETS].map((path) => cache.match(path)))
-  if (!cached.every(Boolean)) await cache.addAll([shell, ...OFFLINE_ASSETS])
+  if (!cached.every(Boolean)) await cacheFinanceShell(cache, shell)
   return shell
 }
 

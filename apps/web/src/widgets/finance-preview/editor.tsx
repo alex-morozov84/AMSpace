@@ -399,6 +399,7 @@ export function OperationEditor({
         {pendingFile && (
           <ConfirmDialog
             open
+            backdrop={{ forceRender: true }}
             onOpenChange={(open) => {
               if (!open) setPendingFile(undefined)
             }}

@@ -213,6 +213,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
         </div>
       )}
       <section className="space-y-4 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:pb-20">
+        <h1 className="sr-only">{t('title')}</h1>
         {mode.notice}
         <Tabs value={panel} onValueChange={setPanel} className="gap-4">
           <FinanceNavigation add={() => open('expense')} />

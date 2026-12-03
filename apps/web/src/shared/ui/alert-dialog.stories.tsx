@@ -14,6 +14,7 @@ import {
   AlertDialogTrigger,
 } from './alert-dialog'
 import { Button } from './button'
+import { Dialog, DialogContent, DialogTitle } from './dialog'
 
 const meta = {
   title: 'shared/ui/AlertDialog',
@@ -97,4 +98,38 @@ export const Small: Story = {
       </AlertDialogContent>
     </AlertDialog>
   ),
+}
+
+export const NestedBackdrop: Story = {
+  render: () => (
+    <Dialog defaultOpen>
+      <DialogContent closeLabel="Close editor">
+        <DialogTitle>Edit receipt</DialogTitle>
+        <AlertDialog>
+          <AlertDialogTrigger render={<Button />}>Remove attachment</AlertDialogTrigger>
+          <AlertDialogContent backdrop={{ forceRender: true }}>
+            <AlertDialogTitle>Remove attachment?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The attachment will be removed from this edit.
+            </AlertDialogDescription>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+          </AlertDialogContent>
+        </AlertDialog>
+      </DialogContent>
+    </Dialog>
+  ),
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const editor = await body.findByRole('dialog', { name: 'Edit receipt' })
+    await userEvent.click(within(editor).getByRole('button', { name: 'Remove attachment' }))
+    const confirmation = await body.findByRole('alertdialog')
+    await waitFor(() =>
+      expect(
+        canvasElement.ownerDocument.querySelector('[data-slot="alert-dialog-overlay"]')
+      ).toBeVisible()
+    )
+    await userEvent.click(within(confirmation).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(confirmation).not.toBeInTheDocument())
+    await expect(editor).toBeVisible()
+  },
 }

@@ -9,7 +9,9 @@ import { Tabs, TabsContent } from '@/shared/ui/tabs'
 import { BalanceSkeleton } from './balance-loading'
 import { JournalToolbar } from './journal-toolbar'
 import { FinanceNavigation } from './navigation'
+import { defaultReportFilters, ReportControls } from './report-controls'
 import { currentJournalFilters } from './server-filters'
+import { TripListHeader } from './trip-list-header'
 import { useFinancePanel } from './use-finance-panel'
 
 export const journalSurface =
@@ -102,6 +104,7 @@ export function FinanceLoading() {
           </TabsContent>
           <TabsContent value="reports" aria-busy="true">
             <Card className="p-4 sm:p-6">
+              <ReportControls value={defaultReportFilters()} />
               <ReportSkeleton />
             </Card>
           </TabsContent>
@@ -116,12 +119,9 @@ export function FinanceLoading() {
 
 export function TripsSkeleton() {
   return (
-    <Card aria-hidden="true" className="p-4 sm:p-6">
-      <div className="flex items-center justify-between gap-2">
-        <Skeleton className="h-7 w-24" />
-        <Skeleton className="h-8 w-28" />
-      </div>
-      <div className="grid gap-2">
+    <Card className="p-4 sm:p-6">
+      <TripListHeader />
+      <div aria-hidden="true" className="grid gap-2">
         {rows.map((row) => (
           <div
             key={row}
