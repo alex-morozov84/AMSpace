@@ -117,23 +117,31 @@ describe('finance preview forms', () => {
       instant: '2026-12-01T10:00:12.123Z',
       balances: { cash: 10000 },
     }
-    const second = { ...first, id: 'second', instant: '2026-12-01T10:00:37.456Z' }
+    const second = {
+      ...first,
+      id: 'second',
+      instant: '2026-12-01T10:00:37.456Z',
+      balances: { cash: 4000 },
+    }
+    const third = { ...first, id: 'third', instant: '2026-12-01T10:00:58.000Z' }
     renderRussian(
       <SnapshotEditor
-        point={first}
-        points={[first, second]}
+        point={third}
+        points={[first, third, second]}
         accounts={[{ id: 'cash', name: 'Cash' }]}
         close={vi.fn()}
         save={save}
       />
     )
+    const previous = screen.getByRole('textbox', { name: 'Cash / ' + t.sum })
+    expect(previous.getAttribute('placeholder')).toMatch(/^40\s*₽$/)
     expect(screen.getByRole('button', { name: t.save })).toBeDisabled()
     fireEvent.change(screen.getByRole('textbox', { name: t.note }), {
       target: { value: 'Новый комментарий' },
     })
     fireEvent.click(screen.getByRole('button', { name: t.save }))
     await vi.waitFor(() =>
-      expect(save).toHaveBeenCalledWith({ ...first, note: 'Новый комментарий' })
+      expect(save).toHaveBeenCalledWith({ ...third, note: 'Новый комментарий' })
     )
   })
 
@@ -157,7 +165,7 @@ describe('finance preview forms', () => {
       })
     fill('Карта', '100')
     fill('Вклад', '200')
-    expect(screen.getByRole('button', { name: /Яндекс/ })).toHaveTextContent(/300/)
+    expect(screen.getByRole('button', { name: /Яндекс/ })).toHaveTextContent('300')
     expect(screen.getByText(/^Введено: 300/)).toBeVisible()
     fill('Наличные', '20')
     expect(screen.getByText(/^Всего: 320/)).toBeVisible()

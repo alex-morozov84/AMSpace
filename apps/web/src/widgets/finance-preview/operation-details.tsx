@@ -8,6 +8,7 @@ import { Drawer, DrawerContent, DrawerTitle } from '@/shared/ui/drawer'
 import { Sheet, SheetContent, SheetTitle } from '@/shared/ui/sheet'
 import { Timestamp } from '@/shared/ui/timestamp'
 
+import { moscowInstant } from './journal-api'
 import { JournalFiles } from './journal-files'
 import { type Account, money, type Operation, type Trip } from './model'
 import { useCloseRequest } from './use-close-request'
@@ -80,7 +81,11 @@ export function OperationDetails({
             {money(row.amount, locale)}
           </div>
           <div className="text-sm text-muted-foreground">
-            <Timestamp value={row.at + 'Z'} timeZone="UTC" variant="inline" />
+            <Timestamp
+              value={row.instant ?? moscowInstant(row.at)}
+              timeZone="Europe/Moscow"
+              variant="inline"
+            />
           </div>
         </div>
       </header>

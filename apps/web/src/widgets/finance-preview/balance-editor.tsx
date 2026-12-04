@@ -70,10 +70,22 @@ export function SnapshotEditor({
   })
   const { isDirty, isSubmitting } = useFormState({ control: form.control })
   const at = useWatch({ control: form.control, name: 'at' })
-  const previousBalances = points.reduce<Point | undefined>((previous, item) => {
-    if (item.id === point?.id || item.at >= at) return previous
-    return !previous || item.at > previous.at ? item : previous
-  }, undefined)?.balances
+  const selectedInstant = at === point?.at ? point?.instant : undefined
+  const cutoff = selectedInstant
+    ? Date.parse(selectedInstant)
+    : pointSchema.shape.at.safeParse(at).success
+      ? Date.parse(moscowInstant(at))
+      : NaN
+  let mostRecent = -Infinity
+  let previousBalances: Point['balances'] | undefined
+  for (const item of points) {
+    if (item.id === point?.id) continue
+    const instant = Date.parse(item.instant ?? moscowInstant(item.at))
+    if (instant > mostRecent && instant < cutoff) {
+      mostRecent = instant
+      previousBalances = item.balances
+    }
+  }
   const balances = Object.fromEntries(
     Object.entries(values).map(([key, value]) => [key, amount(value)])
   )

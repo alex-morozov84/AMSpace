@@ -19,7 +19,7 @@ import { Table, TableBody, TableCell, TableRow } from '@/shared/ui/table'
 import { Timestamp } from '@/shared/ui/timestamp'
 
 import { exactMoney } from './exact-money'
-import { moscowMinute } from './journal-api'
+import { moscowInstant, moscowMinute } from './journal-api'
 import { JournalFiles } from './journal-files'
 import { JournalColumnHeadings, journalSurface } from './loading'
 import { type Account, money, numericDate, type Operation, totals, type Trip } from './model'
@@ -287,6 +287,7 @@ function OperationRow({
   const title = row.merchant?.value || row.description || row.category?.value || t(row.kind)
   const currentYear = moscowMinute(new Date()).slice(0, 4)
   const showYear = !row.at.startsWith(currentYear)
+  const occurredAt = row.instant ?? moscowInstant(row.at)
   const trigger = useRef<HTMLButtonElement>(null)
   return (
     <TableRow
@@ -306,7 +307,7 @@ function OperationRow({
       }}
     >
       <TableCell className="hidden text-sm md:table-cell">
-        <Timestamp value={row.at + 'Z'} timeZone="UTC" showYear={showYear} />
+        <Timestamp value={occurredAt} timeZone="Europe/Moscow" showYear={showYear} />
       </TableCell>
       <TableCell className="min-w-0 whitespace-normal">
         <Button
@@ -319,7 +320,12 @@ function OperationRow({
           onClick={showDetails}
         >
           <span className="text-xs font-semibold text-foreground md:hidden [&_time>span:last-child]:font-normal [&_time>span:last-child]:text-muted-foreground">
-            <Timestamp value={row.at + 'Z'} timeZone="UTC" variant="inline" showYear={showYear} />
+            <Timestamp
+              value={occurredAt}
+              timeZone="Europe/Moscow"
+              variant="inline"
+              showYear={showYear}
+            />
           </span>
           <span className="min-w-0 break-words">
             {title}
