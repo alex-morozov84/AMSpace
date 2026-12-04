@@ -20,6 +20,11 @@
   ],
   "coverage": [
     {
+      "route": "app:/apps",
+      "kind": "excluded",
+      "reason": "The application list requires an authenticated account with multiple grants. The AMSpace browser scenario covers application access."
+    },
+    {
       "route": "app:/apps/[app]",
       "kind": "excluded",
       "reason": "Application entry pages require an account with the selected application grant and are checked by the AMSpace browser scenario."
@@ -83,6 +88,11 @@
       "route": "app:/",
       "kind": "excluded",
       "reason": "Account-specific state requires a separate fixture; this initial audit does not measure this page."
+    },
+    {
+      "route": "app:/settings",
+      "kind": "excluded",
+      "reason": "The account settings page requires an authenticated account. Its profile and accessibility checks run in the real-stack browser suite."
     },
     {
       "route": "app:/settings/sessions",

@@ -6,7 +6,7 @@ import { expect, type Page, test } from '@playwright/test'
 import { emailMessages } from '../../../api/src/infrastructure/email/messages'
 import { directApi } from '../real-stack/credential-containment.helpers'
 import { postBrowserCredentials } from '../real-stack/helpers'
-import { isProductHome, messages, messagesForLocale, productPath } from '../shared/product-settings'
+import { messages, messagesForLocale, productPath } from '../shared/product-settings'
 import { activeTarget, guardedSql } from '../support/managed-target.mjs'
 import { resetBrowserProbeDomainBudget } from '../support/mfa-domain-fixture.mjs'
 import {
@@ -293,16 +293,13 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
     try {
       const page = await separate.newPage()
       await signIn(page, product, guestEmail)
-      await expect(page).toHaveURL(
-        (url) => url.origin === product && isProductHome(url, registrationLocale)
-      )
+      const soleAppUrl = product + productPath('/apps/numismatics', registrationLocale)
+      await expect(page).toHaveURL(soleAppUrl)
       await expect(page.locator('html')).toHaveAttribute('lang', registrationLocale)
       resetBrowserProbeDomainBudget()
       await expectStaffLoginDenied(page, staff, guestEmail)
       await page.goto(product + productPath('/', registrationLocale))
-      await expect(page).toHaveURL(
-        (url) => url.origin === product && isProductHome(url, registrationLocale)
-      )
+      await expect(page).toHaveURL(soleAppUrl)
       await expect(page.locator('html')).toHaveAttribute('lang', registrationLocale)
     } finally {
       await separate.close()
