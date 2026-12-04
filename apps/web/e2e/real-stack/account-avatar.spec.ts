@@ -137,15 +137,19 @@ test.describe('account menu and avatar', () => {
     await expect(page.getByRole('heading', { name: t.profile, exact: true })).toBeVisible()
   })
 
-  test('has no axe violations with the menu open or on the settings page', async ({ page }) => {
-    await prepareAndSignIn(page, uniqueEmail('avatar-axe'), { name: 'Avatar Axe' })
-    await page.getByLabel(t.menuLabel).click()
-    await expect(page.getByRole('menu')).toBeVisible()
-    await expectNoAxeViolations(page)
-    await page.keyboard.press('Escape')
-    await openProfile(page)
-    await expectNoAxeViolations(page)
-  })
+  test(
+    'has no axe violations with the menu open or on the settings page',
+    { annotation: { type: 'case-id', description: 'account-menu-and-settings-accessibility' } },
+    async ({ page }) => {
+      await prepareAndSignIn(page, uniqueEmail('avatar-axe'), { name: 'Avatar Axe' })
+      await page.getByLabel(t.menuLabel).click()
+      await expect(page.getByRole('menu')).toBeVisible()
+      await expectNoAxeViolations(page)
+      await page.keyboard.press('Escape')
+      await openProfile(page)
+      await expectNoAxeViolations(page)
+    }
+  )
 
   test('fits a narrow screen: only the avatar shows, the menu still works', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 })

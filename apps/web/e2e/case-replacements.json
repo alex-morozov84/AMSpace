@@ -1,0 +1,15 @@
+[
+  {
+    "source": {
+      "lane": "configured-standard",
+      "id": "fc8d1ae12bfbed111b05-c476a8aa6c2d170d910f"
+    },
+    "successors": [
+      {
+        "lane": "configured-standard",
+        "id": "case-id:account-menu-and-settings-accessibility"
+      }
+    ],
+    "guarantees": "Retains the axe scan of the open account menu and scans the account settings page after navigating from the menu. The product now presents the profile form on that page, so there is no profile dialog to scan."
+  }
+]
