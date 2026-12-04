@@ -36,6 +36,26 @@ async function expectHintAndErrorDescription(page: Page) {
  * changes wording or a locale is added.
  */
 
+test.describe('login form before hydration', () => {
+  test.use({ javaScriptEnabled: false })
+
+  test('native submission keeps credentials out of the URL', async ({ page }) => {
+    const login = productPath('/login')
+    await page.goto(login)
+    await page
+      .getByRole('textbox', { name: authCopy.auth.email, exact: true })
+      .fill('login-fixture@example.invalid')
+    await page.getByLabel(authCopy.auth.password, { exact: true }).fill('SyntheticPassword1')
+    const submission = page.waitForRequest(
+      (request) => request.isNavigationRequest() && new URL(request.url()).pathname === login
+    )
+    await page.getByRole('button', { name: authCopy.auth.login, exact: true }).click()
+    const request = await submission
+    expect(request.method()).toBe('POST')
+    expect(new URL(request.url()).search).toBe('')
+  })
+})
+
 test('login form rejects an invalid submission without calling the BFF', async ({ page }) => {
   let loginRequestSeen = false
   await page.route('**/api/auth/login', (route) => {

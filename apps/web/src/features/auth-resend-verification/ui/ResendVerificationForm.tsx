@@ -41,7 +41,7 @@ export function ResendVerificationForm({
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4">
+      <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4">
         <ApiErrorAlert error={error} />
 
         <FormField
