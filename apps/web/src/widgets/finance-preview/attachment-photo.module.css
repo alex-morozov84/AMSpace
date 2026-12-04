@@ -3,6 +3,12 @@
   min-height: 0;
 }
 
+/* Inline allows vertical page scrolling by default. This stage owns the gesture. */
+.stage [class~='yarl__container'],
+.stage [class~='yarl__slide_image'] {
+  touch-action: none;
+}
+
 @media (hover: hover) and (pointer: fine) {
   .stage [class~='yarl__navigation_prev'],
   .stage [class~='yarl__navigation_next'] {

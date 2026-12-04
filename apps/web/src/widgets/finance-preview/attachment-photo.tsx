@@ -63,13 +63,15 @@ export function AttachmentPhoto({ files, index, owner, operationId, onView }: Ph
             Slide: t('photoSlide'),
             '{index} of {total}': t('photoPosition', { index: '{index}', total: '{total}' }),
           }}
-          controller={{ closeOnEscape: false, touchAction: 'none' }}
+          controller={{ closeOnEscape: false }}
           zoom={{
             ref: controls,
             maxZoom: maxScale,
             supports: ['privatePhoto'],
             scrollToZoom: true,
             wheelZoomDistanceFactor: 900,
+            // A touch immediately after a pinch starts a pan.
+            doubleTapDelay: 0,
             doubleClickMaxStops: 3,
           }}
           on={{
