@@ -5,6 +5,7 @@ import {
   MediaProcessingError,
   type SharpProcessorConfig,
 } from '../media.types'
+import { MEDIA_PRESETS } from '../presets/media-presets'
 
 import { SharpImageProcessor } from './sharp-image.processor'
 
@@ -55,6 +56,26 @@ const ANIMATED_GIF_BASE64 =
 const animatedGif = (): Buffer => Buffer.from(ANIMATED_GIF_BASE64, 'base64')
 
 describe('SharpImageProcessor', () => {
+  it('preserves long receipts and avoids enlarging small source images', async () => {
+    const [small, medium] = MEDIA_PRESETS['private-attachment'].derivatives
+    const receipt = await jpeg(450, 3600)
+    const processor = make()
+    expect(await processor.process(receipt, small!)).toMatchObject({
+      width: 32,
+      height: 256,
+      contentType: 'image/webp',
+    })
+    expect(await processor.process(receipt, medium!)).toMatchObject({
+      width: 200,
+      height: 1600,
+      contentType: 'image/webp',
+    })
+    expect(await processor.process(await jpeg(80, 40), medium!)).toMatchObject({
+      width: 80,
+      height: 40,
+    })
+  })
+
   describe('inspect', () => {
     it('accepts JPEG/PNG/WebP and reports format + dimensions', async () => {
       const proc = make()

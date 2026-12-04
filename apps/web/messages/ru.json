@@ -31,7 +31,8 @@
     "chooseDates": "Выбрать даты",
     "chooseStartDate": "Выбери начальную дату",
     "chooseEndDate": "Выбери конечную дату",
-    "removeFileHint": "Вложение удалится, когда ты сохранишь операцию.",
+    "removeFileHint": "Файл будет убран из списка вложений.",
+    "removeStoredFileHint": "Файл будет удалён из операции сразу после подтверждения.",
     "calendar": "Календарь",
     "demoReceipt": "Демо-чек.pdf",
     "title": "Учёт",
@@ -116,9 +117,9 @@
     "balanceDelta": "Изменение: {amount}",
     "chooseFiles": "Прикрепить файлы",
     "attachmentRemoved": "Вложение удалено",
-    "privateFileHint": "Фото JPEG, PNG, WebP или PDF. До 5 файлов на операцию, до 10 МБ каждый.",
-    "tooManyAttachments": "Можно прикрепить до 5 файлов.",
-    "attachmentTooLarge": "Размер файла превышает 10 МБ.",
+    "privateFileHint": "Фото JPEG, PNG, WebP или PDF. До {count} файлов на операцию, до {size} МиБ каждый.",
+    "tooManyAttachments": "К операции можно прикрепить до {count} файлов. Чтобы продолжить, нужно убрать лишние файлы.",
+    "attachmentTooLarge": "Размер файла превышает {size} МиБ.",
     "attachmentDownloadFailed": "Не удалось скачать вложение",
     "attachmentDetails": "{type} · {size}",
     "previewFile": "Посмотреть {name}",
@@ -234,6 +235,7 @@
     "loginTitle": "Вход"
   },
   "errors": {
+    "FINANCE_ATTACHMENT_LIMIT_REACHED": "Достигнут лимит вложений. Чтобы продолжить, нужно убрать лишние файлы.",
     "STATE_CHANGED": "Состояние работы изменилось. Обновите его и подтвердите действие заново.",
     "ALREADY_IN_STATE": "Очередь уже находится в запрошенном состоянии.",
     "CONTENT_UNSUPPORTED": "Формат сохранённой задачи не соответствует поддерживаемому контракту управления.",
@@ -1710,6 +1712,10 @@
         "details": "Подробности:"
       },
       "jobs": {
+        "finance-attachment-preview": {
+          "name": "Миниатюры финансовых вложений",
+          "purpose": "Создаёт закрытые миниатюры фотографий чеков."
+        },
         "finance-attachment-cleanup": {
           "name": "Очистка вложений «Финансов»",
           "purpose": "Удаляет приватные файлы после удаления вложения или операции."

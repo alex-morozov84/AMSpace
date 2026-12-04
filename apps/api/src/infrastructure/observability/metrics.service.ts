@@ -128,7 +128,7 @@ export type StorageMetricsOperation =
   | 'move'
   | 'signed_download_url'
   | 'signed_upload_url'
-export type MediaMetricsPreset = 'avatar'
+export type MediaMetricsPreset = 'avatar' | 'private-attachment'
 export type MediaMetricsOperation = 'process' | 'delete_derivatives'
 export type EmailMetricsTemplate =
   'welcome' | 'password-reset' | 'email-verification' | 'org-invite' | 'notification' | 'unknown'

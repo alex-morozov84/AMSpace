@@ -12,10 +12,12 @@ import {
 } from '@tanstack/react-query'
 
 import { useCurrentUser } from '@/entities/user'
+import { observeBrowserSessionChanged } from '@/shared/api/browser-session-notice'
 import { ClientErrorCode, ClientStateError } from '@/shared/api/error-codes'
 import { getRetryAfterMs } from '@/shared/api/errors'
 import {
   captureQuerySession,
+  currentUserKey,
   isCurrentQuerySession,
   type QueryOwner,
   queryOwner,
@@ -27,7 +29,7 @@ import { Tabs, TabsContent } from '@/shared/ui/tabs'
 import { toast } from '@/shared/ui/toast'
 
 import { useAttachmentUrls } from './attachment-urls'
-import { attachmentQueryKey } from './attachments-api'
+import { attachmentQueryKey, listAttachments } from './attachments-api'
 import { loadBalances } from './balances-api'
 import { useFinanceCatalog } from './catalog'
 import { type EditorState, OperationEditor } from './editor'
@@ -78,6 +80,17 @@ function useRetryWaiting(error: unknown, updatedAt: number) {
 }
 
 export function FinanceJournal() {
+  const client = useQueryClient()
+  useEffect(
+    () =>
+      observeBrowserSessionChanged(() => {
+        // Drop the visible journal immediately. The next server read decides the new owner.
+        void client.cancelQueries({ queryKey: currentUserKey, exact: true })
+        client.setQueryData(currentUserKey, { user: null })
+        void client.invalidateQueries({ queryKey: currentUserKey, exact: true })
+      }),
+    [client]
+  )
   const t = useTranslations('financePreview')
   const me = useCurrentUser()
   const retryWaiting = useRetryWaiting(me.error, me.errorUpdatedAt)
@@ -105,6 +118,13 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
   const catalog = useFinanceCatalog(owner, Boolean(editor))
   const [fileError, setFileError] = useState<unknown>()
   const [uploadedIds, setUploadedIds] = useState<string[]>([])
+  const editedOperation = editor?.operation
+  const editingAttachments = useQuery({
+    queryKey: attachmentQueryKey(owner, editedOperation?.id ?? ''),
+    enabled: Boolean(editedOperation),
+    queryFn: ({ signal }) => listAttachments(owner, editedOperation!.id, signal),
+    placeholderData: editedOperation?.storedFiles && { items: editedOperation.storedFiles },
+  })
   const urls = useAttachmentUrls([], Boolean(editor))
   const [exporting, setExporting] = useState(false)
   const [filters, setFilters] = useState(currentJournalFilters)
@@ -177,7 +197,8 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
       if (result?.uploaded.length) setUploadedIds((prior) => [...prior, ...result.uploaded])
       if (result?.error && saved) setEditor({ kind: saved.kind, operation: asJournalRow(saved) })
       else setEditor(undefined)
-      toast.add({ type: 'success', title: t('row' in command ? 'saved' : 'deleted') })
+      if (!result?.error)
+        toast.add({ type: 'success', title: t('row' in command ? 'saved' : 'deleted') })
       void client.invalidateQueries({ queryKey: operationsKey })
       void client.invalidateQueries({ queryKey: [...financeKey(owner), 'catalog'] })
       void client.invalidateQueries({ queryKey: tripsKey(owner) })
@@ -319,6 +340,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
           initialAt={moscowMinute(new Date())}
           serverFiles
           uploadedIds={uploadedIds}
+          storedFileCount={editingAttachments.data?.items.length ?? 0}
           createAttachment={(file) => ({ ...urls.create(file), id: crypto.randomUUID(), file })}
           discardAttachment={urls.discard}
           storedAttachments={

@@ -1,11 +1,16 @@
+import { useEffect, useEffectEvent } from 'react'
+import Image from 'next/image'
 import { useTranslations } from 'next-intl'
+import type { FinanceAttachmentInfo } from '@amcore/shared'
 import { FileImageIcon, FileTextIcon, LinkIcon } from 'lucide-react'
 
 import type { QueryOwner } from '@/shared/api/query-session'
 import { Button } from '@/shared/ui/button'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/shared/ui/tooltip'
 
 import type { Operation } from './model'
 import { StoredAttachmentViewer } from './stored-attachment-card'
+import { usePrivateAttachmentUrl } from './use-private-attachment-url'
 
 export function JournalFiles({
   row,
@@ -21,75 +26,127 @@ export function JournalFiles({
   if (!totalFiles && !links.length) return '-'
 
   return (
-    <div className="flex flex-wrap gap-1">
-      {row.files.map((file, index) => {
-        const Icon = file.type?.startsWith('image/') ? FileImageIcon : FileTextIcon
-        return (
-          <Button
-            key={file.url}
-            nativeButton={false}
-            role="link"
-            variant="outline"
-            size="sm"
-            render={<a href={file.url} target="_blank" rel="noreferrer" />}
-            aria-label={t('previewFile', { name: file.name })}
-            title={file.name}
-          >
-            <Icon aria-hidden="true" />
-            {totalFiles > 1 && <span aria-hidden="true">{index + 1}</span>}
-          </Button>
-        )
-      })}
-      {attachmentOwner &&
-        stored.map((file, index) => {
-          const Icon = file.contentType.startsWith('image/') ? FileImageIcon : FileTextIcon
+    <TooltipProvider delay={350}>
+      <div className="flex flex-wrap gap-1">
+        {row.files.map((file, index) => {
+          const Icon = file.type?.startsWith('image/') ? FileImageIcon : FileTextIcon
           return (
-            <StoredAttachmentViewer
-              key={file.id}
-              file={file}
-              files={stored}
-              owner={attachmentOwner}
-              operationId={row.id}
-              trigger={
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  aria-label={t('previewFile', { name: file.name })}
-                  title={file.name}
-                >
-                  <Icon aria-hidden="true" />
-                  {totalFiles > 1 && <span aria-hidden="true">{row.files.length + index + 1}</span>}
-                </Button>
-              }
-            />
+            <Button
+              key={file.url}
+              nativeButton={false}
+              role="link"
+              variant="outline"
+              size="sm"
+              render={<a href={file.url} target="_blank" rel="noreferrer" />}
+              aria-label={t('previewFile', { name: file.name })}
+              title={file.name}
+            >
+              <Icon aria-hidden="true" />
+              {totalFiles > 1 && <span aria-hidden="true">{index + 1}</span>}
+            </Button>
           )
         })}
-      {links.map((url, index) => {
-        const label = t('openReceiptLink', { number: index + 1 })
-        return (
-          <Button
-            key={index}
-            nativeButton={false}
-            role="link"
-            variant="outline"
-            size="sm"
-            render={
-              <a
-                href={url}
-                target="_blank"
-                rel="noopener noreferrer"
-                referrerPolicy="no-referrer"
+        {attachmentOwner &&
+          stored.map((file, index) => {
+            const Icon = file.contentType.startsWith('image/') ? FileImageIcon : FileTextIcon
+            return (
+              <Tooltip key={file.id}>
+                <StoredAttachmentViewer
+                  file={file}
+                  files={stored}
+                  owner={attachmentOwner}
+                  operationId={row.id}
+                  trigger={
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          aria-label={t('previewFile', { name: file.name })}
+                        >
+                          <Icon aria-hidden="true" />
+                          {totalFiles > 1 && (
+                            <span aria-hidden="true">{row.files.length + index + 1}</span>
+                          )}
+                        </Button>
+                      }
+                    />
+                  }
+                />
+                <TooltipContent className="grid gap-2 border bg-popover p-2 text-popover-foreground shadow-md [&>[data-side]]:hidden">
+                  {file.contentType.startsWith('image/') && (
+                    <FileHoverImage owner={attachmentOwner} operationId={row.id} file={file} />
+                  )}
+                  <span className="max-w-56 truncate">{file.name}</span>
+                </TooltipContent>
+              </Tooltip>
+            )
+          })}
+        {links.map((url, index) => {
+          const destination = new URL(url)
+          const label = t('openReceiptLink', { number: index + 1 })
+          return (
+            <Tooltip key={index}>
+              <TooltipTrigger
+                render={
+                  <Button
+                    nativeButton={false}
+                    role="link"
+                    variant="outline"
+                    size="sm"
+                    render={
+                      <a
+                        href={url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        referrerPolicy="no-referrer"
+                      />
+                    }
+                    aria-label={label}
+                  >
+                    <LinkIcon aria-hidden="true" />
+                    {links.length > 1 && <span aria-hidden="true">{index + 1}</span>}
+                  </Button>
+                }
               />
-            }
-            aria-label={label}
-            title={label}
-          >
-            <LinkIcon aria-hidden="true" />
-            {links.length > 1 && <span aria-hidden="true">{index + 1}</span>}
-          </Button>
-        )
-      })}
-    </div>
+              <TooltipContent className="grid gap-0.5 border bg-popover text-popover-foreground shadow-md [&>[data-side]]:hidden">
+                <span className="font-semibold">{destination.host}</span>
+                <span className="max-w-64 truncate">{destination.pathname}</span>
+              </TooltipContent>
+            </Tooltip>
+          )
+        })}
+      </div>
+    </TooltipProvider>
+  )
+}
+
+function FileHoverImage({
+  owner,
+  operationId,
+  file,
+}: {
+  owner: QueryOwner
+  operationId: string
+  file: FinanceAttachmentInfo
+}) {
+  const resource = usePrivateAttachmentUrl(owner, operationId, file.id, 'small')
+  const load = useEffectEvent(() => resource.load())
+  useEffect(() => {
+    load()
+  }, [file.id])
+  if (!resource.url)
+    return <FileImageIcon aria-hidden="true" className="size-6 text-muted-foreground" />
+
+  return (
+    <Image
+      src={resource.url}
+      alt=""
+      width={256}
+      height={256}
+      unoptimized
+      className="block h-auto max-h-56 w-auto max-w-56 rounded-sm"
+    />
   )
 }

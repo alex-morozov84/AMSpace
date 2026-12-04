@@ -527,7 +527,11 @@ To check receipt links, open an operation and select **Add receipt link**.
 Save the operation. In the desktop journal, open each link from its numbered
 icon in **Attachments**. Saved files use separate file icons. In the editor,
 file names are visible before any file content loads. Select a saved file to
-open its preview or download controls.
+open its preview or download controls. For a photo, wait for the background
+job to create the small thumbnail in the editor. Open the gallery and zoom
+in to check that detail improves without closing the gallery. Download and
+compare the file with the uploaded original. A PDF uses the file icon and its
+existing open action.
 
 To check reconciliation, open **Balances**, add an account and record two
 snapshots with different times. Record one expense between those times.

@@ -110,7 +110,11 @@ picker.addEventListener('change', () => {
   picker.value = ''
   alert.textContent = ''
   for (const file of selected) {
-    if (attachments.size >= 5 || file.size > 10 * 1024 * 1024 || !mimeTypes.has(file.type)) {
+    if (file.size > Number(data.fileMaxBytes)) {
+      alert.textContent = data.fileTooLarge
+      continue
+    }
+    if (attachments.size >= Number(data.fileCountLimit) || !mimeTypes.has(file.type)) {
       alert.textContent = data.invalidFiles
       continue
     }

@@ -1640,6 +1640,19 @@ describe('OpenAPI success surface (e2e)', () => {
     )
   })
 
+  it('documents only the supported preview variants on the private attachment download', () => {
+    const operation =
+      document.paths['/finance/operations/{operationId}/attachments/{attachmentId}']?.get
+    expect(operation?.parameters).toContainEqual(
+      expect.objectContaining({
+        in: 'query',
+        name: 'variant',
+        required: false,
+        schema: expect.objectContaining({ enum: ['small', 'medium'] }),
+      })
+    )
+  })
+
   it('documents a multipart/form-data request body with a binary file field for the upload operations', () => {
     const MULTIPART_UPLOADS = [
       'post /auth/me/avatar',

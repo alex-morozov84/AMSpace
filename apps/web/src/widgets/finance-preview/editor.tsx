@@ -3,12 +3,15 @@ import { useFormState, useWatch } from 'react-hook-form'
 import { useLocale, useTranslations } from 'next-intl'
 import {
   FINANCE_ATTACHMENT_COUNT_LIMIT,
+  FINANCE_ATTACHMENT_LIMIT_REACHED,
   FINANCE_ATTACHMENT_MAX_BYTES,
+  FINANCE_ATTACHMENT_MAX_MIB,
   financeCatalogNameKey,
 } from '@amcore/shared'
 import { UploadCloudIcon } from 'lucide-react'
 import { z } from 'zod'
 
+import { getErrorCode } from '@/shared/api/errors'
 import { useLocalizedForm } from '@/shared/hooks/use-localized-form'
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
@@ -81,6 +84,7 @@ export function OperationEditor({
   createAttachment,
   discardAttachment,
   storedAttachments,
+  storedFileCount = 0,
   serverFiles = false,
   uploadedIds,
   initialAt,
@@ -102,6 +106,7 @@ export function OperationEditor({
   createAttachment?: (file: File) => Attachment
   discardAttachment?: (url: string) => void
   storedAttachments?: React.ReactNode
+  storedFileCount?: number
   serverFiles?: boolean
   uploadedIds?: readonly string[]
   initialAt?: string
@@ -157,7 +162,10 @@ export function OperationEditor({
     if (!list || !createAttachment) return
     setFileIssue(undefined)
     const chosen = Array.from(list)
-    if (serverFiles && files.length + chosen.length > FINANCE_ATTACHMENT_COUNT_LIMIT) {
+    if (
+      serverFiles &&
+      storedFileCount + files.length + chosen.length > FINANCE_ATTACHMENT_COUNT_LIMIT
+    ) {
       setFileIssue('tooManyAttachments')
       return
     }
@@ -213,6 +221,14 @@ export function OperationEditor({
           className={manage ? 'hidden' : 'flex min-h-0 flex-col gap-4'}
           onSubmit={form.handleSubmit((values) => {
             if (pending || linkDraft.trim()) return
+            if (
+              serverFiles &&
+              files.length &&
+              storedFileCount + files.length > FINANCE_ATTACHMENT_COUNT_LIMIT
+            ) {
+              setFileIssue('tooManyAttachments')
+              return
+            }
             const moment = values.date + 'T' + values.time
             save({
               id: operation?.id ?? state.draftId ?? crypto.randomUUID(),
@@ -339,7 +355,12 @@ export function OperationEditor({
                 <UploadCloudIcon aria-hidden="true" className="size-5 text-muted-foreground" />
                 <Label htmlFor={id + '-files'}>{t('chooseFiles')}</Label>
                 <p id={id + '-file-hint'} className="text-xs text-muted-foreground">
-                  {t(serverFiles ? 'privateFileHint' : 'fileHint')}
+                  {serverFiles
+                    ? t('privateFileHint', {
+                        count: FINANCE_ATTACHMENT_COUNT_LIMIT,
+                        size: FINANCE_ATTACHMENT_MAX_MIB,
+                      })
+                    : t('fileHint')}
                 </p>
                 <Input
                   id={id + '-files'}
@@ -361,7 +382,9 @@ export function OperationEditor({
             )}
             {fileIssue && (
               <p role="alert" className="text-sm text-danger">
-                {t(fileIssue)}
+                {fileIssue === 'attachmentTooLarge'
+                  ? t('attachmentTooLarge', { size: FINANCE_ATTACHMENT_MAX_MIB })
+                  : t('tooManyAttachments', { count: FINANCE_ATTACHMENT_COUNT_LIMIT })}
               </p>
             )}
             <Attachments files={files} remove={setPendingFile} />
@@ -375,7 +398,13 @@ export function OperationEditor({
               />
             )}
           </div>
-          <ApiErrorAlert error={error} />
+          {getErrorCode(error) === FINANCE_ATTACHMENT_LIMIT_REACHED ? (
+            <p role="alert" className="text-sm text-danger">
+              {t('tooManyAttachments', { count: FINANCE_ATTACHMENT_COUNT_LIMIT })}
+            </p>
+          ) : (
+            <ApiErrorAlert error={error} />
+          )}
           {localSaveError && (
             <p role="alert" className="text-sm text-danger">
               {t('offlineLocalError')}

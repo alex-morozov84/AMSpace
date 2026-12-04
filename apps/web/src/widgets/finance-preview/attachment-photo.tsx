@@ -8,14 +8,15 @@ import Lightbox, { ImageSlide, type ZoomRef } from 'yet-another-react-lightbox'
 import Inline from 'yet-another-react-lightbox/plugins/inline'
 import Zoom from 'yet-another-react-lightbox/plugins/zoom'
 
+import { getErrorStatus } from '@/shared/api/errors'
 import type { QueryOwner } from '@/shared/api/query-session'
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
-import { Skeleton } from '@/shared/ui/skeleton'
 
 import { usePrivateAttachmentUrl } from './use-private-attachment-url'
 
 import 'yet-another-react-lightbox/styles.css'
+import styles from './attachment-photo.module.css'
 
 type PhotoSlide = { type: 'privatePhoto'; file: FinanceAttachmentInfo }
 declare module 'yet-another-react-lightbox' {
@@ -30,21 +31,14 @@ type PhotoGalleryProps = {
   owner: QueryOwner
   operationId: string
   onView: (index: number) => void
-  onResource: (id: string, url: string) => void
 }
 
 const maxScale = 4
 
-export function AttachmentPhoto({
-  files,
-  index,
-  owner,
-  operationId,
-  onView,
-  onResource,
-}: PhotoGalleryProps) {
+export function AttachmentPhoto({ files, index, owner, operationId, onView }: PhotoGalleryProps) {
   const t = useTranslations('financePreview')
   const controls = useRef<ZoomRef>(null)
+  const [initialIndex] = useState(index)
   const [scale, setScale] = useState(1)
   const slides = useMemo(
     () => files.map((file): PhotoSlide => ({ type: 'privatePhoto', file })),
@@ -53,14 +47,14 @@ export function AttachmentPhoto({
 
   return (
     <>
-      <div className="min-h-0 min-w-0">
+      <div className={styles.stage}>
         <Lightbox
           styles={{ container: { backgroundColor: 'transparent' } }}
           plugins={[Inline, Zoom]}
           slides={slides}
-          index={index}
-          carousel={{ finite: true, preload: 1, imageFit: 'contain', spacing: '8%' }}
-          animation={{ swipe: 320, navigation: 280 }}
+          index={initialIndex}
+          carousel={{ finite: true, preload: 1, imageFit: 'contain', spacing: 16 }}
+          animation={{ swipe: 320, navigation: 280, zoom: 260 }}
           labels={{
             Previous: t('previousPhoto'),
             Next: t('nextPhoto'),
@@ -75,6 +69,8 @@ export function AttachmentPhoto({
             maxZoom: maxScale,
             supports: ['privatePhoto'],
             scrollToZoom: true,
+            wheelZoomDistanceFactor: 900,
+            doubleClickMaxStops: 3,
           }}
           on={{
             view: ({ index }) => onView(index),
@@ -98,8 +94,8 @@ export function AttachmentPhoto({
                   file={slide.file}
                   owner={owner}
                   operationId={operationId}
-                  active={offset === 0}
-                  onResource={onResource}
+                  offset={offset}
+                  zoomed={offset === 0 && scale > 1}
                   width={rect.width}
                   height={rect.height}
                 />
@@ -115,7 +111,7 @@ export function AttachmentPhoto({
           className="size-11"
           aria-label={t('zoomOut')}
           disabled={scale <= 1}
-          onClick={() => controls.current?.zoomOut()}
+          onClick={() => controls.current?.changeZoom(Math.max(1, scale - 0.25))}
         >
           <MinusIcon />
         </Button>
@@ -129,7 +125,7 @@ export function AttachmentPhoto({
           className="size-11"
           aria-label={t('zoomIn')}
           disabled={scale >= maxScale}
-          onClick={() => controls.current?.zoomIn()}
+          onClick={() => controls.current?.changeZoom(Math.min(maxScale, scale + 0.25))}
         >
           <PlusIcon />
         </Button>
@@ -151,40 +147,87 @@ export function AttachmentPhoto({
 
 function PrivatePhoto({
   file,
-  active,
-  onResource,
+  offset,
+  zoomed,
   width,
   height,
   owner,
   operationId,
 }: {
   file: FinanceAttachmentInfo
-  active: boolean
+  offset: number
+  zoomed: boolean
   width: number
   height: number
-} & Pick<PhotoGalleryProps, 'owner' | 'operationId' | 'onResource'>) {
-  const resource = usePrivateAttachmentUrl(owner, operationId, file.id)
-  const loadPhoto = useEffectEvent(() => resource.load())
+} & Pick<PhotoGalleryProps, 'owner' | 'operationId'>) {
+  const medium = usePrivateAttachmentUrl(owner, operationId, file.id, 'medium', true)
+  const original = usePrivateAttachmentUrl(owner, operationId, file.id, undefined, true)
+  const small = usePrivateAttachmentUrl(owner, operationId, file.id, 'small')
+  const smallPhoto = useDecodedPhoto(small.url)
+  const mediumPhoto = useDecodedPhoto(medium.url)
+  const originalPhoto = useDecodedPhoto(original.url)
+  const loadSmall = useEffectEvent(() => small.loadOnce())
+  const loadMedium = useEffectEvent(() => medium.loadOnce())
+  const loadOriginal = useEffectEvent(() => original.loadOnce())
+  const active = offset === 0
+  const missingMedium = getErrorStatus(medium.error) === 404
+  const needsOriginal = active && (zoomed || missingMedium)
   useEffect(() => {
-    loadPhoto()
-  }, [file.id])
+    if (active) {
+      loadSmall()
+      loadMedium()
+      return
+    }
+    const timer = setTimeout(() => loadSmall(), offset > 0 ? 450 : 850)
+    return () => clearTimeout(timer)
+  }, [active, offset, file.id])
   useEffect(() => {
-    if (active) onResource(file.id, resource.url)
-  }, [active, file.id, onResource, resource.url])
+    if (needsOriginal) loadOriginal()
+  }, [file.id, needsOriginal])
 
-  if (resource.error)
+  const url = originalPhoto || mediumPhoto || smallPhoto
+  const failure = original.error ?? (missingMedium ? undefined : medium.error)
+  if (!url && failure)
     return (
       <div className="mx-14 max-w-md">
-        <ApiErrorAlert error={resource.error} />
+        <ApiErrorAlert error={failure} />
       </div>
     )
-  if (!resource.url) return <Skeleton className="aspect-square w-1/3 max-w-xs" />
+  if (!url) return <div aria-busy={active} className="size-full" />
   return (
     <ImageSlide
-      slide={{ src: resource.url, alt: file.name }}
+      slide={{ src: url, alt: file.name }}
       offset={active ? 0 : undefined}
       rect={{ width, height }}
       imageFit="contain"
+      style={{
+        width: '100%',
+        height: '100%',
+        maxWidth: '100%',
+        maxHeight: '100%',
+        objectFit: 'contain',
+      }}
+      render={{ iconLoading: () => null }}
     />
   )
+}
+
+function useDecodedPhoto(url: string) {
+  const [decoded, setDecoded] = useState('')
+  useEffect(() => {
+    if (!url) return
+    const photo = new Image()
+    let current = true
+    photo.src = url
+    void photo.decode().then(
+      () => {
+        if (current) setDecoded(url)
+      },
+      () => {}
+    )
+    return () => {
+      current = false
+    }
+  }, [url])
+  return decoded === url ? decoded : ''
 }

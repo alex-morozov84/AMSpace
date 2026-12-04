@@ -1,5 +1,6 @@
 import { Injectable, Module } from '@nestjs/common'
 
+import { MediaModule } from '../../infrastructure/media/index.js'
 import { ScheduledJobExecutor } from '../../infrastructure/schedule/scheduled-job.executor.js'
 import {
   failed,
@@ -11,6 +12,8 @@ import { FINANCE_ATTACHMENT_CLEANUP_JOB } from '../../infrastructure/schedule/sc
 import { ScheduledJobsModule } from '../../infrastructure/schedule/scheduled-jobs.module.js'
 import { StorageModule, StorageService } from '../../infrastructure/storage/index.js'
 import { PrismaModule, PrismaService } from '../../prisma/index.js'
+
+import { FinanceAttachmentPreviewWorker } from './finance-attachment-preview.worker.js'
 
 @Injectable()
 export class FinanceAttachmentCleanup {
@@ -29,14 +32,16 @@ export class FinanceAttachmentCleanup {
         take: 50,
       })
       let removed = 0
-      for (const { storageKey } of tasks) {
+      for (const { storageKey, removedAt } of tasks) {
         try {
           await this.storage.delete(storageKey)
-          await this.prisma.financeAttachmentRemoval.deleteMany({ where: { storageKey } })
+          await this.prisma.financeAttachmentRemoval.deleteMany({
+            where: { storageKey, removedAt },
+          })
           removed += 1
         } catch {
           await this.prisma.financeAttachmentRemoval.updateMany({
-            where: { storageKey },
+            where: { storageKey, removedAt },
             data: { removedAt: new Date() },
           })
         }
@@ -52,7 +57,7 @@ export class FinanceAttachmentCleanup {
 }
 
 @Module({
-  imports: [PrismaModule, StorageModule, ScheduledJobsModule],
-  providers: [FinanceAttachmentCleanup],
+  imports: [PrismaModule, StorageModule, MediaModule, ScheduledJobsModule],
+  providers: [FinanceAttachmentCleanup, FinanceAttachmentPreviewWorker],
 })
 export class FinanceAttachmentsWorkerModule {}

@@ -160,6 +160,37 @@ describe('finance preview forms', () => {
     )
   })
 
+  it('counts stored files when adding photos to a server operation', () => {
+    const file = new File(['image'], 'photo.jpg', { type: 'image/jpeg' })
+    const createAttachment = vi.fn((selected: File) => ({
+      file: selected,
+      url: 'blob:photo',
+      name: selected.name,
+    }))
+    renderRussian(
+      <OperationEditor
+        state={{ kind: 'expense' }}
+        accounts={[]}
+        trips={[]}
+        catalogs={{ expense: [], income: [], merchant: [] }}
+        favorites={{ expense: [], income: [], merchant: [] }}
+        toggleFavorite={vi.fn()}
+        close={vi.fn()}
+        save={vi.fn()}
+        serverFiles
+        storedFileCount={4}
+        createAttachment={createAttachment}
+      />
+    )
+    const picker = screen.getByLabelText(t.chooseFiles)
+    fireEvent.change(picker, { target: { files: [file, file] } })
+    expect(screen.getByText(t.tooManyAttachments.replace('{count}', '5'))).toBeVisible()
+    expect(createAttachment).not.toHaveBeenCalled()
+
+    fireEvent.change(picker, { target: { files: [file] } })
+    expect(createAttachment).toHaveBeenCalledOnce()
+  })
+
   it('shows place chips only for the selected category', () => {
     const toggleFavorite = vi.fn()
     renderRussian(

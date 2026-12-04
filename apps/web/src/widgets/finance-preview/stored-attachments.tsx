@@ -82,7 +82,7 @@ export function StoredAttachments({
             if (!open && !remove.isPending) setConfirm(undefined)
           }}
           title={<span className="block truncate">{t('removeFile', { name: confirm.name })}</span>}
-          description={t('removeFileHint')}
+          description={t('removeStoredFileHint')}
           confirmLabel={t('delete')}
           cancelLabel={t('cancel')}
           variant="destructive"

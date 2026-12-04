@@ -1,0 +1,33 @@
+.stage {
+  min-width: 0;
+  min-height: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .stage [class~='yarl__navigation_prev'],
+  .stage [class~='yarl__navigation_next'] {
+    inset-block: 0;
+    width: clamp(44px, 12%, 112px);
+    display: grid;
+    place-items: center;
+    transform: none;
+  }
+
+  .stage [class~='yarl__navigation_prev']:disabled,
+  .stage [class~='yarl__navigation_next']:disabled {
+    pointer-events: none;
+  }
+
+  .stage [class~='yarl__navigation_prev'] svg,
+  .stage [class~='yarl__navigation_next'] svg {
+    opacity: 0;
+    transition: opacity 160ms ease;
+  }
+
+  .stage [class~='yarl__navigation_prev']:hover svg,
+  .stage [class~='yarl__navigation_next']:hover svg,
+  .stage [class~='yarl__navigation_prev']:focus-visible svg,
+  .stage [class~='yarl__navigation_next']:focus-visible svg {
+    opacity: 1;
+  }
+}

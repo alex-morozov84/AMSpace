@@ -1,7 +1,9 @@
 import { z } from 'zod'
 
 export const FINANCE_ATTACHMENT_COUNT_LIMIT = 5
-export const FINANCE_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
+export const FINANCE_ATTACHMENT_LIMIT_REACHED = 'FINANCE_ATTACHMENT_LIMIT_REACHED'
+export const FINANCE_ATTACHMENT_MAX_MIB = 10
+export const FINANCE_ATTACHMENT_MAX_BYTES = FINANCE_ATTACHMENT_MAX_MIB * 1024 * 1024
 export const FINANCE_ATTACHMENT_CONTENT_TYPES = [
   'image/jpeg',
   'image/png',
@@ -12,6 +14,12 @@ export const FINANCE_ATTACHMENT_CONTENT_TYPES = [
 export const financeAttachmentPathSchema = z.strictObject({
   operationId: z.uuid(),
   attachmentId: z.uuid(),
+})
+
+export const financeAttachmentVariantSchema = z.enum(['small', 'medium'])
+export type FinanceAttachmentVariant = z.infer<typeof financeAttachmentVariantSchema>
+export const financeAttachmentDownloadQuerySchema = z.strictObject({
+  variant: financeAttachmentVariantSchema.optional(),
 })
 
 export const financeAttachmentSchema = z.strictObject({

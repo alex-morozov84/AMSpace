@@ -31,7 +31,8 @@
     "chooseDates": "Select dates",
     "chooseStartDate": "Select the start date",
     "chooseEndDate": "Select the end date",
-    "removeFileHint": "The attachment will be removed when you save the operation.",
+    "removeFileHint": "The file will be removed from the attachment list.",
+    "removeStoredFileHint": "The file will be removed from the operation immediately after confirmation.",
     "calendar": "Calendar",
     "demoReceipt": "Demo receipt.pdf",
     "title": "Ledger",
@@ -116,9 +117,9 @@
     "balanceDelta": "Change: {amount}",
     "chooseFiles": "Attach files",
     "attachmentRemoved": "Attachment removed",
-    "privateFileHint": "JPEG, PNG, WebP photos or PDFs. Up to 5 files per operation, 10 MB each.",
-    "tooManyAttachments": "You can attach up to 5 files.",
-    "attachmentTooLarge": "The file exceeds 10 MB.",
+    "privateFileHint": "JPEG, PNG, WebP photos or PDFs. Up to {count} files per operation, {size} MiB each.",
+    "tooManyAttachments": "Each operation allows up to {count} files. Extra files must be removed before continuing.",
+    "attachmentTooLarge": "The file exceeds {size} MiB.",
     "attachmentDownloadFailed": "Could not download the attachment",
     "attachmentDetails": "{type} · {size}",
     "previewFile": "Preview {name}",
@@ -234,6 +235,7 @@
     "loginTitle": "Sign in"
   },
   "errors": {
+    "FINANCE_ATTACHMENT_LIMIT_REACHED": "The attachment limit was reached. Extra files must be removed before continuing.",
     "STATE_CHANGED": "This work changed. Refresh it and confirm the action again.",
     "ALREADY_IN_STATE": "The queue is already in the requested state.",
     "CONTENT_UNSUPPORTED": "This job's stored format is outside the supported control contract.",
@@ -1710,6 +1712,10 @@
         "details": "Details:"
       },
       "jobs": {
+        "finance-attachment-preview": {
+          "name": "Finance attachment previews",
+          "purpose": "Creates private previews for receipt photos."
+        },
         "finance-attachment-cleanup": {
           "name": "Finance attachment cleanup",
           "purpose": "Removes private files queued after deletion."

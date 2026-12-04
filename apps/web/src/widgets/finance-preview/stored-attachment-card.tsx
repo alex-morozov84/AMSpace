@@ -1,5 +1,6 @@
-import { type ReactElement, useCallback, useMemo, useState } from 'react'
+import { type ReactElement, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
+import Image from 'next/image'
 import { useLocale, useTranslations } from 'next-intl'
 import type { FinanceAttachmentInfo } from '@amcore/shared'
 import { DownloadIcon, FileTextIcon, ImageIcon, XIcon } from 'lucide-react'
@@ -49,12 +50,15 @@ type Props = {
 export function StoredAttachmentCard({ file, files, owner, operationId, remove }: Props) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
-  const Icon = file.contentType.startsWith('image/') ? ImageIcon : FileTextIcon
   const details = attachmentDetails(file, locale, t)
   return (
     <Attachment className="w-full flex-nowrap">
       <AttachmentMedia>
-        <Icon aria-hidden="true" />
+        {file.contentType.startsWith('image/') ? (
+          <StoredPhotoThumbnail key={file.id} owner={owner} operationId={operationId} file={file} />
+        ) : (
+          <FileTextIcon aria-hidden="true" />
+        )}
       </AttachmentMedia>
       <AttachmentContent>
         <AttachmentTitle title={file.name}>{file.name}</AttachmentTitle>
@@ -107,7 +111,6 @@ export function StoredAttachmentViewer({
   const locale = useLocale()
   const [open, setOpen] = useState(false)
   const [index, setIndex] = useState<number>()
-  const [photo, setPhoto] = useState<{ id: string; url: string }>()
   const image = initialFile.contentType.startsWith('image/')
   const photos = useMemo(() => {
     const images = files?.filter((item) => item.contentType.startsWith('image/')) ?? []
@@ -116,23 +119,17 @@ export function StoredAttachmentViewer({
   const firstIndex = photos.findIndex((item) => item.id === initialFile.id)
   const file = image ? (photos[index ?? firstIndex] ?? initialFile) : initialFile
   const resource = usePrivateAttachmentUrl(owner, operationId, initialFile.id)
-  const updatePhoto = useCallback((id: string, url: string) => {
-    setPhoto((previous) => (previous?.id === id && previous.url === url ? previous : { id, url }))
-  }, [])
-
   function changeOpen(next: boolean) {
     if (next === open) return
     if (next && !image) resource.load()
     if (!next) {
       resource.clear()
-      setPhoto(undefined)
       setIndex(undefined)
     }
     setOpen(next)
   }
   useCloseRequest(open && 'attachment-preview', () => changeOpen(false))
   const details = attachmentDetails(file, locale, t)
-  const downloadUrl = photo?.id === file.id ? photo.url : ''
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger render={trigger} />
@@ -152,18 +149,8 @@ export function StoredAttachmentViewer({
             </DialogTitle>
             <DialogDescription>{details}</DialogDescription>
           </DialogHeader>
-          {image && downloadUrl && (
-            <Button
-              nativeButton={false}
-              variant="ghost"
-              size="icon"
-              className="size-11"
-              render={<a href={downloadUrl} download={file.name} />}
-              aria-label={t('downloadAttachment')}
-              title={t('downloadAttachment')}
-            >
-              <DownloadIcon />
-            </Button>
+          {open && image && (
+            <OriginalDownload key={file.id} file={file} owner={owner} operationId={operationId} />
           )}
           <DialogClose
             render={
@@ -187,13 +174,81 @@ export function StoredAttachmentViewer({
               owner={owner}
               operationId={operationId}
               onView={setIndex}
-              onResource={updatePhoto}
             />
           ) : (
             <StoredPreview url={resource.url} error={resource.error} />
           ))}
       </DialogContent>
     </Dialog>
+  )
+}
+
+type FileProps = Pick<Props, 'file' | 'owner' | 'operationId'>
+
+function StoredPhotoThumbnail({ file, owner, operationId }: FileProps) {
+  const marker = useRef<HTMLDivElement>(null)
+  const resource = usePrivateAttachmentUrl(owner, operationId, file.id, 'small')
+  const load = useEffectEvent(() => resource.load())
+  useEffect(() => {
+    const node = marker.current
+    if (!node) return
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return
+      observer.disconnect()
+      load()
+    })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [file.id])
+
+  return (
+    <div ref={marker} className="grid size-full place-items-center overflow-hidden rounded-sm">
+      {resource.url ? (
+        <Image
+          unoptimized
+          src={resource.url}
+          alt=""
+          width={32}
+          height={32}
+          className="size-full object-contain"
+        />
+      ) : (
+        <ImageIcon aria-hidden="true" />
+      )}
+    </div>
+  )
+}
+
+function OriginalDownload({ file, owner, operationId }: FileProps) {
+  const t = useTranslations('financePreview')
+  const resource = usePrivateAttachmentUrl(owner, operationId, file.id)
+  const [pending, setPending] = useState(false)
+  const downloading = pending && !resource.error
+  return (
+    <>
+      {resource.error ? <ApiErrorAlert error={resource.error} /> : null}
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="size-11"
+        disabled={downloading}
+        aria-label={t('downloadAttachment')}
+        title={t('downloadAttachment')}
+        onClick={() => {
+          setPending(true)
+          resource.load(file.id, (url) => {
+            const link = document.createElement('a')
+            link.href = url
+            link.download = file.name
+            link.click()
+            setPending(false)
+          })
+        }}
+      >
+        <DownloadIcon />
+      </Button>
+    </>
   )
 }
 
@@ -214,9 +269,5 @@ function StoredPreview({ url, error }: { url: string; error: unknown }) {
 }
 
 function PhotoLoading() {
-  return (
-    <div aria-busy="true" className="grid min-h-0 place-items-center">
-      <Skeleton aria-hidden="true" className="aspect-square w-1/3 max-w-xs" />
-    </div>
-  )
+  return <div aria-busy="true" className="min-h-0" />
 }

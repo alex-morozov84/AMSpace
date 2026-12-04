@@ -116,10 +116,15 @@ model FinanceAttachment {
   storageKey    String           @unique
   state         FinanceAttachmentState @default(pending)
   createdAt     DateTime         @default(now())
+  previewKeys   String[]         @default([])
+  previewReady  Boolean          @default(false)
+  previewAfter  DateTime?        @default(now())
+  previewAttempts Int            @default(0)
   operation     FinanceOperation @relation(fields: [ownerId, operationId], references: [ownerId, id], onDelete: Cascade)
 
   @@id([ownerId, operationId, id])
   @@index([state, createdAt])
+  @@index([state, previewAfter])
   @@map("attachments")
   @@schema("finance")
 }
