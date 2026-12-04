@@ -14,6 +14,7 @@ import { type Catalogs, type EditorState, OperationEditor } from './editor'
 import { FilterBar, filterRows, journalFilters, reportFilters } from './filters'
 import { JournalTable, Metrics } from './journal'
 import { JournalToolbar } from './journal-toolbar'
+import { journalCard } from './loading'
 import {
   currentMoment,
   initialAccounts,
@@ -148,7 +149,7 @@ export function FinancePreview() {
   }
 
   return (
-    <div className="finance-preview space-y-4 max-sm:-mx-2">
+    <div className="space-y-4 max-sm:-mx-2">
       <section
         className="space-y-4 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:pb-20"
         lang={locale}
@@ -159,7 +160,7 @@ export function FinancePreview() {
           <FinanceNavigation add={() => open('expense')} />
           <TabsContent value="operations" keepMounted className="space-y-4">
             <Metrics rows={shown} />
-            <Card className="gap-4 p-4 sm:gap-6 sm:p-6">
+            <Card className={journalCard}>
               <JournalToolbar
                 rows={rows}
                 accounts={accounts}

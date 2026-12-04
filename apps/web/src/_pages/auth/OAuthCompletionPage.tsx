@@ -5,6 +5,8 @@ import type { OAuthCompletionInput } from '@/shared/api/bff/oauth-completion-inp
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/ui/card'
 import { Spinner } from '@/shared/ui/spinner'
 
+import { AuthFrame } from './AuthFrame'
+
 export function OAuthCompletionPage({
   ticket,
   locale,
@@ -14,7 +16,7 @@ export function OAuthCompletionPage({
 }) {
   const t = useTranslations('auth.oauthCompletion')
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-4 p-4">
+    <AuthFrame showLanguage={false}>
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
           <div role="status" aria-live="polite" className="flex flex-col items-center gap-2">
@@ -35,6 +37,6 @@ export function OAuthCompletionPage({
           </form>
         </CardContent>
       </Card>
-    </main>
+    </AuthFrame>
   )
 }

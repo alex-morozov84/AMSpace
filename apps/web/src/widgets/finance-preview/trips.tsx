@@ -74,10 +74,7 @@ export function TripsPanel({
           </Button>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-semibold">{tripLabel(trip, locale)}</h2>
-            <Button
-              className="finance-preview-action max-sm:h-11 max-sm:w-full"
-              onClick={() => openExpense(trip.id)}
-            >
+            <Button className="max-sm:h-11 max-sm:w-full" onClick={() => openExpense(trip.id)}>
               {t('tripExpense')}
             </Button>
           </div>
@@ -230,11 +227,7 @@ function TripEditor({
           )}
           {failure !== undefined && <ApiErrorAlert error={failure} />}
           <DialogFooter>
-            <Button
-              className="finance-preview-action max-sm:h-12"
-              type="submit"
-              disabled={isSubmitting}
-            >
+            <Button className="max-sm:h-12" type="submit" disabled={isSubmitting}>
               {t('save')}
             </Button>
           </DialogFooter>

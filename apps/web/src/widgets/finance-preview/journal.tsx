@@ -114,7 +114,10 @@ export function JournalTable({
     }
   }
   return (
-    <DataTableSurface className={inset ? undefined : journalSurface}>
+    <DataTableSurface
+      data-journal-surface={inset ? undefined : true}
+      className={inset ? undefined : journalSurface}
+    >
       <Table>
         <JournalColumnHeadings />
         <TableBody>

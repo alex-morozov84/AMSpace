@@ -8,7 +8,7 @@ export function TripListHeader({ create }: { create?: () => void }) {
   return (
     <div className="flex items-center justify-between gap-2">
       <h2 className="text-lg font-semibold">{t('trips')}</h2>
-      <Button className="finance-preview-action" disabled={!create} onClick={create}>
+      <Button disabled={!create} onClick={create}>
         {t('newTrip')}
       </Button>
     </div>

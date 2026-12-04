@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mobilePortalPaths } from './mobile-portal-paths.mjs'
+import { isMobilePublicStorageRequest, mobilePortalPaths } from './mobile-portal-paths.mjs'
 
 const allowed = mobilePortalPaths({
   locales: { enabled: ['en', 'ru'] },
@@ -39,4 +39,13 @@ test('portal paths, login, shared portal data and web assets remain available', 
     '/en/login?returnTo=%2Fen',
   ])
     assert.equal(allowed(path), true, path)
+})
+
+test('only reads of the exact public storage path reach the API from the mobile portal', () => {
+  const target = '/api/v1/storage/public?key=public%2Favatars%2Fphoto.webp'
+  assert.equal(isMobilePublicStorageRequest('GET', target), true)
+  assert.equal(isMobilePublicStorageRequest('HEAD', target), true)
+  assert.equal(isMobilePublicStorageRequest('POST', target), false)
+  assert.equal(isMobilePublicStorageRequest('GET', '/api/v1/auth/me'), false)
+  assert.equal(isMobilePublicStorageRequest('GET', '/api/v1/storage/public/extra'), false)
 })

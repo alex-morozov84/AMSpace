@@ -83,7 +83,7 @@ files, so a new call site cannot silently bypass the bar.
 
 ## Reduced motion, tokens, and CSP
 
-In AMSpace the bar uses the product accent token `--finance-accent`. Its multi-step animation lives in
+In AMSpace the bar uses the product primary token `--primary`. Its multi-step animation lives in
 `route-progress-bar.module.css`, the documented local-CSS escape hatch (see
 [Boundaries & guardrails](./fsd-boundaries-and-guardrails.md)). It emits no
 inline style or runtime `<style>` tag, so CSP needs no new allowance.

@@ -1,14 +1,3 @@
-.home {
-  min-height: 100dvh;
-  background:
-    radial-gradient(
-      ellipse 48rem 23rem at 25% 0,
-      color-mix(in srgb, var(--finance-accent) 9%, transparent),
-      transparent
-    ),
-    var(--background);
-}
-
 .appCard {
   display: flex;
   min-height: 12rem;
@@ -17,12 +6,12 @@
   justify-content: space-between;
   gap: 2rem;
   padding: 1.5rem;
-  border: 1px solid color-mix(in srgb, var(--finance-accent) 23%, var(--border));
+  border: 1px solid color-mix(in srgb, var(--primary) 23%, var(--border));
   border-radius: calc(var(--radius) + 0.625rem);
   background:
     radial-gradient(
       ellipse at 100% 0,
-      color-mix(in srgb, var(--finance-accent) 16%, transparent),
+      color-mix(in srgb, var(--primary) 16%, transparent),
       transparent 70%
     ),
     var(--card);
@@ -40,31 +29,31 @@
   width: 3.25rem;
   height: 3.25rem;
   border-radius: calc(var(--radius) + 0.25rem);
-  background: var(--finance-accent);
-  color: var(--finance-accent-foreground);
+  background: var(--primary);
+  color: var(--primary-foreground);
 }
 
 .appArrow {
   width: 2.25rem;
   height: 2.25rem;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--finance-accent) 12%, var(--card));
+  background: color-mix(in srgb, var(--primary) 12%, var(--card));
 }
 
 .appCard:focus-visible {
-  outline: 2px solid var(--finance-accent);
+  outline: 2px solid var(--primary);
   outline-offset: 3px;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .appCard:hover {
-    border-color: var(--finance-accent);
-    box-shadow: 0 12px 28px color-mix(in srgb, var(--finance-accent) 20%, transparent);
+    border-color: var(--primary);
+    box-shadow: 0 12px 28px color-mix(in srgb, var(--primary) 20%, transparent);
   }
 
   .appCard:hover .appArrow {
-    background: var(--finance-accent);
-    color: var(--finance-accent-foreground);
+    background: var(--primary);
+    color: var(--primary-foreground);
   }
 }
 

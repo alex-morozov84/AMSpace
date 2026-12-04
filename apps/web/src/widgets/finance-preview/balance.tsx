@@ -61,7 +61,7 @@ export function BalancePanel({
               {t('manage')}
             </Button>
             <Button
-              className="finance-preview-action max-sm:h-11"
+              className="max-sm:h-11"
               onClick={() => setEditing('new')}
               disabled={!hasActiveAccounts}
             >

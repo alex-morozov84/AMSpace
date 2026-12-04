@@ -443,7 +443,7 @@ export function OperationEditor({
             <Button
               type="submit"
               disabled={!canSave || pending || Boolean(linkDraft.trim())}
-              className="finance-preview-action max-sm:h-12"
+              className="max-sm:h-12"
             >
               {t('save')}
             </Button>

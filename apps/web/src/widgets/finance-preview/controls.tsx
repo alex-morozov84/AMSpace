@@ -248,7 +248,7 @@ export function ChoicePicker({
               className={cn(
                 'max-sm:min-h-11',
                 active === value &&
-                  'bg-[color-mix(in_oklch,var(--finance-accent)_88%,var(--background))] text-[var(--finance-accent-foreground)] hover:bg-[var(--finance-accent)]'
+                  'bg-[color-mix(in_oklch,var(--primary)_88%,var(--background))] text-[var(--primary-foreground)] hover:bg-[var(--primary)]'
               )}
               variant={active === value ? 'selection' : 'outline'}
               aria-pressed={active === value}

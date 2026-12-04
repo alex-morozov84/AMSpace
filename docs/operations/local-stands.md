@@ -403,7 +403,9 @@ directory on the Mac.
 Confirm that the exact portal URL opens without a certificate warning and
 that sign-in works on the phone.
 
-The Wi-Fi listener serves the portal. Requests to the configured panel
+The Wi-Fi listener serves the portal and relays public file reads, including
+avatars, through the portal URL. The storage API checks the public object
+namespace. Requests to the configured panel
 paths and dedicated panel handlers return HTTP 404 through the Wi-Fi address.
 Use the local preview for panel review. Docker service ports and other web
 hostnames stay local. Keep the same worktree and stand ID for updates. Stop the

@@ -45,7 +45,7 @@ import {
   moscowMinute,
 } from './journal-api'
 import { JournalToolbar } from './journal-toolbar'
-import { FinanceLoading, JournalSkeleton, MetricsSkeleton } from './loading'
+import { FinanceLoading, journalCard, JournalSkeleton, MetricsSkeleton } from './loading'
 import type { Kind, Operation } from './model'
 import { FinanceNavigation } from './navigation'
 import { useFinanceOffline } from './offline-operations'
@@ -219,7 +219,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
     })
   }
   return (
-    <div className="finance-preview space-y-4 max-sm:-mx-2">
+    <div className="space-y-4 max-sm:-mx-2">
       {offline.failed && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
           <p role="status">{t('offlineSyncError')}</p>
@@ -242,7 +242,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
             {totalsQuery.isError && <ApiErrorAlert error={totalsQuery.error} />}
             {totalsQuery.isPending && <MetricsSkeleton />}
             {totalsQuery.data && <Metrics exact={totalsQuery.data} />}
-            <Card className="gap-4 p-4 sm:gap-6 sm:p-6">
+            <Card className={journalCard}>
               {filterOptions.isError && <ApiErrorAlert error={filterOptions.error} />}
               <JournalToolbar
                 rows={rows}

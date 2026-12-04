@@ -209,6 +209,10 @@
     "sum": "Amount"
   },
   "portal": {
+    "applicationList": "Application list",
+    "startApplication": "On startup",
+    "startApplicationHint": "This choice applies to this account in this browser when online.",
+    "startApplicationError": "Could not save your startup preference. Try again.",
     "applications": "Applications",
     "finance": "Finance",
     "numismatics": "Numismatics",
@@ -2718,6 +2722,15 @@
     "noCapabilityMatches": "No capability matches."
   },
   "account": {
+    "settings": "Settings",
+    "appearance": "Appearance",
+    "language": "Language",
+    "themeSystem": "Use system setting",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "nameTooShort": "Enter at least two characters.",
+    "nameSaved": "Name saved.",
+    "retry": "Retry",
     "menuLabel": "Account menu",
     "profile": "Profile",
     "noName": "No name set",

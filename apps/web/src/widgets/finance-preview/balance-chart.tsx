@@ -36,7 +36,7 @@ export function BalanceChart({
       <svg
         viewBox="0 0 100 100"
         preserveAspectRatio="none"
-        className="h-40 w-full overflow-visible text-[var(--finance-accent)] sm:h-52"
+        className="h-40 w-full overflow-visible text-[var(--primary)] sm:h-52"
       >
         {[4, 50, 96].map((y) => (
           <path

@@ -22,10 +22,11 @@ export function usePersistLocale() {
     mutationFn: (locale: CatalogueLocale) => authApi.updateMe({ locale }),
     onMutate: () => captureQuerySession(queryClient),
     onSuccess: (response, _locale, captured) => {
-      if (!isCurrentQuerySession(queryClient, captured)) return
+      const user = response.user
+      if (!user || !isCurrentQuerySession(queryClient, captured)) return
       queryClient.setQueryData<{ user: UserResponse | null; contextSession?: string }>(
         userKeys.me(),
-        (old) => (old ? { ...old, user: response.user } : old)
+        (old) => (old?.user ? { ...old, user: { ...old.user, locale: user.locale } } : old)
       )
     },
   })

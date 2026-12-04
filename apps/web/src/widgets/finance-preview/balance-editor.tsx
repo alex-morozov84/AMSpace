@@ -193,7 +193,7 @@ export function SnapshotEditor({
                 <div key={account.id} className="grid grid-cols-2 items-start gap-2">
                   <Label className="min-h-9 gap-2">
                     <Checkbox
-                      className="data-checked:border-[var(--finance-accent)] data-checked:bg-[var(--finance-accent)] data-checked:text-[var(--finance-accent-foreground)]"
+                      className="data-checked:border-[var(--primary)] data-checked:bg-[var(--primary)] data-checked:text-[var(--primary-foreground)]"
                       checked={account.id in values}
                       onCheckedChange={(checked) => {
                         toggle(account.id, checked)
@@ -253,11 +253,7 @@ export function SnapshotEditor({
           )}
           <ApiErrorAlert error={apiError} />
           <DialogFooter>
-            <Button
-              type="submit"
-              disabled={!canSave || isSubmitting}
-              className="finance-preview-action max-sm:h-12"
-            >
+            <Button type="submit" disabled={!canSave || isSubmitting} className="max-sm:h-12">
               {t('save')}
             </Button>
           </DialogFooter>
@@ -439,11 +435,7 @@ export function AccountsEditor({
           )}
           <ApiErrorAlert error={apiError} />
           <DialogFooter>
-            <Button
-              type="submit"
-              disabled={busy || unchanged}
-              className="finance-preview-action max-sm:h-12"
-            >
+            <Button type="submit" disabled={busy || unchanged} className="max-sm:h-12">
               {t(editing ? 'save' : 'addAccount')}
             </Button>
           </DialogFooter>

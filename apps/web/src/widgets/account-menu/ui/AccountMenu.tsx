@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
-import { LogOut, UserRound } from 'lucide-react'
+import { LogOut, Settings, UserRound } from 'lucide-react'
 
 import { useCurrentUser, UserAvatar } from '@/entities/user'
 import { useLogout } from '@/features/auth-logout'
@@ -16,6 +16,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu'
+import { RouteProgressLink } from '@/shared/ui/route-progress-link'
 import { Skeleton } from '@/shared/ui/skeleton'
 
 import { ProfileDialog } from './ProfileDialog'
@@ -29,9 +30,11 @@ export function AccountMenu({
   logoutOptions,
   requestLogout,
   logoutDisabled,
+  settingsHref,
 }: {
   requestLogout?: (proceed: () => void) => void
   logoutDisabled?: boolean
+  settingsHref?: string
   logoutOptions?: { submit(contextSession?: string): Promise<unknown>; loginHref: string }
 } = {}) {
   const t = useTranslations('account')
@@ -68,10 +71,20 @@ export function AccountMenu({
             </DropdownMenuLabel>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => setProfileOpen(true)}>
-            <UserRound className="size-4" />
-            {t('profile')}
-          </DropdownMenuItem>
+          {settingsHref ? (
+            <DropdownMenuItem
+              render={<RouteProgressLink href={settingsHref} />}
+              nativeButton={false}
+            >
+              <Settings className="size-4" />
+              {t('settings')}
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem onClick={() => setProfileOpen(true)}>
+              <UserRound className="size-4" />
+              {t('profile')}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             onClick={() => {
               const proceed = () => logout.mutate(data?.contextSession)
@@ -85,7 +98,9 @@ export function AccountMenu({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <ProfileDialog open={profileOpen} onOpenChange={setProfileOpen} finalFocus={trigger} />
+      {!settingsHref && (
+        <ProfileDialog open={profileOpen} onOpenChange={setProfileOpen} finalFocus={trigger} />
+      )}
     </>
   )
 }

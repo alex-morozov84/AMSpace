@@ -209,6 +209,10 @@
     "sum": "Сумма"
   },
   "portal": {
+    "applicationList": "Список приложений",
+    "startApplication": "При запуске",
+    "startApplicationHint": "Настройка действует для этого аккаунта в текущем браузере при запуске с сетью.",
+    "startApplicationError": "Не удалось сохранить настройку запуска. Попробуйте ещё раз.",
     "applications": "Приложения",
     "finance": "Финансы",
     "numismatics": "Нумизматика",
@@ -2718,6 +2722,15 @@
     "noCapabilityMatches": "Ничего не найдено."
   },
   "account": {
+    "settings": "Настройки",
+    "appearance": "Оформление",
+    "language": "Язык",
+    "themeSystem": "Как в системе",
+    "themeLight": "Светлая",
+    "themeDark": "Тёмная",
+    "nameTooShort": "Введите не менее двух символов.",
+    "nameSaved": "Имя сохранено.",
+    "retry": "Повторить",
     "menuLabel": "Меню аккаунта",
     "profile": "Профиль",
     "noName": "Имя не указано",

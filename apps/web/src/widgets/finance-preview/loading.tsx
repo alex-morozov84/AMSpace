@@ -17,14 +17,9 @@ import { useFinancePanel } from './use-finance-panel'
 export const journalSurface =
   'max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0 max-sm:shadow-none'
 
-const columns = [
-  'hidden md:table-cell',
-  '',
-  'hidden md:table-cell',
-  'hidden md:table-cell',
-  'text-end',
-  'hidden w-12 md:table-cell',
-]
+export const journalCard =
+  'gap-4 p-4 sm:gap-6 sm:p-6 max-sm:has-[>[data-journal-surface]:last-child]:overflow-clip max-sm:has-[>[data-journal-surface]:last-child]:pb-0 max-sm:[&>[data-journal-surface]:last-child]:border-b-0'
+
 const rows = [0, 1, 2]
 
 export function JournalColumnHeadings() {
@@ -48,26 +43,47 @@ export function JournalColumnHeadings() {
 
 export function JournalSkeleton({ inset }: { inset?: boolean }) {
   return (
-    <DataTableSurface aria-hidden="true" className={inset ? undefined : journalSurface}>
+    <DataTableSurface
+      aria-hidden="true"
+      data-journal-surface={inset ? undefined : true}
+      className={inset ? undefined : journalSurface}
+    >
       <Table>
         <JournalColumnHeadings />
         <TableBody>
           {rows.map((row) => (
-            <TableRow key={row} className="h-14">
-              {columns.map((className, index) => (
-                <TableCell key={index} className={className}>
-                  {index === 1 ? (
-                    <div className="space-y-1">
-                      <Skeleton className="h-4 w-20 sm:w-36" />
-                      <Skeleton className="h-3 w-14 sm:w-24" />
-                    </div>
-                  ) : index === columns.length - 1 ? (
-                    <Skeleton className="ms-auto size-7" />
-                  ) : (
-                    <Skeleton className="inline-block h-4 w-12 sm:w-16" />
-                  )}
-                </TableCell>
-              ))}
+            <TableRow key={row}>
+              <TableCell className="hidden md:table-cell">
+                <div className="space-y-1">
+                  <Skeleton className="h-4 w-16" />
+                  <Skeleton className="h-3 w-9" />
+                </div>
+              </TableCell>
+              <TableCell className="min-w-0">
+                <div className="space-y-1 px-1">
+                  <Skeleton className="h-3 w-20 md:hidden" />
+                  <Skeleton className="h-4 w-28 max-w-full sm:w-36" />
+                  <Skeleton className="h-3 w-16 md:hidden" />
+                </div>
+              </TableCell>
+              <TableCell className="hidden md:table-cell">
+                <Skeleton className="h-4 w-20" />
+              </TableCell>
+              <TableCell className="hidden md:table-cell">
+                <div className="flex items-center gap-1">
+                  <Skeleton className="h-7 w-9 rounded-lg" />
+                  <Skeleton className="h-7 w-9 rounded-lg" />
+                </div>
+              </TableCell>
+              <TableCell className="text-end">
+                <div className="inline-flex items-center gap-1">
+                  <Skeleton className="h-4 w-16" />
+                  <Skeleton className="size-4 md:hidden" />
+                </div>
+              </TableCell>
+              <TableCell className="hidden w-12 text-end md:table-cell">
+                <Skeleton className="ms-auto size-7 rounded-lg" />
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -95,13 +111,13 @@ export function FinanceLoading() {
   const [panel] = useFinancePanel()
 
   return (
-    <div className="finance-preview max-sm:-mx-2">
+    <div className="max-sm:-mx-2">
       <section className="space-y-4 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:pb-20">
         <Tabs value={panel} className="gap-4">
           <FinanceNavigation />
           <TabsContent value="operations" className="space-y-4" aria-busy="true">
             <MetricsSkeleton />
-            <Card className="gap-4 p-4 sm:gap-6 sm:p-6">
+            <Card className={journalCard}>
               <JournalToolbar
                 rows={[]}
                 accounts={[]}

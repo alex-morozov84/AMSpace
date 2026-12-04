@@ -1,12 +1,22 @@
 import type { ReactNode } from 'react'
 
 import { AuthLocaleSwitcher as LocaleSwitcher } from '@/features/locale-switcher'
+import { AMSpaceLogo } from '@/shared/ui/amspace-logo'
 
-export function AuthFrame({ children }: { children: ReactNode }) {
+import styles from './auth-frame.module.css'
+
+export function AuthFrame({
+  children,
+  showLanguage = true,
+}: {
+  children: ReactNode
+  showLanguage?: boolean
+}) {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-4 p-4">
+    <main className={styles.frame}>
+      <AMSpaceLogo className="h-16" />
       {children}
-      <LocaleSwitcher />
+      {showLanguage && <LocaleSwitcher variant="menu" />}
     </main>
   )
 }
