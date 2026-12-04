@@ -19,9 +19,12 @@ import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
 import { toast } from '@/shared/ui/toast'
 
+import { AccountGroups, pointAccounts } from './account-groups'
+import { FieldSelect } from './controls'
 import { DateField } from './date-fields'
+import { exactMoney } from './exact-money'
 import { moscowInstant } from './journal-api'
-import { type Account, currentMoment, money, type Point } from './model'
+import { type Account, type AccountGroup, currentMoment, money, type Point } from './model'
 
 const pointSchema = z.object({
   at: z.iso.datetime({ local: true, precision: -1 }),
@@ -39,6 +42,7 @@ export function SnapshotEditor({
   initialAt,
   points,
   accounts,
+  groups = [],
   close,
   save,
 }: {
@@ -46,6 +50,7 @@ export function SnapshotEditor({
   initialAt?: string
   points: Point[]
   accounts: Account[]
+  groups?: AccountGroup[]
   close: () => void
   save: (point: Point) => void | Promise<void>
 }) {
@@ -63,7 +68,7 @@ export function SnapshotEditor({
   const form = useLocalizedForm(pointSchema, {
     defaultValues: { at: point?.at ?? initialAt ?? currentMoment(), note: point?.note ?? '' },
   })
-  const { isSubmitting } = useFormState({ control: form.control })
+  const { isDirty, isSubmitting } = useFormState({ control: form.control })
   const at = useWatch({ control: form.control, name: 'at' })
   const previousBalances = points.reduce<Point | undefined>((previous, item) => {
     if (item.id === point?.id || item.at >= at) return previous
@@ -73,7 +78,13 @@ export function SnapshotEditor({
     Object.entries(values).map(([key, value]) => [key, amount(value)])
   )
   const amounts = Object.values(balances)
+  const entered = amounts.filter(Number.isSafeInteger)
   const complete = amounts.length > 0 && amounts.every(Number.isSafeInteger)
+  const canSave =
+    !point ||
+    isDirty ||
+    amounts.length !== Object.keys(point.balances).length ||
+    Object.entries(balances).some(([id, value]) => point.balances[id] !== value)
   function toggle(id: string, included: boolean) {
     setValues((previous) => {
       if (included) return { ...previous, [id]: '' }
@@ -100,6 +111,7 @@ export function SnapshotEditor({
         <form
           className="grid gap-3"
           onSubmit={form.handleSubmit(async (details) => {
+            if (!canSave) return
             setApiError(undefined)
             if (!complete) {
               setError('invalidBalance')
@@ -133,7 +145,7 @@ export function SnapshotEditor({
             <DateField
               label={t('date')}
               value={at.slice(0, 10)}
-              change={(date) => form.setValue('at', date + at.slice(10))}
+              change={(date) => form.setValue('at', date + at.slice(10), { shouldDirty: true })}
             />
             <Label className="grid gap-1.5">
               {t('time')}
@@ -142,14 +154,25 @@ export function SnapshotEditor({
                 required
                 value={at.slice(11)}
                 onChange={(event) =>
-                  form.setValue('at', at.slice(0, 11) + event.currentTarget.value)
+                  form.setValue('at', at.slice(0, 11) + event.currentTarget.value, {
+                    shouldDirty: true,
+                  })
                 }
               />
             </Label>
           </div>
-          {accounts
-            .filter((account) => !account.archived || account.id in (point?.balances ?? {}))
-            .map((account) => {
+          <AccountGroups
+            accounts={pointAccounts(
+              accounts.filter(
+                (account) => !account.archived || account.id in (point?.balances ?? {})
+              ),
+              point
+            )}
+            groups={groups}
+            balances={balances}
+            expand
+            forceOpen={error === 'invalidBalance'}
+            renderAccount={(account) => {
               const previous = previousBalances?.[account.id]
               const entered = balances[account.id]
               const delta =
@@ -195,16 +218,17 @@ export function SnapshotEditor({
                   </div>
                 </div>
               )
-            })}
+            }}
+          />
           <Label className="grid gap-1.5">
             {t('note')}
             <Input {...form.register('note')} />
           </Label>
-          {complete && (
-            <p>
-              {t('total', {
-                amount: money(
-                  amounts.reduce((a, b) => a + b, 0),
+          {entered.length > 0 && (
+            <p className="font-semibold tabular-nums">
+              {t(complete ? 'total' : 'balancePartialTotal', {
+                amount: exactMoney(
+                  entered.reduce((sum, value) => sum + BigInt(value), BigInt(0)),
                   locale
                 ),
               })}
@@ -219,7 +243,7 @@ export function SnapshotEditor({
           <DialogFooter>
             <Button
               type="submit"
-              disabled={isSubmitting}
+              disabled={!canSave || isSubmitting}
               className="finance-preview-action max-sm:h-12"
             >
               {t('save')}
@@ -233,21 +257,31 @@ export function SnapshotEditor({
 
 export function AccountsEditor({
   accounts,
+  groups = [],
   close,
   save,
+  saveGroup,
 }: {
   accounts: Account[]
+  groups?: AccountGroup[]
   close: () => void
   save: (account: Account) => void | Promise<void>
+  saveGroup?: (group: AccountGroup) => Promise<void>
 }) {
   const t = useTranslations('financePreview')
   const nameErrorId = useId()
   const [editing, setEditing] = useState<Account>()
+  const [groupId, setGroupId] = useState('')
+  const [newGroup, setNewGroup] = useState<AccountGroup>()
   const [duplicate, setDuplicate] = useState(false)
   const [apiError, setApiError] = useState<unknown>()
   const [busy, setBusy] = useState(false)
   const form = useLocalizedForm(accountSchema, { defaultValues: { name: '' } })
   const { errors } = useFormState({ control: form.control })
+  const name = useWatch({ control: form.control, name: 'name' })
+  const unchanged = Boolean(
+    editing && name.trim() === editing.name && groupId === (editing.groupId ?? '')
+  )
   async function update(account: Account): Promise<boolean> {
     setBusy(true)
     setApiError(undefined)
@@ -258,6 +292,20 @@ export function AccountsEditor({
     } catch (failure) {
       setApiError(failure)
       return false
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function createGroup(group: AccountGroup) {
+    if (!saveGroup || busy || !group.name.trim()) return
+    setBusy(true)
+    setApiError(undefined)
+    try {
+      await saveGroup({ ...group, name: group.name.trim() })
+      setGroupId(group.id)
+      setNewGroup(undefined)
+    } catch (failure) {
+      setApiError(failure)
     } finally {
       setBusy(false)
     }
@@ -277,9 +325,12 @@ export function AccountsEditor({
           <DialogTitle>{t('manage')}</DialogTitle>
           <DialogDescription>{t('accountHint')}</DialogDescription>
         </DialogHeader>
-        <ul className="space-y-2">
-          {accounts.map((account) => (
-            <li
+        <AccountGroups
+          accounts={accounts}
+          groups={groups}
+          expand
+          renderAccount={(account) => (
+            <div
               key={account.id}
               className="flex flex-wrap items-center justify-between gap-2 border-b pb-2"
             >
@@ -292,29 +343,33 @@ export function AccountsEditor({
               <div className="flex gap-2">
                 <Button
                   variant="outline"
+                  className="max-sm:min-h-11"
                   onClick={() => {
                     setEditing(account)
+                    setGroupId(account.groupId ?? '')
                     form.reset({ name: account.name })
                     setDuplicate(false)
                     form.setFocus('name')
                   }}
                 >
-                  {t('rename')}
+                  {t(saveGroup ? 'editAccount' : 'rename')}
                 </Button>
                 <Button
                   variant="outline"
+                  className="max-sm:min-h-11"
                   disabled={busy}
                   onClick={() => void update({ ...account, archived: !account.archived })}
                 >
                   {t(account.archived ? 'restore' : 'archive')}
                 </Button>
               </div>
-            </li>
-          ))}
-        </ul>
+            </div>
+          )}
+        />
         <form
           className="grid gap-2"
           onSubmit={form.handleSubmit(async ({ name }) => {
+            if (unchanged) return
             if (
               accounts.some(
                 (account) =>
@@ -329,10 +384,12 @@ export function AccountsEditor({
                 id: editing?.id ?? crypto.randomUUID(),
                 name,
                 archived: editing?.archived,
+                ...(saveGroup ? { groupId: groupId || null } : {}),
               }))
             )
               return
             setEditing(undefined)
+            setGroupId('')
             setDuplicate(false)
             form.reset()
           })}
@@ -357,13 +414,70 @@ export function AccountsEditor({
               {t('duplicateAccount')}
             </p>
           )}
+          {saveGroup && (
+            <FieldSelect
+              label={t('accountGroup')}
+              value={groupId}
+              change={setGroupId}
+              items={[
+                { value: '', label: t('noAccountGroup') },
+                ...groups.map(({ id, name }) => ({ value: id, label: name })),
+              ]}
+            />
+          )}
           <ApiErrorAlert error={apiError} />
           <DialogFooter>
-            <Button type="submit" disabled={busy} className="finance-preview-action max-sm:h-12">
+            <Button
+              type="submit"
+              disabled={busy || unchanged}
+              className="finance-preview-action max-sm:h-12"
+            >
               {t(editing ? 'save' : 'addAccount')}
             </Button>
           </DialogFooter>
         </form>
+        {saveGroup &&
+          (newGroup ? (
+            <form
+              className="grid gap-2 border-t pt-3"
+              onSubmit={(event) => {
+                event.preventDefault()
+                void createGroup(newGroup)
+              }}
+            >
+              <Label className="grid gap-1.5">
+                {t('accountGroupName')}
+                <Input
+                  value={newGroup.name}
+                  maxLength={80}
+                  onChange={(event) => setNewGroup({ ...newGroup, name: event.target.value })}
+                />
+              </Label>
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => setNewGroup(undefined)}
+                >
+                  {t('cancel')}
+                </Button>
+                <Button type="submit" disabled={busy || !newGroup.name.trim()}>
+                  {t('addAccountGroup')}
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              className="justify-self-start max-sm:min-h-11"
+              disabled={busy}
+              onClick={() => setNewGroup({ id: crypto.randomUUID(), name: '' })}
+            >
+              {t('addAccountGroup')}
+            </Button>
+          ))}
       </DialogContent>
     </Dialog>
   )

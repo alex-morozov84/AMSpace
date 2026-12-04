@@ -308,8 +308,8 @@ describe('Organization establishment (e2e)', () => {
     await list(guestToken).expect(200, { items: [], next: null })
 
     const balances = '/finance/balances'
-    const account = { id: randomUUID(), name: 'Cash', archived: false }
-    const foreign = { id: randomUUID(), name: 'Savings', archived: false }
+    const account = { id: randomUUID(), name: 'Cash', archived: false, groupId: null }
+    const foreign = { id: randomUUID(), name: 'Savings', archived: false, groupId: null }
     const put = (credential: string, resource: string, value: object) =>
       http()
         .put(balances + '/' + resource)
@@ -318,29 +318,42 @@ describe('Organization establishment (e2e)', () => {
     await put(guestToken, 'account', account).expect(200, account)
     await put(token, 'account', foreign).expect(200, foreign)
     await put(guestToken, 'account', { ...account, id: randomUUID(), name: 'cash' }).expect(409)
+    const group = { id: randomUUID(), name: 'Everyday' }
+    const foreignGroup = { id: randomUUID(), name: 'Private group' }
+    await put(guestToken, 'group', group).expect(200, group)
+    await put(token, 'group', foreignGroup).expect(200, foreignGroup)
+    await put(guestToken, 'account', { ...account, groupId: foreignGroup.id }).expect(404)
+    await put(guestToken, 'account', { ...account, groupId: group.id }).expect(200)
     const snapshot = {
       id: randomUUID(),
       capturedAt: '2026-11-30T09:00:00.000Z',
       note: null,
       balances: [{ accountId: account.id, amountMinor: 0 }],
     }
-    await put(guestToken, 'snapshot', snapshot).expect(200, snapshot)
+    await put(guestToken, 'snapshot', snapshot).expect(200, {
+      ...snapshot,
+      balances: [{ ...snapshot.balances[0], groupId: group.id }],
+    })
     await put(guestToken, 'snapshot', {
       ...snapshot,
       balances: [{ accountId: foreign.id, amountMinor: 500 }],
     }).expect(404)
     const updatedSnapshot = {
       ...snapshot,
-      balances: [{ accountId: account.id, amountMinor: -250 }],
+      balances: [{ accountId: account.id, amountMinor: -250, groupId: group.id }],
     }
-    await put(guestToken, 'snapshot', updatedSnapshot).expect(200, updatedSnapshot)
     const archived = { ...account, archived: true }
     await put(guestToken, 'account', archived).expect(200, archived)
+    await put(guestToken, 'snapshot', {
+      ...updatedSnapshot,
+      balances: [{ ...updatedSnapshot.balances[0], groupId: foreignGroup.id }],
+    }).expect(200, updatedSnapshot)
     await http()
       .get(balances)
       .auth(guestToken, { type: 'bearer' })
       .expect(200, {
         accounts: [archived],
+        groups: [group],
         snapshots: [updatedSnapshot],
       })
     await http()
@@ -348,6 +361,7 @@ describe('Organization establishment (e2e)', () => {
       .auth(token, { type: 'bearer' })
       .expect(200, {
         accounts: [foreign],
+        groups: [foreignGroup],
         snapshots: [],
       })
 
@@ -503,6 +517,7 @@ describe('Organization establishment (e2e)', () => {
       id: attachmentId,
       name: 'receipt.pdf',
       contentType: 'application/pdf',
+      previewStatus: 'unavailable',
       sizeBytes: file.length,
     }
     await upload(guestToken, file).expect(200, savedAttachment)

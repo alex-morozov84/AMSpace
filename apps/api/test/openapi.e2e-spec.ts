@@ -257,6 +257,7 @@ const EXPECTED: Record<string, Expected> = {
   'get /finance/balances/comparison': { status: '200', kind: 'json' },
   'get /finance/balances': { status: '200', kind: 'json' },
   'put /finance/balances/account': { status: '200', kind: 'json' },
+  'put /finance/balances/group': { status: '200', kind: 'json' },
   'put /finance/balances/snapshot': { status: '200', kind: 'json' },
   'post /finance/catalog/rename/preview': { status: '200', kind: 'json' },
   'put /finance/catalog/rename': { status: '200', kind: 'json' },

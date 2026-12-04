@@ -31,7 +31,7 @@ function DrawerContent({ children, closeLabel }: { children: ReactNode; closeLab
               <Button
                 variant="ghost"
                 size="icon-sm"
-                className="absolute top-3 right-2"
+                className="absolute top-3 right-2 size-11"
                 aria-label={closeLabel}
               />
             }

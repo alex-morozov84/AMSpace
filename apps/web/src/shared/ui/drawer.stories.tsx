@@ -26,7 +26,11 @@ export const Filters: Story = {
     const panel = await body.findByRole('dialog', { name: 'Filters' })
     await userEvent.click(within(panel).getByRole('checkbox', { name: 'Show archived files' }))
     await expect(within(panel).getByRole('checkbox')).toBeChecked()
-    await userEvent.click(within(panel).getByRole('button', { name: 'Close filters' }))
+    const close = within(panel).getByRole('button', { name: 'Close filters' })
+    const { width, height } = close.getBoundingClientRect()
+    await expect(width).toBeGreaterThanOrEqual(44)
+    await expect(height).toBeGreaterThanOrEqual(44)
+    await userEvent.click(close)
     await waitFor(() => expect(panel).not.toBeInTheDocument())
   },
 }

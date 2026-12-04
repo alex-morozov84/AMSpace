@@ -37,7 +37,7 @@ export function StoredAttachments({
     queryFn: ({ signal }) => listAttachments(owner, operationId, signal),
     refetchInterval: (query) =>
       query.state.status === 'success' &&
-      query.state.data.items.some((file) => file.previewStatus === 'pending')
+      query.state.data?.items.some((file) => file.previewStatus === 'pending')
         ? 5000
         : false,
   })

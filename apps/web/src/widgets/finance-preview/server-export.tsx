@@ -160,6 +160,7 @@ export function ServerExport({ owner, filters, accounts, trips, totals, close }:
               key={value}
               variant="outline"
               type="button"
+              className="max-sm:min-h-11"
               disabled={busy}
               onClick={() => void download(value)}
             >

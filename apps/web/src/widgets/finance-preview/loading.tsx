@@ -17,7 +17,14 @@ import { useFinancePanel } from './use-finance-panel'
 export const journalSurface =
   'max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0 max-sm:shadow-none'
 
-const columns = ['', '', 'hidden md:table-cell', 'hidden md:table-cell', 'text-end']
+const columns = [
+  'hidden md:table-cell',
+  '',
+  'hidden md:table-cell',
+  'hidden md:table-cell',
+  'text-end',
+  'hidden w-12 md:table-cell',
+]
 const rows = [0, 1, 2]
 
 export function JournalColumnHeadings() {
@@ -26,11 +33,14 @@ export function JournalColumnHeadings() {
   return (
     <TableHeader>
       <TableRow>
-        <TableHead>{t('date')}</TableHead>
+        <TableHead className="hidden md:table-cell">{t('date')}</TableHead>
         <TableHead>{t('operation')}</TableHead>
-        <TableHead className="hidden md:table-cell">{t('account')}</TableHead>
+        <TableHead className="hidden md:table-cell">{t('category')}</TableHead>
         <TableHead className="hidden md:table-cell">{t('files')}</TableHead>
         <TableHead className="text-end">{t('sum')}</TableHead>
+        <TableHead className="hidden w-12 md:table-cell">
+          <span className="sr-only">{t('editOperation')}</span>
+        </TableHead>
       </TableRow>
     </TableHeader>
   )
@@ -51,6 +61,8 @@ export function JournalSkeleton({ inset }: { inset?: boolean }) {
                       <Skeleton className="h-4 w-20 sm:w-36" />
                       <Skeleton className="h-3 w-14 sm:w-24" />
                     </div>
+                  ) : index === columns.length - 1 ? (
+                    <Skeleton className="ms-auto size-7" />
                   ) : (
                     <Skeleton className="inline-block h-4 w-12 sm:w-16" />
                   )}
@@ -89,7 +101,7 @@ export function FinanceLoading() {
           <FinanceNavigation />
           <TabsContent value="operations" className="space-y-4" aria-busy="true">
             <MetricsSkeleton />
-            <Card className="p-4 sm:p-6">
+            <Card className="gap-4 p-4 sm:gap-6 sm:p-6">
               <JournalToolbar
                 rows={[]}
                 accounts={[]}

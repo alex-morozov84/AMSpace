@@ -45,12 +45,29 @@ model FinanceOperationReceipt {
   @@schema("finance")
 }
 
+model FinanceAccountGroup {
+  ownerId  String
+  id       String           @db.Uuid
+  name     String
+  nameKey  String
+  owner    User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  accounts FinanceAccount[]
+  balances FinanceBalance[]
+
+  @@id([ownerId, id])
+  @@unique([ownerId, nameKey])
+  @@map("account_groups")
+  @@schema("finance")
+}
+
 model FinanceAccount {
   ownerId  String
   id       String           @db.Uuid
   name     String
   nameKey  String
   archived Boolean          @default(false)
+  groupId  String?          @db.Uuid
+  group    FinanceAccountGroup? @relation(fields: [ownerId, groupId], references: [ownerId, id], onDelete: NoAction)
   owner    User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   balances FinanceBalance[]
   operations FinanceOperation[]
@@ -80,6 +97,8 @@ model FinanceBalance {
   snapshotId  String          @db.Uuid
   accountId   String          @db.Uuid
   amountMinor BigInt
+  groupId     String?          @db.Uuid
+  group       FinanceAccountGroup? @relation(fields: [ownerId, groupId], references: [ownerId, id], onDelete: NoAction)
   snapshot    FinanceSnapshot @relation(fields: [ownerId, snapshotId], references: [ownerId, id], onDelete: Cascade)
   account     FinanceAccount  @relation(fields: [ownerId, accountId], references: [ownerId, id], onDelete: Cascade)
 

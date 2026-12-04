@@ -2,6 +2,7 @@ import { type ComponentProps, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { DownloadIcon, RotateCcwIcon, SlidersHorizontalIcon, XIcon } from 'lucide-react'
 
+import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/button'
 import { Drawer, DrawerContent, DrawerTitle, DrawerTrigger } from '@/shared/ui/drawer'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/shared/ui/popover'
@@ -64,7 +65,9 @@ export function JournalToolbar({ categories, reset, download, ...fields }: Props
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-2 sm:flex">
       <h2 className="sr-only">{t('operations')}</h2>
-      <div className="row-span-2 flex min-w-0 flex-1 flex-wrap items-start gap-2">
+      <div
+        className={cn('flex min-w-0 flex-1 flex-wrap items-start gap-2', canReset && 'row-span-2')}
+      >
         <div className="w-full min-w-0 sm:w-auto" inert={!reset}>
           <FilterBar {...fields} presentation="period" />
         </div>
@@ -74,6 +77,7 @@ export function JournalToolbar({ categories, reset, download, ...fields }: Props
               <Button
                 key={index}
                 size="sm"
+                className="max-sm:min-h-11"
                 variant="selection"
                 onClick={remove}
                 aria-label={t('removeFilter', { label })}
@@ -187,7 +191,7 @@ function JournalFilterPanel({
       >
         <DrawerTrigger render={trigger(true)} />
         <DrawerContent closeLabel={t('close')}>
-          <DrawerTitle className="pe-8 font-medium">{t('filters')}</DrawerTitle>
+          <DrawerTitle className="pe-12 font-medium">{t('filters')}</DrawerTitle>
           {form}
         </DrawerContent>
       </Drawer>

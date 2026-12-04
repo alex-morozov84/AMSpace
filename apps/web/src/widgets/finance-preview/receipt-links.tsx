@@ -63,6 +63,7 @@ export function ReceiptLinksEditor({ links, change, draft, changeDraft }: Props)
               <Button
                 type="button"
                 variant="outline"
+                className="max-sm:size-11"
                 aria-label={t('removeReceiptLink', { number: index + 1 })}
                 onClick={() => change(links.filter((_, position) => position !== index))}
               >

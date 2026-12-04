@@ -12,3 +12,4 @@ type Story = StoryObj<typeof meta>
 export const Stacked: Story = {}
 export const Inline: Story = { args: { variant: 'inline' } }
 export const DateOnly: Story = { args: { variant: 'date' } }
+export const WithoutYear: Story = { args: { showYear: false } }

@@ -1,9 +1,16 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import type { FinanceTripMonth } from '@amcore/shared'
-import { ChevronDownIcon, LinkIcon, PaperclipIcon } from 'lucide-react'
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  LinkIcon,
+  PaperclipIcon,
+  PencilIcon,
+} from 'lucide-react'
 
 import type { QueryOwner } from '@/shared/api/query-session'
+import { useIsMobile } from '@/shared/hooks/use-mobile'
 import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
 import { DataTableSurface } from '@/shared/ui/data-table-surface'
@@ -12,9 +19,11 @@ import { Table, TableBody, TableCell, TableRow } from '@/shared/ui/table'
 import { Timestamp } from '@/shared/ui/timestamp'
 
 import { exactMoney } from './exact-money'
+import { moscowMinute } from './journal-api'
 import { JournalFiles } from './journal-files'
 import { JournalColumnHeadings, journalSurface } from './loading'
 import { type Account, money, numericDate, type Operation, totals, type Trip } from './model'
+import { OperationDetails } from './operation-details'
 
 type TableProps = {
   rows: Operation[]
@@ -77,6 +86,9 @@ export function JournalTable({
   inset,
 }: TableProps & { inset?: boolean }) {
   const t = useTranslations('financePreview')
+  const mobile = useIsMobile()
+  const [details, setDetails] = useState<{ row: Operation; mobile: boolean }>()
+  const [detailsOpen, setDetailsOpen] = useState(false)
   if (!rows.length)
     return (
       <Empty>
@@ -126,14 +138,29 @@ export function JournalTable({
               <OperationRow
                 key={row.id}
                 row={row}
-                accounts={accounts}
-                edit={edit}
+                active={details?.row.id === row.id}
+                edit={() => edit(row)}
+                showDetails={() => {
+                  setDetails({ row, mobile })
+                  setDetailsOpen(true)
+                }}
                 attachmentOwner={attachmentOwner}
               />
             )
           )}
         </TableBody>
       </Table>
+      <OperationDetails
+        row={details?.row}
+        open={detailsOpen}
+        mobile={details?.mobile ?? mobile}
+        close={() => setDetailsOpen(false)}
+        afterClose={() => setDetails(undefined)}
+        edit={edit}
+        account={accounts.find((account) => account.id === details?.row.account)}
+        trip={trips.find((trip) => trip.id === details?.row.trip)}
+        attachmentOwner={attachmentOwner}
+      />
     </DataTableSurface>
   )
 }
@@ -162,7 +189,7 @@ function TripRows({
   return (
     <>
       <TableRow className="cursor-pointer bg-selection/5 hover:bg-selection/10" onClick={toggle}>
-        <TableCell>
+        <TableCell className="hidden md:table-cell">
           {new Intl.DateTimeFormat(locale, {
             month: 'short',
             year: 'numeric',
@@ -209,9 +236,10 @@ function TripRows({
             ? exactMoney(-BigInt(summary.expense), locale)
             : money(-totals(rows).expense, locale)}
         </TableCell>
+        <TableCell className="hidden md:table-cell" />
       </TableRow>
       <TableRow id={id} aria-hidden={!open} inert={!open} className="border-0 hover:bg-transparent">
-        <TableCell colSpan={5} className="p-0">
+        <TableCell colSpan={6} className="p-0">
           <div
             className={
               open
@@ -244,28 +272,59 @@ function TripRows({
 
 function OperationRow({
   row,
-  accounts,
+  active,
   edit,
+  showDetails,
   attachmentOwner,
-}: Pick<TableProps, 'accounts' | 'edit' | 'attachmentOwner'> & { row: Operation }) {
+}: Pick<TableProps, 'attachmentOwner'> & {
+  row: Operation
+  active: boolean
+  edit: () => void
+  showDetails: () => void
+}) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
-  const title = row.merchant?.value || row.description || row.category?.value
+  const title = row.merchant?.value || row.description || row.category?.value || t(row.kind)
+  const currentYear = moscowMinute(new Date()).slice(0, 4)
+  const showYear = !row.at.startsWith(currentYear)
+  const trigger = useRef<HTMLButtonElement>(null)
   return (
-    <TableRow>
-      <TableCell className="text-xs sm:text-sm">
-        <Timestamp value={row.at + 'Z'} timeZone="UTC" />
+    <TableRow
+      className={active ? 'cursor-pointer bg-selection/15 hover:bg-selection/15' : 'cursor-pointer'}
+      data-state={active ? 'active' : undefined}
+      onClick={(event) => {
+        const target = event.target
+        if (
+          !(target instanceof Element) ||
+          !event.currentTarget.contains(target) ||
+          target.closest('a,button') ||
+          window.getSelection()?.toString()
+        )
+          return
+        trigger.current?.focus({ preventScroll: true })
+        showDetails()
+      }}
+    >
+      <TableCell className="hidden text-sm md:table-cell">
+        <Timestamp value={row.at + 'Z'} timeZone="UTC" showYear={showYear} />
       </TableCell>
       <TableCell className="min-w-0 whitespace-normal">
         <Button
+          ref={trigger}
           variant="ghost"
-          className="h-auto max-w-full justify-start px-1 text-start whitespace-normal"
-          onClick={() => edit(row)}
+          className="h-auto w-full max-w-full flex-col items-start gap-0.5 px-1 text-start whitespace-normal hover:bg-transparent"
+          aria-haspopup="dialog"
+          aria-current={active || undefined}
+          aria-label={t('openOperationDetails', { name: title })}
+          onClick={showDetails}
         >
+          <span className="text-xs font-semibold text-foreground md:hidden [&_time>span:last-child]:font-normal [&_time>span:last-child]:text-muted-foreground">
+            <Timestamp value={row.at + 'Z'} timeZone="UTC" variant="inline" showYear={showYear} />
+          </span>
           <span className="min-w-0 break-words">
-            {title || t(row.kind)}
+            {title}
             {row.category?.value && (
-              <small className="block text-muted-foreground">{row.category.value}</small>
+              <small className="block text-muted-foreground md:hidden">{row.category.value}</small>
             )}
             {(!row.category ||
               row.category.mode === 'review' ||
@@ -275,25 +334,32 @@ function OperationRow({
               </span>
             )}
           </span>
-          {(row.files.length > 0 || Boolean(row.storedFiles?.length)) && (
-            <span className="inline-flex items-center gap-0.5 md:hidden" aria-label={t('files')}>
-              <PaperclipIcon aria-hidden="true" className="size-3" />
-              {row.files.length + (row.storedFiles?.length ?? 0)}
-            </span>
-          )}
-          {!!row.receiptLinks?.length && (
-            <span className="inline-flex items-center gap-0.5 md:hidden">
-              <LinkIcon aria-hidden="true" className="size-3" />
-              <span aria-hidden="true">{row.receiptLinks.length}</span>
-              <span className="sr-only">
-                {t('receiptLinkCount', { count: row.receiptLinks.length })}
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground empty:hidden md:hidden">
+            {(row.files.length > 0 || Boolean(row.storedFiles?.length)) && (
+              <span className="inline-flex items-center gap-0.5 md:hidden" aria-label={t('files')}>
+                <PaperclipIcon aria-hidden="true" className="size-3" />
+                {row.files.length + (row.storedFiles?.length ?? 0)}
               </span>
+            )}
+            {!!row.receiptLinks?.length && (
+              <span className="inline-flex items-center gap-0.5 md:hidden">
+                <LinkIcon aria-hidden="true" className="size-3" />
+                <span aria-hidden="true">{row.receiptLinks.length}</span>
+                <span className="sr-only">
+                  {t('receiptLinkCount', { count: row.receiptLinks.length })}
+                </span>
+              </span>
+            )}
+          </span>
+          {row.note?.trim() && (
+            <span className="line-clamp-1 max-w-[48vw] break-all font-normal text-muted-foreground md:max-w-xs">
+              {row.note}
             </span>
           )}
         </Button>
       </TableCell>
-      <TableCell className="hidden md:table-cell">
-        {accounts.find((account) => account.id === row.account)?.name ?? '-'}
+      <TableCell className="hidden max-w-48 whitespace-normal break-words md:table-cell">
+        {row.category?.value || '-'}
       </TableCell>
       <TableCell className="hidden max-w-40 whitespace-normal md:table-cell">
         <JournalFiles row={row} attachmentOwner={attachmentOwner} />
@@ -303,8 +369,26 @@ function OperationRow({
           row.kind === 'income' ? 'text-end text-success tabular-nums' : 'text-end tabular-nums'
         }
       >
-        {row.kind === 'income' ? '+' : '-'}
-        {money(row.amount, locale)}
+        <span className="inline-flex items-center gap-1">
+          {row.kind === 'income' ? '+' : '-'}
+          {money(row.amount, locale)}
+          <ChevronRightIcon
+            aria-hidden="true"
+            className="size-4 shrink-0 text-muted-foreground md:hidden"
+          />
+        </span>
+      </TableCell>
+      <TableCell className="hidden w-12 text-end md:table-cell">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          onClick={edit}
+          aria-label={t('editOperation')}
+          title={t('editOperation')}
+        >
+          <PencilIcon aria-hidden="true" />
+        </Button>
       </TableCell>
     </TableRow>
   )

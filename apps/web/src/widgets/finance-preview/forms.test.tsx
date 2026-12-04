@@ -55,7 +55,7 @@ describe('finance preview forms', () => {
   })
 
   it.each([undefined, 'Новый комментарий'])(
-    'preserves the original instant on save with comment %s',
+    'guards unchanged edits and preserves the original instant with comment %s',
     async (note) => {
       const save = vi.fn()
       const instant = '2026-12-01T10:00:37.456Z'
@@ -82,11 +82,21 @@ describe('finance preview forms', () => {
           save={save}
         />
       )
-      if (note) {
-        fireEvent.click(screen.getByText(t.details))
-        fireEvent.change(screen.getByRole('textbox', { name: t.note }), { target: { value: note } })
+      const saveButton = screen.getByRole('button', { name: t.save })
+      expect(saveButton).toBeDisabled()
+      const amount = screen.getByRole('textbox', { name: t.amount })
+      fireEvent.change(amount, { target: { value: '100' } })
+      expect(saveButton).toBeEnabled()
+      fireEvent.change(amount, { target: { value: '12.34' } })
+      expect(saveButton).toBeDisabled()
+      if (!note) {
+        fireEvent.submit(saveButton.closest('form')!)
+        expect(save).not.toHaveBeenCalled()
+        return
       }
-      fireEvent.click(screen.getByRole('button', { name: t.save }))
+      fireEvent.click(screen.getByText(t.details))
+      fireEvent.change(screen.getByRole('textbox', { name: t.note }), { target: { value: note } })
+      fireEvent.click(saveButton)
       await vi.waitFor(() =>
         expect(save).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -117,6 +127,7 @@ describe('finance preview forms', () => {
         save={save}
       />
     )
+    expect(screen.getByRole('button', { name: t.save })).toBeDisabled()
     fireEvent.change(screen.getByRole('textbox', { name: t.note }), {
       target: { value: 'Новый комментарий' },
     })
@@ -124,6 +135,32 @@ describe('finance preview forms', () => {
     await vi.waitFor(() =>
       expect(save).toHaveBeenCalledWith({ ...first, note: 'Новый комментарий' })
     )
+  })
+
+  it('updates the group subtotal and the overall total as balances are entered', () => {
+    renderRussian(
+      <SnapshotEditor
+        points={[]}
+        groups={[{ id: 'group', name: 'Яндекс' }]}
+        accounts={[
+          { id: 'card', name: 'Карта', groupId: 'group' },
+          { id: 'deposit', name: 'Вклад', groupId: 'group' },
+          { id: 'cash', name: 'Наличные' },
+        ]}
+        close={vi.fn()}
+        save={vi.fn()}
+      />
+    )
+    const fill = (name: string, value: string) =>
+      fireEvent.change(screen.getByRole('textbox', { name: name + ' / ' + t.sum }), {
+        target: { value },
+      })
+    fill('Карта', '100')
+    fill('Вклад', '200')
+    expect(screen.getByRole('button', { name: /Яндекс/ })).toHaveTextContent(/300/)
+    expect(screen.getByText(/^Введено: 300/)).toBeVisible()
+    fill('Наличные', '20')
+    expect(screen.getByText(/^Всего: 320/)).toBeVisible()
   })
 
   it('keeps the amount and attachment when switching a new expense to income', async () => {
@@ -219,6 +256,39 @@ describe('finance preview forms', () => {
     expect(screen.queryByRole('button', { name: 'Ozon' })).toBeNull()
   })
 
+  it('saves typed catalog names without selecting a suggestion', async () => {
+    const save = vi.fn()
+    renderRussian(
+      <OperationEditor
+        state={{ kind: 'expense' }}
+        accounts={[]}
+        trips={[]}
+        catalogs={{ expense: ['Продукты'], income: [], merchant: [] }}
+        favorites={{ expense: [], income: [], merchant: [] }}
+        toggleFavorite={vi.fn()}
+        close={vi.fn()}
+        save={save}
+      />
+    )
+    fireEvent.change(screen.getByRole('textbox', { name: t.amount }), { target: { value: '42' } })
+    fireEvent.change(screen.getByRole('combobox', { name: t.category }), {
+      target: { value: 'продукты' },
+    })
+    fireEvent.change(screen.getByRole('combobox', { name: t.place }), {
+      target: { value: 'Новый магазин' },
+    })
+    expect(screen.getByText(t.catalogAddOnSave)).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: t.save }))
+    await vi.waitFor(() =>
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          category: { value: 'Продукты' },
+          merchant: { value: 'Новый магазин', mode: 'create' },
+        })
+      )
+    )
+  })
+
   it('uses the page language for an empty or whitespace-only account name', async () => {
     const save = vi.fn()
     renderRussian(<AccountsEditor accounts={[]} close={vi.fn()} save={save} />)
@@ -230,6 +300,22 @@ describe('finance preview forms', () => {
     fireEvent.click(add)
     expect(await screen.findByText(t.requiredName)).toBeVisible()
     expect(name).toHaveAccessibleDescription(t.requiredName)
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('only enables account rename when the name changes', () => {
+    const save = vi.fn()
+    renderRussian(
+      <AccountsEditor accounts={[{ id: 'cash', name: 'Cash' }]} close={vi.fn()} save={save} />
+    )
+    fireEvent.click(screen.getByRole('button', { name: t.rename }))
+    const name = screen.getByRole('textbox', { name: t.name })
+    const saveButton = screen.getByRole('button', { name: t.save })
+    expect(saveButton).toBeDisabled()
+    fireEvent.change(name, { target: { value: 'Wallet' } })
+    expect(saveButton).toBeEnabled()
+    fireEvent.change(name, { target: { value: ' Cash ' } })
+    expect(saveButton).toBeDisabled()
     expect(save).not.toHaveBeenCalled()
   })
 

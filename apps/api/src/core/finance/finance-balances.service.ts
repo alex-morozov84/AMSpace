@@ -1,6 +1,11 @@
 import { Injectable } from '@nestjs/common'
 
-import type { FinanceAccount, FinanceBalances, FinanceSnapshot } from '@amcore/shared'
+import type {
+  FinanceAccount,
+  FinanceAccountGroup,
+  FinanceBalances,
+  FinanceSnapshot,
+} from '@amcore/shared'
 
 import { ConflictException, NotFoundException } from '../../common/exceptions/index.js'
 import { Prisma } from '../../generated/prisma/client.js'
@@ -16,7 +21,12 @@ export class FinanceBalancesService {
       const accounts = await db.financeAccount.findMany({
         where: { ownerId },
         orderBy: [{ archived: 'asc' }, { nameKey: 'asc' }],
-        select: { id: true, name: true, archived: true },
+        select: { id: true, name: true, archived: true, groupId: true },
+      })
+      const groups = await db.financeAccountGroup.findMany({
+        where: { ownerId },
+        orderBy: { nameKey: 'asc' },
+        select: { id: true, name: true },
       })
       const snapshots = await db.financeSnapshot.findMany({
         where: { ownerId },
@@ -27,12 +37,13 @@ export class FinanceBalancesService {
           note: true,
           balances: {
             orderBy: { accountId: 'asc' },
-            select: { accountId: true, amountMinor: true },
+            select: { accountId: true, amountMinor: true, groupId: true },
           },
         },
       })
       return {
         accounts,
+        groups,
         snapshots: snapshots.map((row) => ({
           ...row,
           capturedAt: row.capturedAt.toISOString(),
@@ -47,14 +58,22 @@ export class FinanceBalancesService {
 
   async saveAccount(ownerId: string, account: FinanceAccount): Promise<FinanceAccount> {
     try {
-      return await this.session.forOwner(ownerId, (db) => {
+      return await this.session.forOwner(ownerId, async (db) => {
         const { id, ...fields } = account
+        if (
+          fields.groupId &&
+          !(await db.financeAccountGroup.findUnique({
+            where: { ownerId_id: { ownerId, id: fields.groupId } },
+            select: { id: true },
+          }))
+        )
+          throw new NotFoundException('Finance account group')
         const data = { ...fields, nameKey: account.name.normalize('NFKC').toLowerCase() }
         return db.financeAccount.upsert({
           where: { ownerId_id: { ownerId, id } },
           create: { ownerId, id, ...data },
           update: data,
-          select: { id: true, name: true, archived: true },
+          select: { id: true, name: true, archived: true, groupId: true },
         })
       })
     } catch (error) {
@@ -62,30 +81,59 @@ export class FinanceBalancesService {
     }
   }
 
+  async saveGroup(ownerId: string, group: FinanceAccountGroup): Promise<FinanceAccountGroup> {
+    try {
+      return await this.session.forOwner(ownerId, (db) => {
+        const { id, name } = group
+        const data = { name, nameKey: name.normalize('NFKC').toLowerCase() }
+        return db.financeAccountGroup.upsert({
+          where: { ownerId_id: { ownerId, id } },
+          create: { ownerId, id, ...data },
+          update: data,
+          select: { id: true, name: true },
+        })
+      })
+    } catch (error) {
+      return this.conflict(error, 'Finance account group name already exists')
+    }
+  }
+
   async saveSnapshot(ownerId: string, snapshot: FinanceSnapshot): Promise<FinanceSnapshot> {
     try {
       return await this.session.forOwner(ownerId, async (db) => {
         const { id, balances, note } = snapshot
-        const count = await db.financeAccount.count({
+        const accounts = await db.financeAccount.findMany({
           where: { ownerId, id: { in: balances.map(({ accountId }) => accountId) } },
+          select: { id: true, groupId: true },
         })
-        if (count !== balances.length) throw new NotFoundException('Finance account')
+        if (accounts.length !== balances.length) throw new NotFoundException('Finance account')
         const capturedAt = new Date(snapshot.capturedAt)
         await db.financeSnapshot.upsert({
           where: { ownerId_id: { ownerId, id } },
           create: { ownerId, id, capturedAt, note },
           update: { capturedAt, note },
         })
+        const previous = await db.financeBalance.findMany({
+          where: { ownerId, snapshotId: id },
+          select: { accountId: true, groupId: true },
+        })
+        const groups = new Map(accounts.map(({ id, groupId }) => [id, groupId]))
+        for (const { accountId, groupId } of previous) groups.set(accountId, groupId)
+        const capturedBalances = balances.map(({ accountId, amountMinor }) => ({
+          accountId,
+          amountMinor,
+          groupId: groups.get(accountId) ?? null,
+        }))
         await db.financeBalance.deleteMany({ where: { ownerId, snapshotId: id } })
         await db.financeBalance.createMany({
-          data: balances.map(({ accountId, amountMinor }) => ({
+          data: capturedBalances.map((balance) => ({
+            ...balance,
             ownerId,
             snapshotId: id,
-            accountId,
-            amountMinor: BigInt(amountMinor),
+            amountMinor: BigInt(balance.amountMinor),
           })),
         })
-        return { ...snapshot, capturedAt: capturedAt.toISOString() }
+        return { ...snapshot, capturedAt: capturedAt.toISOString(), balances: capturedBalances }
       })
     } catch (error) {
       return this.conflict(error, 'Finance snapshot already exists for that moment')

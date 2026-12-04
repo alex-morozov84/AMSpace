@@ -31,7 +31,7 @@ import { toast } from '@/shared/ui/toast'
 
 import { Attachments } from './attachments'
 import { type CatalogManagement, CatalogManager } from './catalog-manager'
-import { ChoicePicker, FieldSelect } from './controls'
+import { ChoicePicker, FieldSelect, resolveCatalogChoice } from './controls'
 import { DateField } from './date-fields'
 import {
   type Account,
@@ -68,6 +68,10 @@ type FavoriteGroup = Kind | 'merchant'
 export type Catalogs = Record<FavoriteGroup, string[]>
 export type CategoryPlaces = ReadonlyMap<string, { items: string[]; favorites: string[] }>
 export type EditorState = { kind: Kind; operation?: Operation; trip?: string; draftId?: string }
+
+function sameChoice(left?: Choice, right?: Choice) {
+  return left?.value === right?.value && left?.mode === right?.mode
+}
 
 export function OperationEditor({
   state,
@@ -126,9 +130,11 @@ export function OperationEditor({
     [state.kind]: operation?.category,
   })
   const category = categories[kind]
-  const scope = category?.mode !== 'review' ? category?.value : undefined
+  const resolvedCategory = resolveCatalogChoice(category, catalogs[kind])
+  const scope = resolvedCategory?.mode !== 'review' ? resolvedCategory?.value : undefined
   const places = scope ? categoryPlaces?.get(financeCatalogNameKey(scope)) : undefined
   const [merchant, setMerchant] = useState<Choice | undefined>(operation?.merchant)
+  const resolvedMerchant = resolveCatalogChoice(merchant, catalogs.merchant)
   const [receiptLinks, setReceiptLinks] = useState(operation?.receiptLinks ?? [])
   const [linkDraft, setLinkDraft] = useState('')
   const [fileIssue, setFileIssue] = useState<'tooManyAttachments' | 'attachmentTooLarge'>()
@@ -154,7 +160,19 @@ export function OperationEditor({
       note: operation?.note ?? '',
     },
   })
-  const { errors } = useFormState({ control: form.control })
+  const { errors, isDirty } = useFormState({ control: form.control })
+  const canSave =
+    !operation ||
+    isDirty ||
+    kind !== operation.kind ||
+    !sameChoice(resolvedCategory, operation.category) ||
+    !sameChoice(resolvedMerchant, operation.merchant) ||
+    account !== (operation.account ?? '') ||
+    trip !== (operation.trip ?? state.trip ?? '') ||
+    receiptLinks.length !== (operation.receiptLinks?.length ?? 0) ||
+    receiptLinks.some((link, index) => link !== operation.receiptLinks?.[index]) ||
+    draftFiles.length !== operation.files.length ||
+    draftFiles.some((file, index) => file !== operation.files[index])
   const date = useWatch({ control: form.control, name: 'date' })
   const selectedTrip = trips.find((item) => item.id === trip)
   const amount = form.register('amount')
@@ -186,12 +204,12 @@ export function OperationEditor({
       <DialogContent
         closeLabel={t('close')}
         initialFocus={amountInput}
-        className="flex max-h-[calc(100dvh-1rem)] flex-col sm:max-w-lg"
+        className="flex max-h-[calc(100dvh-1rem)] flex-col sm:max-w-lg max-sm:[&>[data-slot=dialog-close]]:size-11"
       >
-        <DialogHeader>
-          <DialogTitle className={operation || manage ? undefined : 'sr-only'}>
-            {manage ? t('catalogManage') : t(kind)}
-          </DialogTitle>
+        <DialogHeader className={manage ? 'sr-only' : undefined}>
+          {!manage && (
+            <DialogTitle className={operation ? undefined : 'sr-only'}>{t(kind)}</DialogTitle>
+          )}
           {!operation && !manage && (
             <OperationKind kind={kind} change={setKind} pending={pending} />
           )}
@@ -220,7 +238,7 @@ export function OperationEditor({
         <form
           className={manage ? 'hidden' : 'flex min-h-0 flex-col gap-4'}
           onSubmit={form.handleSubmit((values) => {
-            if (pending || linkDraft.trim()) return
+            if (!canSave || pending || linkDraft.trim()) return
             if (
               serverFiles &&
               files.length &&
@@ -236,8 +254,8 @@ export function OperationEditor({
               at: moment,
               instant: moment === operation?.at ? operation.instant : undefined,
               amount: amountInCents(values.amount),
-              category,
-              merchant: kind === 'expense' ? merchant : undefined,
+              category: resolvedCategory,
+              merchant: kind === 'expense' ? resolvedMerchant : undefined,
               description: values.description.trim(),
               note: values.note.trim(),
               account,
@@ -268,6 +286,7 @@ export function OperationEditor({
               )}
             </div>
             <ChoicePicker
+              key={kind}
               label={t(kind === 'income' ? 'project' : 'category')}
               items={catalogs[kind]}
               choice={category}
@@ -282,7 +301,7 @@ export function OperationEditor({
                 label={t('place')}
                 items={catalogs.merchant}
                 choice={merchant}
-                preferred={places?.items}
+                preferred={scope && categoryPlaces ? (places?.items ?? []) : undefined}
                 favorites={places?.favorites ?? []}
                 favoriteLimit={3}
                 manage={management ? () => setManage('merchant') : undefined}
@@ -311,7 +330,7 @@ export function OperationEditor({
                 <DateField
                   label={t('date')}
                   value={date}
-                  change={(value) => form.setValue('date', value)}
+                  change={(value) => form.setValue('date', value, { shouldDirty: true })}
                 />
                 <Label className="grid gap-1.5">
                   {t('time')}
@@ -412,13 +431,18 @@ export function OperationEditor({
           )}
           <DialogFooter className="shrink-0">
             {operation && remove && (
-              <Button type="button" variant="outline" onClick={() => setConfirm(true)}>
+              <Button
+                type="button"
+                variant="outline"
+                className="max-sm:min-h-11"
+                onClick={() => setConfirm(true)}
+              >
                 {t('deleteOperation')}
               </Button>
             )}
             <Button
               type="submit"
-              disabled={pending || Boolean(linkDraft.trim())}
+              disabled={!canSave || pending || Boolean(linkDraft.trim())}
               className="finance-preview-action max-sm:h-12"
             >
               {t('save')}

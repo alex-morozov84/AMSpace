@@ -27,7 +27,7 @@ export function OperationKind({
           key={value}
           type="button"
           variant={value === kind ? 'selection' : 'ghost'}
-          className="h-10"
+          className="h-10 max-sm:min-h-11"
           disabled={pending}
           aria-pressed={kind === value}
           onClick={() => change(value)}

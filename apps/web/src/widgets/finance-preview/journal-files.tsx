@@ -37,6 +37,7 @@ export function JournalFiles({
               role="link"
               variant="outline"
               size="sm"
+              className="max-md:min-h-11 max-md:min-w-11"
               render={<a href={file.url} target="_blank" rel="noreferrer" />}
               aria-label={t('previewFile', { name: file.name })}
               title={file.name}
@@ -62,6 +63,7 @@ export function JournalFiles({
                         <Button
                           type="button"
                           size="sm"
+                          className="max-md:min-h-11 max-md:min-w-11"
                           variant="outline"
                           aria-label={t('previewFile', { name: file.name })}
                         >
@@ -95,6 +97,7 @@ export function JournalFiles({
                     role="link"
                     variant="outline"
                     size="sm"
+                    className="max-md:min-h-11 max-md:min-w-11"
                     render={
                       <a
                         href={url}

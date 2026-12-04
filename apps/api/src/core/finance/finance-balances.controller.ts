@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagg
 
 import {
   AuthType,
+  financeAccountGroupSchema,
   financeAccountSchema,
   financeBalancesSchema,
   financeComparisonQuerySchema,
@@ -23,6 +24,7 @@ import { FinanceBalancesService } from './finance-balances.service.js'
 import { FinanceComparisonService } from './finance-comparison.service.js'
 
 class FinanceAccountDto extends createSchemaDto(financeAccountSchema) {}
+class FinanceAccountGroupDto extends createSchemaDto(financeAccountGroupSchema) {}
 class FinanceSnapshotDto extends createSchemaDto(financeSnapshotSchema) {}
 class FinanceBalancesDto extends createSchemaDto(financeBalancesSchema) {}
 class FinanceComparisonQueryDto extends createSchemaDto(financeComparisonQuerySchema) {}
@@ -45,7 +47,7 @@ export class FinanceBalancesController {
   @RequestContextPolicy({ kind: 'personal' })
   @Header('Cache-Control', 'private, no-store')
   @ApiResponse({ status: 200, headers: PRIVATE_NO_STORE_HEADERS })
-  @ApiOperation({ summary: 'List personal accounts and balance snapshots' })
+  @ApiOperation({ summary: 'List personal accounts, account groups, and balance snapshots' })
   @SchemaResponse({ type: FinanceBalancesDto, status: 200 })
   list(@CurrentUser('sub') ownerId: string): Promise<FinanceBalancesDto> {
     return this.balances.list(ownerId)
@@ -69,7 +71,8 @@ export class FinanceBalancesController {
   @Put('account')
   @RequestContextPolicy({ kind: 'personal' })
   @Header('Cache-Control', 'private, no-store')
-  @ApiOperation({ summary: 'Save a personal account or change its archived status' })
+  @ApiOperation({ summary: 'Save a personal account, its group, or its archived status' })
+  @ApiResponse({ status: 404, description: 'Account group is unavailable' })
   @ApiResponse({ status: 409, description: 'Account name already in use' })
   @SchemaResponse({ type: FinanceAccountDto, status: 200 })
   saveAccount(
@@ -77,6 +80,19 @@ export class FinanceBalancesController {
     @Body({ schema: FinanceAccountDto.schema }) account: FinanceAccountDto
   ): Promise<FinanceAccountDto> {
     return this.balances.saveAccount(ownerId, account)
+  }
+
+  @Put('group')
+  @RequestContextPolicy({ kind: 'personal' })
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'Save a personal account group' })
+  @ApiResponse({ status: 409, description: 'Account group name already in use' })
+  @SchemaResponse({ type: FinanceAccountGroupDto, status: 200 })
+  saveGroup(
+    @CurrentUser('sub') ownerId: string,
+    @Body({ schema: FinanceAccountGroupDto.schema }) group: FinanceAccountGroupDto
+  ): Promise<FinanceAccountGroupDto> {
+    return this.balances.saveGroup(ownerId, group)
   }
 
   @Put('snapshot')

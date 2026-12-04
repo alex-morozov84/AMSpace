@@ -56,6 +56,11 @@ for why.
 
 ### Expandable details
 
+`DrawerContent` gives its close button a 44 by 44 CSS pixel touch target.
+
+For a `Sheet` tied to a visible table row, `SheetContent.overlayClassName` can
+remove backdrop blur so the highlighted row stays legible while the sheet is open.
+
 Use `Disclosure` from `@/shared/ui/disclosure` for optional details. It keeps native
 `details`/`summary` keyboard behavior, a shared chevron, hover/focus treatment and
 content spacing. Pass the localized `label` and children; ordinary native props
@@ -77,6 +82,8 @@ Use `Timestamp` from `@/shared/ui/timestamp` for the common numeric date and sma
 clock below it. Supply an ISO value and an optional time zone; `inline` and `date`
 variants support compact detail contexts. ConsoleTimestamp delegates to it and
 retains the Console's time-zone preference. Other consumers need no Console state.
+For a list that omits an implied year, pass `showYear={false}` to keep the
+localized day and month while preserving the full value in the `time` element.
 
 ### Password fields and page titles
 

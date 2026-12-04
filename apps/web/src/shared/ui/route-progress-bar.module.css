@@ -7,7 +7,7 @@
   left: 0;
   right: 0;
   height: 3px;
-  background: var(--primary);
+  background: var(--finance-accent);
   transform-origin: left center;
   transform: scaleX(0);
   opacity: 1;

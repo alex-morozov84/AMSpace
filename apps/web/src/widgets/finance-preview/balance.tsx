@@ -1,16 +1,19 @@
 import { type ComponentProps, type ReactNode, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
+import { PencilIcon } from 'lucide-react'
 
 import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
 import { Disclosure } from '@/shared/ui/disclosure'
 
+import { AccountGroups, pointAccounts } from './account-groups'
 import { BalanceChart } from './balance-chart'
 import { AccountsEditor, SnapshotEditor } from './balance-editor'
 import { FieldSelect } from './controls'
 import { JournalTable } from './journal'
 import {
   type Account,
+  type AccountGroup,
   balanceTotal,
   currentMoment,
   momentLabel,
@@ -23,6 +26,8 @@ type Props = Omit<ComponentProps<typeof JournalTable>, 'group'> & {
   points: Point[]
   savePoint: (point: Point) => void | Promise<void>
   saveAccount: (account: Account) => void | Promise<void>
+  groups?: AccountGroup[]
+  saveGroup?: (group: AccountGroup) => Promise<void>
   comparison?: ReactNode
   initialAt?: string
 }
@@ -35,6 +40,8 @@ export function BalancePanel({
   edit,
   savePoint,
   saveAccount,
+  groups = [],
+  saveGroup,
   comparison,
   initialAt,
 }: Props) {
@@ -67,15 +74,50 @@ export function BalancePanel({
         )}
         <div className="grid gap-1.5 sm:grid-cols-2">
           {[...sorted].reverse().map((point) => (
-            <Button
-              key={point.id}
-              variant="outline"
-              className="justify-between"
-              onClick={() => setEditing(point)}
-            >
-              {momentLabel(point.at, locale)}
-              <strong>{money(balanceTotal(point), locale)}</strong>
-            </Button>
+            <div key={point.id} className="flex items-start gap-1 rounded-lg border p-1">
+              <Disclosure
+                className="min-w-0 flex-1 p-2"
+                label={
+                  <span className="flex flex-1 flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                    {momentLabel(point.at, locale)}
+                    <strong className="text-foreground tabular-nums">
+                      {money(balanceTotal(point), locale)}
+                    </strong>
+                  </span>
+                }
+              >
+                <AccountGroups
+                  accounts={pointAccounts(
+                    accounts.filter(({ id }) => Object.hasOwn(point.balances, id)),
+                    point
+                  )}
+                  groups={groups}
+                  balances={point.balances}
+                  renderAccount={(account) => (
+                    <div
+                      key={account.id}
+                      className="flex flex-wrap justify-between gap-x-2 gap-y-1 text-sm"
+                    >
+                      <span>{account.name}</span>
+                      <span className="tabular-nums">
+                        {money(point.balances[account.id]!, locale)}
+                      </span>
+                    </div>
+                  )}
+                />
+              </Disclosure>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="max-sm:size-11"
+                aria-label={t('editSnapshot')}
+                title={t('editSnapshot')}
+                onClick={() => setEditing(point)}
+              >
+                <PencilIcon aria-hidden="true" />
+              </Button>
+            </div>
           ))}
         </div>
       </Card>
@@ -89,6 +131,7 @@ export function BalancePanel({
           initialAt={initialAt}
           points={points}
           accounts={accounts}
+          groups={groups}
           close={() => setEditing(undefined)}
           save={async (point) => {
             await savePoint(point)
@@ -97,7 +140,13 @@ export function BalancePanel({
         />
       )}
       {managing && (
-        <AccountsEditor accounts={accounts} save={saveAccount} close={() => setManaging(false)} />
+        <AccountsEditor
+          accounts={accounts}
+          groups={groups}
+          saveGroup={saveGroup}
+          save={saveAccount}
+          close={() => setManaging(false)}
+        />
       )}
     </div>
   )
