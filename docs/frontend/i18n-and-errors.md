@@ -101,7 +101,8 @@ hardcoded text is just as wrong and only review catches it.
 
 ### Language selection
 
-Multi-locale builds use one accessible language selector. The AMSpace sign-in frame and settings use the shared Select menu. Other surfaces may use the native selector. Selection changes
+Multi-locale builds use one accessible language selector. Sign-in uses the native
+selector. AMSpace account settings use the shared Select menu. Selection changes
 language immediately. The control shows the requested language and disables selection
 while navigation is pending. URL-backed state remains in the path, repeated query and
 current fragment. Unsaved local form fields can reset when the locale subtree remounts.

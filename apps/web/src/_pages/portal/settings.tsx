@@ -26,6 +26,8 @@ import { Label } from '@/shared/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
 import { Skeleton } from '@/shared/ui/skeleton'
 
+import { LocaleMenu } from './locale-menu'
+
 const nameSchema = updateProfileSchema.pick({ name: true }).required()
 const sectionClass = 'grid gap-4 rounded-xl border border-border bg-card p-5 sm:p-6'
 const headingClass = 'text-lg font-semibold'
@@ -170,7 +172,7 @@ export function PortalSettingsContent() {
         <section className={sectionClass}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className={headingClass}>{t('language')}</h2>
-            <LocaleSwitcher variant="settings" />
+            <LocaleSwitcher Selector={LocaleMenu} />
           </div>
         </section>
       )}

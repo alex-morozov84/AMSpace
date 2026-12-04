@@ -16,7 +16,7 @@ export function AuthFrame({
     <main className={styles.frame}>
       <AMSpaceLogo className="h-16" />
       {children}
-      {showLanguage && <LocaleSwitcher variant="menu" />}
+      {showLanguage && <LocaleSwitcher />}
     </main>
   )
 }
