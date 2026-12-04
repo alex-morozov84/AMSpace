@@ -370,7 +370,10 @@ Give the owner the checked panel links from the ordinary preview and the
 portal link from the phone preview. They have separate data and sessions.
 
 The command starts the portal's HTTPS listener and advertises its local name.
-It checks the exact HTTPS address through the selected interface. Give the
+Public profile photos use the same portal address. The listener forwards only
+GET and HEAD on the exact `/api/v1/storage/public` path to the API. It removes
+cookies and the Authorization header from these requests.
+The command checks the exact HTTPS address through the selected interface. Give the
 reviewer the printed **Mobile portal** URL, test credentials and steps only
 after the command reports readiness. Keep that terminal open during review.
 On a Mac that has never used this CA, add `--install-preview-ca` with the
@@ -776,6 +779,8 @@ sign-in is unavailable there.
 Managed Docker commands use a verified local Unix engine, explicit project/files/
 profiles and clean child environment. The final generated override replaces
 service environment/ports; host `.env` and inherited remote URLs are not inputs.
+API and worker store uploads in the same `local_storage` volume at `/app/uploads`.
+Replacing the API container preserves uploads in that volume, including with auto-update.
 Postgres has no published port; SQL runs inside the inspected owned container.
 Published web/API/Redis/TLS ports bind only to 127.0.0.1. Allocation is bounded;
 actual socket binding decides availability. Never kill a foreign port owner.
@@ -1025,6 +1030,11 @@ For the explicit Linux startup proof, run
 `pnpm test:stands --linux-startup-proof --test-name-pattern='Linux managed'`.
 This requires an already-cached `node:24-slim` Docker image and provisions a
 separate Linux fixture container; ordinary safety runs skip it.
+The container reads the checkout's panel settings. It prepares its own HTTPS
+certificate for host topology and skips TLS preparation for path topology.
+The command prints the directory that holds the Playwright JSON report and
+any test artifacts. It keeps this directory after the run. Redirect the command's
+output to a separate file if you need to keep the full log.
 
 ## Compose files
 

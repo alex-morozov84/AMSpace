@@ -30,7 +30,12 @@ function forwardedHeaders(headers, upgrading = false) {
   )
 }
 
-function upstreamRequest(origin, { port, root }, request, upgrading, publicStorage = false) {
+function upstreamRequest(
+  origin,
+  { port, root },
+  request,
+  { upgrading = false, publicStorage = false } = {}
+) {
   const headers = forwardedHeaders(request.headers, upgrading)
   if (publicStorage) {
     headers.host = origin.host
@@ -49,7 +54,7 @@ function upstreamRequest(origin, { port, root }, request, upgrading, publicStora
   })
 }
 
-function relayRequest(origin, storageOrigin, target, allowed, request, response) {
+export function relayRequest(origin, apiOrigin, target, allowed, request, response) {
   if (
     request.headers.host !== origin.host ||
     !request.url?.startsWith('/') ||
@@ -63,13 +68,9 @@ function relayRequest(origin, storageOrigin, target, allowed, request, response)
     return
   }
   const publicStorage = isMobilePublicStorageRequest(request.method, request.url)
-  const upstream = upstreamRequest(
-    publicStorage ? storageOrigin : origin,
-    target,
-    request,
-    false,
-    publicStorage
-  )
+  const upstream = upstreamRequest(publicStorage ? apiOrigin : origin, target, request, {
+    publicStorage,
+  })
   upstream.on('response', (reply) => {
     response.writeHead(reply.statusCode, reply.headers)
     reply.on('error', () => response.destroy())
@@ -94,7 +95,7 @@ function relayUpgrade(origin, target, request, socket, head) {
     socket.destroy()
     return
   }
-  const upstream = upstreamRequest(origin, target, request, true)
+  const upstream = upstreamRequest(origin, target, request, { upgrading: true })
   upstream.on('timeout', () => upstream.destroy())
   upstream.on('error', () => socket.destroy())
   upstream.on('response', (response) => {
@@ -139,7 +140,7 @@ export async function startMobilePreview(stand, address) {
     throw new Error('Managed Wi-Fi announcement currently requires macOS')
   assertMobileInterface(address)
   const origin = new URL(stand.origins.product)
-  const storageOrigin = new URL(stand.origins.api)
+  const apiOrigin = new URL(stand.origins.api)
   const authority = await ensurePreviewAuthority()
   if (stand.topology !== 'host' || !stand.mobileNames || Number(origin.port) !== stand.ports.tls)
     throw new Error('Mobile portal requires its own managed HTTPS stand')
@@ -151,7 +152,7 @@ export async function startMobilePreview(stand, address) {
   )
   const allowed = mobilePortalPaths(stand.exercisedSettings)
   const edge = createServer(credentials, (req, res) =>
-    relayRequest(origin, storageOrigin, target, allowed, req, res)
+    relayRequest(origin, apiOrigin, target, allowed, req, res)
   )
   const sockets = new Set()
   edge.on('connection', (socket) => {
