@@ -109,8 +109,8 @@ export async function configuration(m) {
         .join(','),
       WEB_SITE_ORIGIN: siteOrigin,
       WEB_SEO_INDEXING: seoIndexing,
-      // The stand's API serves public files, so its origin may load images.
-      WEB_PUBLIC_FILES_ORIGIN: m.origins.api ?? '',
+      // Mobile previews serve public files on the portal origin, covered by img-src 'self'.
+      WEB_PUBLIC_FILES_ORIGIN: m.mobileNames ? '' : (m.origins.api ?? ''),
       WEB_INVITATION_LOCAL_HTTP_ORIGIN: m.origins.product.startsWith('http:')
         ? m.origins.product
         : '',

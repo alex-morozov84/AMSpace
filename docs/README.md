@@ -80,6 +80,7 @@ The product's [context](../PROJECT_CONTEXT.md#team-process) points to its chosen
 | Control notification deliveries and preserve provider evidence                           | [`notifications/control.md`](notifications/control.md)                                                                                  |
 | Add an AI provider / tool / assistant / artifact                                         | [`ai/`](ai/README.md)                                                                                                                   |
 | Add a storage- or media-backed feature                                                   | [`storage/`](storage/README.md), [`media/`](media/README.md)                                                                            |
+| Show photos in a list or gallery, including from private S3                              | [Show photos from private storage](media/private-photos.md)                                                                             |
 | Set up a storage provider (Yandex, AWS, R2, ...) or check it works                       | [`storage/providers/`](storage/providers/README.md), [`storage/testing.md`](storage/testing.md)                                         |
 | Fix a storage problem (403 on a public file, CORS, presigned URLs)                       | [`storage/troubleshooting.md`](storage/troubleshooting.md)                                                                              |
 | Deploy, run, or operate the system                                                       | [`operations/`](operations/README.md)                                                                                                   |
@@ -97,7 +98,7 @@ The product's [context](../PROJECT_CONTEXT.md#team-process) points to its chosen
 | Stop obsolete browser timers after a web deployment                                      | [Open-tab recovery](operations/deployment.md#open-tabs-after-a-web-deployment)                                                          |
 | Roll out a new version by digest, with restart policies and bounded logs                 | [`operations/deployment.md`](operations/deployment.md#production-rollout-via-registry-image-pull-path)                                  |
 | Roll out with minimal downtime (health-gated restart, blue-green)                        | [`operations/deployment.md`](operations/deployment.md#zerolow-downtime-rollout--stated-honestly)                                        |
-| Back up or restore database data and local files                                         | [`operations/backup-restore.md`](operations/backup-restore.md)                                                                          |
+| Back up or restore PostgreSQL with local files or closed S3                              | [`operations/backup-restore.md`](operations/backup-restore.md)                                                                          |
 | Set up production database role separation                                               | [`operations/database-role-separation.md`](operations/database-role-separation.md)                                                      |
 | Move an existing deployment to a new PostgreSQL major version                            | [`operations/postgresql-major-upgrade.md`](operations/postgresql-major-upgrade.md)                                                      |
 | Rotate `JWT_SECRET`, DB/Redis credentials, OAuth secrets, or API keys                    | [`operations/secret-rotation.md`](operations/secret-rotation.md)                                                                        |
@@ -105,7 +106,7 @@ The product's [context](../PROJECT_CONTEXT.md#team-process) points to its chosen
 | Understand the CI / repo-security workflow                                               | [`operations/ci-security.md`](operations/ci-security.md)                                                                                |
 | Review staged file/function sizes before a PR                                            | [`CONTRIBUTING.md` → Size review advisory](../CONTRIBUTING.md#size-review-advisory)                                                     |
 
-For session management, see [own and admin API contracts](auth/sessions.md) and
+See [browser session recovery, refresh and revocation](auth/sessions.md) and
 [approximate-location setup and operation](operations/geoip-setup.md).
 
 The optional [Console actions](operations-console/users.md#manage-sessions)
