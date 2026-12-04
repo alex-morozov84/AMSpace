@@ -70,10 +70,13 @@ and [batch deletion](../storage/reference.md).
 
 Use Docker, the repository's Node and pnpm versions, and Playwright Chromium.
 Apply the [example patch](examples/private-photos/example.patch) to a disposable
-worktree of the fork. This adds the preset and fixture to that worktree.
+worktree of AMCore v0.13.3. The commands below use the exact release commit. In
+a fork, use the example as a reference. If the fork has changed the files in the
+patch, port the preset and fixture into the fork's current code and run the
+checks there.
 
 ```sh
-git worktree add --detach ../private-photo-demo HEAD
+git worktree add --detach ../private-photo-demo 40c385c9f213ba2c8f3eb7fe576ac389e9bef6a0
 cd ../private-photo-demo
 git apply --check docs/media/examples/private-photos/example.patch
 git apply docs/media/examples/private-photos/example.patch
@@ -84,8 +87,8 @@ node docs/media/examples/private-photos/run.mjs
 
 The runner uses disposable Postgres, Redis and closed SeaweedFS containers.
 It creates two test accounts through the AMCore API. The browser test supplies
-each account's API access token on loopback requests to the fixture. The fork
-page above instead uses the existing cookie session through the web proxy.
+each account's API access token on loopback requests to the fixture. The product
+page above uses the existing cookie session through the web proxy.
 
 A passing run confirms that Chromium renders both copies, the list requests
 only the small copy, and a separate download matches the original bytes. It
