@@ -1,3 +1,5 @@
+import { FINANCE_ATTACHMENT_MAX_BYTES } from '@amcore/shared'
+
 import type { FinanceAttachment, Prisma } from '../../generated/prisma/client.js'
 import {
   buildDerivativeKey,
@@ -12,6 +14,7 @@ export function financePreviewInput(row: FinanceAttachment): ProcessImageInput {
     sourceKey: row.storageKey,
     ownerId: row.ownerId,
     preset: FINANCE_PREVIEW_PRESET,
+    maxSourceBytes: FINANCE_ATTACHMENT_MAX_BYTES,
     version: `finance-${row.operationId}-${row.id}-1`,
     visibility: 'private' as const,
   }

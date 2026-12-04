@@ -124,6 +124,7 @@
     "attachmentDetails": "{type} · {size}",
     "previewFile": "Preview {name}",
     "openAttachment": "Open file",
+    "photoUnreadable": "Unable to open the photo. The file may be damaged.",
     "photoCarousel": "Carousel",
     "photoGallery": "Photo gallery",
     "photoSlide": "Photo",

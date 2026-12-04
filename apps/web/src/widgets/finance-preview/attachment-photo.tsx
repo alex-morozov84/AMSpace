@@ -160,6 +160,7 @@ function PrivatePhoto({
   width: number
   height: number
 } & Pick<PhotoGalleryProps, 'owner' | 'operationId'>) {
+  const t = useTranslations('financePreview')
   const medium = usePrivateAttachmentUrl(owner, operationId, file.id, 'medium', true)
   const original = usePrivateAttachmentUrl(owner, operationId, file.id, undefined, true)
   const small = usePrivateAttachmentUrl(owner, operationId, file.id, 'small')
@@ -170,7 +171,7 @@ function PrivatePhoto({
   const loadMedium = useEffectEvent(() => medium.loadOnce())
   const loadOriginal = useEffectEvent(() => original.loadOnce())
   const active = offset === 0
-  const missingMedium = getErrorStatus(medium.error) === 404
+  const missingMedium = getErrorStatus(medium.error) === 404 || mediumPhoto.failed
   const needsOriginal = active && (zoomed || missingMedium)
   useEffect(() => {
     if (active) {
@@ -185,8 +186,14 @@ function PrivatePhoto({
     if (needsOriginal) loadOriginal()
   }, [file.id, needsOriginal])
 
-  const url = originalPhoto || mediumPhoto || smallPhoto
+  const url = originalPhoto.url || mediumPhoto.url || smallPhoto.url
   const failure = original.error ?? (missingMedium ? undefined : medium.error)
+  if (!url && originalPhoto.failed && !failure)
+    return (
+      <p role="alert" className="mx-14 max-w-md text-sm text-muted-foreground">
+        {t('photoUnreadable')}
+      </p>
+    )
   if (!url && failure)
     return (
       <div className="mx-14 max-w-md">
@@ -213,7 +220,7 @@ function PrivatePhoto({
 }
 
 function useDecodedPhoto(url: string) {
-  const [decoded, setDecoded] = useState('')
+  const [result, setResult] = useState<{ url: string; failed: boolean }>()
   useEffect(() => {
     if (!url) return
     const photo = new Image()
@@ -221,13 +228,16 @@ function useDecodedPhoto(url: string) {
     photo.src = url
     void photo.decode().then(
       () => {
-        if (current) setDecoded(url)
+        if (current) setResult({ url, failed: false })
       },
-      () => {}
+      () => {
+        if (current) setResult({ url, failed: true })
+      }
     )
     return () => {
       current = false
     }
   }, [url])
-  return decoded === url ? decoded : ''
+  const failed = result?.url === url && result.failed
+  return { url: result?.url === url && !failed ? url : '', failed }
 }

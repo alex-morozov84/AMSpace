@@ -48,7 +48,7 @@ export class MediaService {
       }
       this.assertPublicUrlCapability(input.visibility)
 
-      const buffer = await this.loadValidatedSource(input.sourceKey, preset.maxSourceBytes)
+      const buffer = await this.loadValidatedSource(input.sourceKey, input.maxSourceBytes)
       const inspection = await this.processor.inspect(buffer)
       assertSourceAllowed(inspection, preset.sourcePolicy)
       this.assertPresetPixels(inspection.width * inspection.height, input.preset)

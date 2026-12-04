@@ -124,6 +124,7 @@
     "attachmentDetails": "{type} · {size}",
     "previewFile": "Посмотреть {name}",
     "openAttachment": "Открыть файл",
+    "photoUnreadable": "Не удалось открыть фото. Возможно, файл повреждён.",
     "photoCarousel": "Карусель",
     "photoGallery": "Галерея фотографий",
     "photoSlide": "Фото",

@@ -42,6 +42,11 @@ export function asAttachment(row: FinanceAttachment): FinanceAttachmentInfo {
     name: row.name,
     contentType: row.contentType,
     sizeBytes: row.sizeBytes,
+    previewStatus: row.previewReady
+      ? 'ready'
+      : row.contentType.startsWith('image/') && row.previewAfter
+        ? 'pending'
+        : 'unavailable',
   })
 }
 

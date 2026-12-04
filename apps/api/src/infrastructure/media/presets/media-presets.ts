@@ -1,5 +1,3 @@
-import { FINANCE_ATTACHMENT_MAX_BYTES } from '@amcore/shared'
-
 import type { MediaPreset, MediaPresetName } from '../media.types.js'
 
 import { AVATAR_DERIVATIVES, AVATAR_SOURCE_POLICY } from './avatar.preset.js'
@@ -23,7 +21,6 @@ export const MEDIA_PRESETS: Record<MediaPresetName, MediaPreset> = {
     name: 'private-attachment',
     keyspace: 'private-attachment-previews',
     sourcePolicy: { allowedFormats: ['jpeg', 'png', 'webp'], allowAnimated: false },
-    maxSourceBytes: FINANCE_ATTACHMENT_MAX_BYTES,
     privateOnly: true,
     derivatives: Object.entries(privateAttachmentSizes).map(([name, maxSide]) => ({
       name,

@@ -191,7 +191,7 @@ function StoredPhotoThumbnail({ file, owner, operationId }: FileProps) {
   const load = useEffectEvent(() => resource.load())
   useEffect(() => {
     const node = marker.current
-    if (!node) return
+    if (!node || file.previewStatus === 'pending' || file.previewStatus === 'unavailable') return
     const observer = new IntersectionObserver((entries) => {
       if (!entries.some((entry) => entry.isIntersecting)) return
       observer.disconnect()
@@ -199,7 +199,7 @@ function StoredPhotoThumbnail({ file, owner, operationId }: FileProps) {
     })
     observer.observe(node)
     return () => observer.disconnect()
-  }, [file.id])
+  }, [file.id, file.previewStatus])
 
   return (
     <div ref={marker} className="grid size-full place-items-center overflow-hidden rounded-sm">

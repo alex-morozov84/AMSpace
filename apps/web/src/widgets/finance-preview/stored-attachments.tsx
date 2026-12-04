@@ -35,6 +35,8 @@ export function StoredAttachments({
     queryKey: key,
     placeholderData: initialFiles === undefined ? undefined : { items: initialFiles },
     queryFn: ({ signal }) => listAttachments(owner, operationId, signal),
+    refetchInterval: (query) =>
+      query.state.data?.items.some((file) => file.previewStatus === 'pending') ? 5000 : false,
   })
   const remove = useMutation({
     mutationFn: (id: string) => deleteAttachment(owner, operationId, id),

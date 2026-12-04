@@ -26,6 +26,7 @@ export const financeAttachmentSchema = z.strictObject({
   id: z.uuid(),
   name: z.string().min(1).max(255),
   contentType: z.enum(FINANCE_ATTACHMENT_CONTENT_TYPES),
+  previewStatus: z.enum(['pending', 'ready', 'unavailable']).optional(),
   sizeBytes: z.number().int().positive().max(FINANCE_ATTACHMENT_MAX_BYTES),
 })
 

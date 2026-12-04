@@ -26,8 +26,7 @@ per upload (`public/avatars/{userId}/v-{version}/…`); a re-upload publishes a 
 
 ## Presets
 
-Presets are server-owned and bounded — clients never pass width/quality. The
-only shipped preset is `avatar`:
+Presets are server-owned and bounded. The `avatar` preset generates these variants:
 
 | Variant      | Size (cover) | Format | Quality |
 | ------------ | ------------ | ------ | ------- |
@@ -38,6 +37,15 @@ only shipped preset is `avatar`:
 `avatar-256` is the primary derivative whose object key is stored in
 `User.avatarKey`; the API computes `avatarUrl` from it on every response. Originals are stored privately (`…/v-{version}/original`) for
 possible future re-derivation; only derivatives live in the public namespace.
+
+The `private-attachment` preset generates `small` and `medium` WebP variants at
+quality 82. The starting limits are 256 and 1600 pixels on the longest side.
+The preset preserves proportions, skips enlargement and writes to private storage.
+
+MediaService uses `MEDIA_MAX_SOURCE_BYTES` by default. A trusted backend caller
+can set `ProcessImageInput.maxSourceBytes` from its upload policy. Finance uses
+its 10 MiB upload limit for both upload and processing. The preset registry
+does not depend on Finance.
 
 ## Native Dependency
 

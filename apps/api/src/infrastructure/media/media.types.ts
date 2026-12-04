@@ -86,7 +86,6 @@ export interface MediaPreset {
   keyspace: string
   derivatives: readonly ImageDerivativeSpec[]
   sourcePolicy: SourcePolicy
-  maxSourceBytes?: number
   privateOnly?: boolean
 }
 
@@ -100,6 +99,8 @@ export interface ProcessImageInput {
    */
   ownerId: string
   preset: MediaPresetName
+  /** Optional byte limit set by the trusted caller from its upload policy. */
+  maxSourceBytes?: number
   /** Visibility for the generated derivatives. Defaults to `private`. */
   visibility?: 'private' | 'public-read'
   /** Optional per-upload version segment for cache-busting (Stage 3 avatars). */
