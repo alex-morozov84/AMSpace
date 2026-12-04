@@ -37,9 +37,11 @@
   --console-accent: #7c3aed;
   --console-accent-foreground: #fafafa;
 
-  /* shadcn components — neutral, not a brand color */
-  --primary: #171717;
-  --primary-foreground: #fafafa;
+  /* shadcn components and AMSpace primary action colors */
+  --primary: #6d28d9;
+  --primary-foreground: #fff;
+  --page-glow: color-mix(in srgb, var(--primary) 9%, transparent);
+  --page-glow-lower: color-mix(in srgb, var(--primary) 5%, transparent);
   --selection: var(--primary);
   --selection-foreground: var(--primary-foreground);
   --secondary: #f5f5f5;
@@ -63,11 +65,6 @@
   --info-soft: #dbeafe;
   --danger: #b91c1c;
   --danger-soft: #fee2e2;
-
-  /* Finance preview action colors. */
-  --finance-accent: #6d28d9;
-  --finance-accent-hover: #5b21b6;
-  --finance-accent-foreground: #fff;
 
   /* Charts — distinguishable hues, independent of the neutral primary */
   --chart-1: #2563eb;
@@ -104,8 +101,10 @@
   --line-strong: #404040;
   --console-accent: #7c3aed;
   --console-accent-foreground: #fafafa;
-  --primary: #e5e5e5;
-  --primary-foreground: #171717;
+  --primary: #c4a5ff;
+  --primary-foreground: #231044;
+  --page-glow: color-mix(in srgb, #7c3aed 17%, transparent);
+  --page-glow-lower: color-mix(in srgb, #7c3aed 10%, transparent);
   --selection: var(--primary);
   --selection-foreground: var(--primary-foreground);
   --secondary: #262626;
@@ -235,6 +234,11 @@ html {
 }
 
 body {
+  min-height: 100dvh;
+  background-image:
+    radial-gradient(ellipse 48rem 23rem at 25% 0, var(--page-glow), transparent),
+    radial-gradient(ellipse 34rem 17rem at 82% 100%, var(--page-glow-lower), transparent);
+  background-repeat: no-repeat;
   font-family: var(--font-sans), system-ui, sans-serif;
   transition:
     background-color 0.3s ease,
@@ -249,19 +253,4 @@ body {
   body {
     @apply bg-background text-foreground;
   }
-}
-
-/* AMSpace finance preview uses a product accent scoped to its own surface. */
-.finance-preview {
-  --selection: var(--finance-accent);
-  --selection-foreground: var(--finance-accent-foreground);
-}
-
-.finance-preview-action {
-  background-color: var(--finance-accent);
-  color: var(--finance-accent-foreground);
-}
-
-.finance-preview-action:hover {
-  background-color: var(--finance-accent-hover);
 }

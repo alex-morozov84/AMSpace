@@ -65,6 +65,7 @@ export class SharpImageProcessor implements ImageProcessor {
         width: spec.width,
         height: spec.height,
         fit: spec.fit,
+        withoutEnlargement: spec.withoutEnlargement,
         position: spec.position ?? 'center',
       })
 

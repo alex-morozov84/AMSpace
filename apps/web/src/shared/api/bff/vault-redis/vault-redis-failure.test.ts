@@ -12,7 +12,7 @@ import {
 } from '@redis/client'
 import { describe, expect, it } from 'vitest'
 
-import { isVaultRedisUnavailable } from './vault-redis-failure'
+import { isVaultRedisUnavailable, vaultRedisClientErrorCode } from './vault-redis-failure'
 import { VaultRedisError } from './vault-redis-types'
 
 const withCode = (code: string): Error => Object.assign(new Error('connect failed'), { code })
@@ -67,5 +67,17 @@ describe('isVaultRedisUnavailable', () => {
     expect(isVaultRedisUnavailable(new VaultRedisError('command', 'unknown', { cause }))).toBe(
       expected
     )
+  })
+})
+
+describe('vault Redis client error diagnostics', () => {
+  it('reports allowlisted causes and omits arbitrary codes and messages', () => {
+    expect(
+      vaultRedisClientErrorCode(new Error('private text', { cause: withCode('ENOTFOUND') }))
+    ).toBe('ENOTFOUND')
+    expect(vaultRedisClientErrorCode(new SocketClosedUnexpectedlyError())).toBe(
+      'SocketClosedUnexpectedlyError'
+    )
+    expect(vaultRedisClientErrorCode(withCode('address-or-secret'))).toBe('unknown')
   })
 })

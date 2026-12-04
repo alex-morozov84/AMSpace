@@ -3,7 +3,16 @@ import Image from 'next/image'
 import { useLocale, useTranslations } from 'next-intl'
 import { FileTextIcon, ImageIcon, XIcon } from 'lucide-react'
 
-import { Button } from '@/shared/ui/button'
+import {
+  Attachment as AttachmentCard,
+  AttachmentAction,
+  AttachmentActions,
+  AttachmentContent,
+  AttachmentDescription,
+  AttachmentMedia,
+  AttachmentTitle,
+  AttachmentTrigger,
+} from '@/shared/ui/attachment'
 import {
   Dialog,
   DialogContent,
@@ -13,12 +22,14 @@ import {
 } from '@/shared/ui/dialog'
 
 import type { Attachment } from './model'
+import { useCloseRequest } from './use-close-request'
 
 function FileCard({ file, remove }: { file: Attachment; remove: () => void }) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
   const [failed, setFailed] = useState(false)
   const [open, setOpen] = useState(false)
+  useCloseRequest(open && 'draft-photo', () => setOpen(false))
   const image = file.type?.startsWith('image/')
   const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name)
   const extension = /\.([a-z0-9]+)$/i.exec(file.name)?.[1]?.toUpperCase()
@@ -34,65 +45,56 @@ function FileCard({ file, remove }: { file: Attachment; remove: () => void }) {
             maximumFractionDigits: 1,
           }).format(file.size / 1000),
         })
-  const summary = (
-    <>
-      <span className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-md bg-muted text-muted-foreground">
-        {image && !failed ? (
-          <Image
-            src={file.url}
-            alt=""
-            width={56}
-            height={56}
-            unoptimized
-            className="size-full object-contain"
-            onError={() => setFailed(true)}
-          />
-        ) : image ? (
-          <ImageIcon aria-hidden="true" />
-        ) : (
-          <FileTextIcon aria-hidden="true" />
-        )}
-      </span>
-      <span className="min-w-0">
-        <span className="block break-words font-medium">{file.name}</span>
-        <span className="block text-xs text-muted-foreground">{details}</span>
-      </span>
-    </>
-  )
-  const cardAction =
-    'flex min-w-0 flex-1 items-center gap-2 rounded-md text-start text-sm focus-visible:outline-2 focus-visible:outline-ring'
+  const previewLabel = t('previewFile', { name: file.name })
   return (
-    <li className="flex min-w-0 items-center gap-1 rounded-lg border border-line-soft bg-muted/40 p-2">
-      {image && !failed ? (
-        <button
-          type="button"
-          className={cardAction}
-          title={t('previewFile', { name: file.name })}
-          onClick={() => setOpen(true)}
-        >
-          {summary}
-        </button>
-      ) : (
-        <a
-          className={cardAction}
-          href={file.url}
-          target="_blank"
-          rel="noreferrer"
-          download={pdf ? undefined : file.name}
-        >
-          {summary}
-        </a>
-      )}
-      <Button
-        type="button"
-        size="icon"
-        variant="ghost"
-        className="max-sm:size-11"
-        aria-label={t('removeFile', { name: file.name })}
-        onClick={remove}
-      >
-        <XIcon aria-hidden="true" />
-      </Button>
+    <li>
+      <AttachmentCard className="w-full flex-nowrap">
+        <AttachmentMedia variant={image && !failed ? 'image' : 'icon'}>
+          {image && !failed ? (
+            <Image
+              src={file.url}
+              alt=""
+              width={40}
+              height={40}
+              unoptimized
+              onError={() => setFailed(true)}
+            />
+          ) : image ? (
+            <ImageIcon aria-hidden="true" />
+          ) : (
+            <FileTextIcon aria-hidden="true" />
+          )}
+        </AttachmentMedia>
+        <AttachmentContent>
+          <AttachmentTitle title={file.name}>{file.name}</AttachmentTitle>
+          <AttachmentDescription>{details}</AttachmentDescription>
+        </AttachmentContent>
+        {image && !failed ? (
+          <AttachmentTrigger aria-label={previewLabel} onClick={() => setOpen(true)} />
+        ) : (
+          <AttachmentTrigger
+            aria-label={t(pdf ? 'previewFile' : 'downloadNamedFile', { name: file.name })}
+            render={
+              <a
+                href={file.url}
+                target="_blank"
+                rel="noreferrer"
+                download={pdf ? undefined : file.name}
+              />
+            }
+          />
+        )}
+        <AttachmentActions>
+          <AttachmentAction
+            type="button"
+            className="size-11"
+            aria-label={t('removeFile', { name: file.name })}
+            onClick={remove}
+          >
+            <XIcon aria-hidden="true" />
+          </AttachmentAction>
+        </AttachmentActions>
+      </AttachmentCard>
       {open && (
         <Dialog open onOpenChange={setOpen}>
           <DialogContent

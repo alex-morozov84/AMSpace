@@ -2,20 +2,20 @@
 
 AMCore ships an image-derivative layer on top of [Storage](../storage/README.md).
 It decodes uploaded raster images safely, normalizes orientation, strips
-metadata, and generates deterministic WebP derivatives — written back through
-`StorageService`. The avatar endpoint is the one shipped consumer.
+metadata, and writes deterministic WebP derivatives through `StorageService`.
+AMCore uses public derivatives for avatars. AMSpace uses private derivatives
+for attachments in its Finance module.
 
 ## What Is Included
 
-| Area        | Built-in behavior                                                                  |
-| ----------- | ---------------------------------------------------------------------------------- |
-| Processor   | `sharp`/libvips behind an `ImageProcessor` contract; consumers never touch `sharp` |
-| Safety      | Byte/dimension/pixel caps, `limitInputPixels`, EXIF auto-orient, metadata stripped |
-| Derivatives | Named, bounded presets (no client-controlled width/quality) output as WebP         |
-| Storage     | Private originals + generated derivatives under the public `public/` namespace     |
-| Keys        | Deterministic, per-upload **versioned** keys for immutable caching                 |
-| Cleanup     | List-based sweep of superseded versions; fail-closed delete                        |
-| Avatar      | `POST/DELETE /auth/me/avatar` is the one shipped consumer                          |
+| Area        | Built-in behavior                                                                    |
+| ----------- | ------------------------------------------------------------------------------------ |
+| Processor   | `sharp`/libvips behind an `ImageProcessor` contract; consumers never touch `sharp`   |
+| Safety      | Byte/dimension/pixel caps, `limitInputPixels`, EXIF auto-orient, metadata stripped   |
+| Derivatives | Named, bounded presets (no client-controlled width/quality) output as WebP           |
+| Storage     | Public derivatives use the `public/` namespace. Private derivatives stay outside it. |
+| Keys        | Deterministic, per-upload **versioned** keys for immutable caching                   |
+| Cleanup     | MediaService can delete derivatives by key. Each consumer owns its cleanup policy.   |
 
 ## Mental Model
 
@@ -90,9 +90,13 @@ generation-fence approach (and `RedisMutexService` for serialization).
   `useUploadAvatar`/`useDeleteAvatar` hooks and why the avatar upload needs no
   dedicated BFF route.
 
-## Status
+## Private derivatives in AMSpace
 
-Implemented: synchronous processing + the avatar consumer. **Deferred** (see
-[Security → Deferred scope](./security.md#deferred-scope)): queue/async
-processing, generic media-asset tables/APIs, AVIF/JPEG-fallback output, animated
-formats, and an external transform service.
+The Finance worker calls `processImageNow` with `visibility: 'private'`.
+The result contains storage keys without public URLs. Finance checks access
+before it serves a derivative. Finance also schedules processing and cleans up
+the original and derivatives when it deletes an attachment.
+
+See [Finance operation ownership](../product/decisions/finance-operation-ownership.md)
+for the attachment lifecycle and [Media configuration](./configuration.md) for
+the source limits and presets.

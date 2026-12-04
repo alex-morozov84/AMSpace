@@ -40,9 +40,15 @@ export class MediaService {
     const startedAt = performance.now()
     try {
       const preset = MEDIA_PRESETS[input.preset]
+      if (preset.privateOnly && input.visibility === 'public-read') {
+        throw new MediaProcessingError(
+          'Preset supports private output only',
+          'PUBLIC_URL_UNSUPPORTED'
+        )
+      }
       this.assertPublicUrlCapability(input.visibility)
 
-      const buffer = await this.loadValidatedSource(input.sourceKey)
+      const buffer = await this.loadValidatedSource(input.sourceKey, input.maxSourceBytes)
       const inspection = await this.processor.inspect(buffer)
       assertSourceAllowed(inspection, preset.sourcePolicy)
       this.assertPresetPixels(inspection.width * inspection.height, input.preset)
@@ -106,8 +112,10 @@ export class MediaService {
     }
   }
 
-  private async loadValidatedSource(sourceKey: string): Promise<Buffer> {
-    const maxBytes = this.env.get('MEDIA_MAX_SOURCE_BYTES')
+  private async loadValidatedSource(
+    sourceKey: string,
+    maxBytes = this.env.get('MEDIA_MAX_SOURCE_BYTES')
+  ): Promise<Buffer> {
     const { contentLength } = await this.storage.getMetadata(sourceKey)
     if (contentLength > maxBytes) {
       throw new MediaProcessingError(

@@ -8,15 +8,14 @@ import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
 import { Disclosure } from '@/shared/ui/disclosure'
-import { Skeleton } from '@/shared/ui/skeleton'
 
 import { loadComparison } from './balances-api'
 import { FieldSelect } from './controls'
 import { exactMoney } from './exact-money'
 import { JournalTable } from './journal'
 import { asJournalRow, financeKey, listOperations } from './journal-api'
+import { ComparisonSkeleton, JournalSkeleton } from './loading'
 import { type Account, momentLabel, type Operation, type Point } from './model'
-import { useStoredFileDownload } from './stored-file-download'
 
 const zero = BigInt(0)
 
@@ -87,14 +86,12 @@ function ComparisonResult({
   through: string
 }) {
   const t = useTranslations('financePreview')
-  const openStoredFile = useStoredFileDownload(owner)
   const locale = useLocale()
   const [expanded, setExpanded] = useState(false)
   const key = [...financeKey(owner), 'comparison', start, end, after, through] as const
   const summary = useQuery({
     queryKey: key,
     queryFn: ({ signal }) => loadComparison(owner, start, end, signal),
-    retry: false,
   })
   const operations = useInfiniteQuery({
     queryKey: [...key, 'operations'],
@@ -103,10 +100,9 @@ function ComparisonResult({
       listOperations(owner, pageParam, signal, { after, through }),
     getNextPageParam: (last) => last.next,
     enabled: expanded && Boolean(summary.data) && !summary.isError,
-    retry: false,
   })
   if (summary.isError) return <ApiErrorAlert error={summary.error} />
-  if (!summary.data) return <Skeleton className="h-20 w-full" />
+  if (!summary.data) return <ComparisonSkeleton />
   const result = summary.data
   const income = BigInt(result.incomeMinor)
   const expense = BigInt(result.expenseMinor)
@@ -143,13 +139,13 @@ function ComparisonResult({
         onToggle={(event) => setExpanded(event.currentTarget.open)}
       >
         {operations.isError && <ApiErrorAlert error={operations.error} />}
-        {expanded && operations.isPending && <Skeleton className="h-16 w-full" />}
+        {expanded && operations.isPending && <JournalSkeleton />}
         {!operations.isError && operations.data && (
           <JournalTable
             rows={operations.data.pages.flatMap(({ items }) => items.map(asJournalRow))}
             accounts={accounts}
             trips={[]}
-            openStoredFile={openStoredFile}
+            attachmentOwner={owner}
             edit={edit}
           />
         )}

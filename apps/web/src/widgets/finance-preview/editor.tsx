@@ -3,12 +3,15 @@ import { useFormState, useWatch } from 'react-hook-form'
 import { useLocale, useTranslations } from 'next-intl'
 import {
   FINANCE_ATTACHMENT_COUNT_LIMIT,
+  FINANCE_ATTACHMENT_LIMIT_REACHED,
   FINANCE_ATTACHMENT_MAX_BYTES,
+  FINANCE_ATTACHMENT_MAX_MIB,
   financeCatalogNameKey,
 } from '@amcore/shared'
 import { UploadCloudIcon } from 'lucide-react'
 import { z } from 'zod'
 
+import { getErrorCode } from '@/shared/api/errors'
 import { useLocalizedForm } from '@/shared/hooks/use-localized-form'
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
@@ -28,7 +31,7 @@ import { toast } from '@/shared/ui/toast'
 
 import { Attachments } from './attachments'
 import { type CatalogManagement, CatalogManager } from './catalog-manager'
-import { ChoicePicker, FieldSelect } from './controls'
+import { ChoicePicker, FieldSelect, resolveCatalogChoice } from './controls'
 import { DateField } from './date-fields'
 import {
   type Account,
@@ -42,6 +45,7 @@ import {
 } from './model'
 import { OperationKind } from './operation-kind'
 import { ReceiptLinksEditor } from './receipt-links'
+import { useCloseRequest } from './use-close-request'
 
 function amountInCents(value: string) {
   const match = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(value.trim())
@@ -65,6 +69,10 @@ export type Catalogs = Record<FavoriteGroup, string[]>
 export type CategoryPlaces = ReadonlyMap<string, { items: string[]; favorites: string[] }>
 export type EditorState = { kind: Kind; operation?: Operation; trip?: string; draftId?: string }
 
+function sameChoice(left?: Choice, right?: Choice) {
+  return left?.value === right?.value && left?.mode === right?.mode
+}
+
 export function OperationEditor({
   state,
   accounts,
@@ -80,6 +88,7 @@ export function OperationEditor({
   createAttachment,
   discardAttachment,
   storedAttachments,
+  storedFileCount = 0,
   serverFiles = false,
   uploadedIds,
   initialAt,
@@ -101,6 +110,7 @@ export function OperationEditor({
   createAttachment?: (file: File) => Attachment
   discardAttachment?: (url: string) => void
   storedAttachments?: React.ReactNode
+  storedFileCount?: number
   serverFiles?: boolean
   uploadedIds?: readonly string[]
   initialAt?: string
@@ -120,9 +130,11 @@ export function OperationEditor({
     [state.kind]: operation?.category,
   })
   const category = categories[kind]
-  const scope = category?.mode !== 'review' ? category?.value : undefined
+  const resolvedCategory = resolveCatalogChoice(category, catalogs[kind])
+  const scope = resolvedCategory?.mode !== 'review' ? resolvedCategory?.value : undefined
   const places = scope ? categoryPlaces?.get(financeCatalogNameKey(scope)) : undefined
   const [merchant, setMerchant] = useState<Choice | undefined>(operation?.merchant)
+  const resolvedMerchant = resolveCatalogChoice(merchant, catalogs.merchant)
   const [receiptLinks, setReceiptLinks] = useState(operation?.receiptLinks ?? [])
   const [linkDraft, setLinkDraft] = useState('')
   const [fileIssue, setFileIssue] = useState<'tooManyAttachments' | 'attachmentTooLarge'>()
@@ -132,6 +144,13 @@ export function OperationEditor({
   const [trip, setTrip] = useState(operation?.trip ?? state.trip ?? '')
   const [confirm, setConfirm] = useState(false)
   const [pendingFile, setPendingFile] = useState<Attachment>()
+  const closeLayer = confirm ? 'delete' : pendingFile ? 'file' : manage ? 'catalog' : 'editor'
+  useCloseRequest(!pending && closeLayer, () => {
+    if (confirm) setConfirm(false)
+    else if (pendingFile) setPendingFile(undefined)
+    else if (manage) setManage(undefined)
+    else close()
+  })
   const form = useLocalizedForm(schema, {
     defaultValues: {
       amount: operation ? String(operation.amount / 100) : '',
@@ -141,7 +160,19 @@ export function OperationEditor({
       note: operation?.note ?? '',
     },
   })
-  const { errors } = useFormState({ control: form.control })
+  const { errors, isDirty } = useFormState({ control: form.control })
+  const canSave =
+    !operation ||
+    isDirty ||
+    kind !== operation.kind ||
+    !sameChoice(resolvedCategory, operation.category) ||
+    !sameChoice(resolvedMerchant, operation.merchant) ||
+    account !== (operation.account ?? '') ||
+    trip !== (operation.trip ?? state.trip ?? '') ||
+    receiptLinks.length !== (operation.receiptLinks?.length ?? 0) ||
+    receiptLinks.some((link, index) => link !== operation.receiptLinks?.[index]) ||
+    draftFiles.length !== operation.files.length ||
+    draftFiles.some((file, index) => file !== operation.files[index])
   const date = useWatch({ control: form.control, name: 'date' })
   const selectedTrip = trips.find((item) => item.id === trip)
   const amount = form.register('amount')
@@ -149,7 +180,10 @@ export function OperationEditor({
     if (!list || !createAttachment) return
     setFileIssue(undefined)
     const chosen = Array.from(list)
-    if (serverFiles && files.length + chosen.length > FINANCE_ATTACHMENT_COUNT_LIMIT) {
+    if (
+      serverFiles &&
+      storedFileCount + files.length + chosen.length > FINANCE_ATTACHMENT_COUNT_LIMIT
+    ) {
       setFileIssue('tooManyAttachments')
       return
     }
@@ -170,12 +204,12 @@ export function OperationEditor({
       <DialogContent
         closeLabel={t('close')}
         initialFocus={amountInput}
-        className="flex max-h-[calc(100dvh-1rem)] flex-col sm:max-w-lg"
+        className="flex max-h-[calc(100dvh-1rem)] flex-col sm:max-w-lg max-sm:[&>[data-slot=dialog-close]]:size-11"
       >
-        <DialogHeader>
-          <DialogTitle className={operation || manage ? undefined : 'max-sm:sr-only'}>
-            {manage ? t('catalogManage') : t(kind)}
-          </DialogTitle>
+        <DialogHeader className={manage ? 'sr-only' : undefined}>
+          {!manage && (
+            <DialogTitle className={operation ? undefined : 'sr-only'}>{t(kind)}</DialogTitle>
+          )}
           {!operation && !manage && (
             <OperationKind kind={kind} change={setKind} pending={pending} />
           )}
@@ -204,7 +238,15 @@ export function OperationEditor({
         <form
           className={manage ? 'hidden' : 'flex min-h-0 flex-col gap-4'}
           onSubmit={form.handleSubmit((values) => {
-            if (pending || linkDraft.trim()) return
+            if (!canSave || pending || linkDraft.trim()) return
+            if (
+              serverFiles &&
+              files.length &&
+              storedFileCount + files.length > FINANCE_ATTACHMENT_COUNT_LIMIT
+            ) {
+              setFileIssue('tooManyAttachments')
+              return
+            }
             const moment = values.date + 'T' + values.time
             save({
               id: operation?.id ?? state.draftId ?? crypto.randomUUID(),
@@ -212,8 +254,8 @@ export function OperationEditor({
               at: moment,
               instant: moment === operation?.at ? operation.instant : undefined,
               amount: amountInCents(values.amount),
-              category,
-              merchant: kind === 'expense' ? merchant : undefined,
+              category: resolvedCategory,
+              merchant: kind === 'expense' ? resolvedMerchant : undefined,
               description: values.description.trim(),
               note: values.note.trim(),
               account,
@@ -244,6 +286,7 @@ export function OperationEditor({
               )}
             </div>
             <ChoicePicker
+              key={kind}
               label={t(kind === 'income' ? 'project' : 'category')}
               items={catalogs[kind]}
               choice={category}
@@ -258,7 +301,7 @@ export function OperationEditor({
                 label={t('place')}
                 items={catalogs.merchant}
                 choice={merchant}
-                preferred={places?.items}
+                preferred={scope && categoryPlaces ? (places?.items ?? []) : undefined}
                 favorites={places?.favorites ?? []}
                 favoriteLimit={3}
                 manage={management ? () => setManage('merchant') : undefined}
@@ -287,7 +330,7 @@ export function OperationEditor({
                 <DateField
                   label={t('date')}
                   value={date}
-                  change={(value) => form.setValue('date', value)}
+                  change={(value) => form.setValue('date', value, { shouldDirty: true })}
                 />
                 <Label className="grid gap-1.5">
                   {t('time')}
@@ -331,7 +374,12 @@ export function OperationEditor({
                 <UploadCloudIcon aria-hidden="true" className="size-5 text-muted-foreground" />
                 <Label htmlFor={id + '-files'}>{t('chooseFiles')}</Label>
                 <p id={id + '-file-hint'} className="text-xs text-muted-foreground">
-                  {t(serverFiles ? 'privateFileHint' : 'fileHint')}
+                  {serverFiles
+                    ? t('privateFileHint', {
+                        count: FINANCE_ATTACHMENT_COUNT_LIMIT,
+                        size: FINANCE_ATTACHMENT_MAX_MIB,
+                      })
+                    : t('fileHint')}
                 </p>
                 <Input
                   id={id + '-files'}
@@ -353,7 +401,9 @@ export function OperationEditor({
             )}
             {fileIssue && (
               <p role="alert" className="text-sm text-danger">
-                {t(fileIssue)}
+                {fileIssue === 'attachmentTooLarge'
+                  ? t('attachmentTooLarge', { size: FINANCE_ATTACHMENT_MAX_MIB })
+                  : t('tooManyAttachments', { count: FINANCE_ATTACHMENT_COUNT_LIMIT })}
               </p>
             )}
             <Attachments files={files} remove={setPendingFile} />
@@ -367,7 +417,13 @@ export function OperationEditor({
               />
             )}
           </div>
-          <ApiErrorAlert error={error} />
+          {getErrorCode(error) === FINANCE_ATTACHMENT_LIMIT_REACHED ? (
+            <p role="alert" className="text-sm text-danger">
+              {t('tooManyAttachments', { count: FINANCE_ATTACHMENT_COUNT_LIMIT })}
+            </p>
+          ) : (
+            <ApiErrorAlert error={error} />
+          )}
           {localSaveError && (
             <p role="alert" className="text-sm text-danger">
               {t('offlineLocalError')}
@@ -375,14 +431,19 @@ export function OperationEditor({
           )}
           <DialogFooter className="shrink-0">
             {operation && remove && (
-              <Button type="button" variant="outline" onClick={() => setConfirm(true)}>
+              <Button
+                type="button"
+                variant="outline"
+                className="max-sm:min-h-11"
+                onClick={() => setConfirm(true)}
+              >
                 {t('deleteOperation')}
               </Button>
             )}
             <Button
               type="submit"
-              disabled={pending || Boolean(linkDraft.trim())}
-              className="finance-preview-action max-sm:h-12"
+              disabled={!canSave || pending || Boolean(linkDraft.trim())}
+              className="max-sm:h-12"
             >
               {t('save')}
             </Button>
@@ -391,6 +452,7 @@ export function OperationEditor({
         {pendingFile && (
           <ConfirmDialog
             open
+            backdrop={{ forceRender: true }}
             onOpenChange={(open) => {
               if (!open) setPendingFile(undefined)
             }}
@@ -416,6 +478,7 @@ export function OperationEditor({
           <ConfirmDialog
             open={confirm}
             onOpenChange={setConfirm}
+            backdrop={{ forceRender: true }}
             title={t('deleteTitle')}
             description={t('deleteText')}
             confirmLabel={t('delete')}

@@ -31,6 +31,7 @@ export interface ImageDerivativeSpec {
   width: number
   height?: number
   fit: 'cover' | 'inside'
+  withoutEnlargement?: boolean
   position?: 'center' | 'entropy' | 'attention'
   format: ImageOutputFormat
   quality: number
@@ -76,7 +77,7 @@ export interface SourcePolicy {
 // ---------------------------------------------------------------------------
 
 /** Named presets the service knows how to produce. */
-export type MediaPresetName = 'avatar'
+export type MediaPresetName = 'avatar' | 'private-attachment'
 
 /** Static definition of a named derivative set + its source acceptance policy. */
 export interface MediaPreset {
@@ -85,6 +86,7 @@ export interface MediaPreset {
   keyspace: string
   derivatives: readonly ImageDerivativeSpec[]
   sourcePolicy: SourcePolicy
+  privateOnly?: boolean
 }
 
 export interface ProcessImageInput {
@@ -97,6 +99,8 @@ export interface ProcessImageInput {
    */
   ownerId: string
   preset: MediaPresetName
+  /** Optional byte limit set by the trusted caller from its upload policy. */
+  maxSourceBytes?: number
   /** Visibility for the generated derivatives. Defaults to `private`. */
   visibility?: 'private' | 'public-read'
   /** Optional per-upload version segment for cache-busting (Stage 3 avatars). */

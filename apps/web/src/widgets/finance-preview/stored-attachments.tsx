@@ -9,22 +9,23 @@ import {
   type QueryOwner,
 } from '@/shared/api/query-session'
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
-import { Button } from '@/shared/ui/button'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 import { Skeleton } from '@/shared/ui/skeleton'
 import { toast } from '@/shared/ui/toast'
 
-import { Attachments } from './attachments'
 import { attachmentQueryKey, deleteAttachment, listAttachments } from './attachments-api'
 import { financeKey } from './journal-api'
-import { usePrivateAttachmentUrl } from './use-private-attachment-url'
+import { StoredAttachmentCard } from './stored-attachment-card'
+import { useCloseRequest } from './use-close-request'
 
 export function StoredAttachments({
   owner,
   operationId,
+  initialFiles,
 }: {
   owner: QueryOwner
   operationId: string
+  initialFiles?: FinanceAttachmentInfo[]
 }) {
   const t = useTranslations('financePreview')
   const client = useQueryClient()
@@ -32,8 +33,13 @@ export function StoredAttachments({
   const [confirm, setConfirm] = useState<FinanceAttachmentInfo>()
   const query = useQuery({
     queryKey: key,
+    placeholderData: initialFiles === undefined ? undefined : { items: initialFiles },
     queryFn: ({ signal }) => listAttachments(owner, operationId, signal),
-    retry: false,
+    refetchInterval: (query) =>
+      query.state.status === 'success' &&
+      query.state.data?.items.some((file) => file.previewStatus === 'pending')
+        ? 5000
+        : false,
   })
   const remove = useMutation({
     mutationFn: (id: string) => deleteAttachment(owner, operationId, id),
@@ -52,14 +58,18 @@ export function StoredAttachments({
       toast.add({ type: 'success', title: t('attachmentRemoved') })
     },
   })
-  if (query.isError) return <ApiErrorAlert error={query.error} />
-  if (!query.data) return <Skeleton className="h-14 w-full" />
+  useCloseRequest(Boolean(confirm) && 'stored-file-confirmation', () => {
+    if (!remove.isPending) setConfirm(undefined)
+  })
+  if (!query.data && !query.isError) return <Skeleton className="size-12" aria-hidden="true" />
   return (
     <>
-      {query.data.items.map((file) => (
-        <StoredAttachment
+      <ApiErrorAlert error={query.error} />
+      {query.data?.items.map((file) => (
+        <StoredAttachmentCard
           key={file.id}
           file={file}
+          files={query.data.items}
           owner={owner}
           operationId={operationId}
           remove={() => {
@@ -72,11 +82,12 @@ export function StoredAttachments({
       {confirm && (
         <ConfirmDialog
           open
+          backdrop={{ forceRender: true }}
           onOpenChange={(open) => {
             if (!open && !remove.isPending) setConfirm(undefined)
           }}
           title={<span className="block truncate">{t('removeFile', { name: confirm.name })}</span>}
-          description={t('removeFileHint')}
+          description={t('removeStoredFileHint')}
           confirmLabel={t('delete')}
           cancelLabel={t('cancel')}
           variant="destructive"
@@ -86,64 +97,5 @@ export function StoredAttachments({
         />
       )}
     </>
-  )
-}
-
-function StoredAttachment({
-  file,
-  owner,
-  operationId,
-  remove,
-}: {
-  file: FinanceAttachmentInfo
-  owner: QueryOwner
-  operationId: string
-  remove: () => void
-}) {
-  const t = useTranslations('financePreview')
-  const [revealed, setRevealed] = useState(file.contentType.startsWith('image/'))
-  if (!revealed)
-    return (
-      <div className="flex items-center justify-between gap-2 rounded-lg border p-2">
-        <Button
-          type="button"
-          variant="link"
-          className="min-w-0 justify-start"
-          onClick={() => setRevealed(true)}
-        >
-          <span className="truncate">{file.name}</span>
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          aria-label={t('removeFile', { name: file.name })}
-          onClick={remove}
-        >
-          ×
-        </Button>
-      </div>
-    )
-  return <FetchedAttachment file={file} owner={owner} operationId={operationId} remove={remove} />
-}
-
-function FetchedAttachment({
-  file,
-  owner,
-  operationId,
-  remove,
-}: {
-  file: FinanceAttachmentInfo
-  owner: QueryOwner
-  operationId: string
-  remove: () => void
-}) {
-  const { url, error } = usePrivateAttachmentUrl(owner, operationId, file.id)
-  if (error) return <ApiErrorAlert error={error} />
-  if (!url) return <Skeleton className="h-14 w-full" />
-  return (
-    <Attachments
-      files={[{ name: file.name, size: file.sizeBytes, type: file.contentType, url }]}
-      remove={remove}
-    />
   )
 }

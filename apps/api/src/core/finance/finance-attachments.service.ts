@@ -1,13 +1,20 @@
-import { Injectable } from '@nestjs/common'
+import { HttpStatus, Injectable } from '@nestjs/common'
 
 import {
   FINANCE_ATTACHMENT_COUNT_LIMIT,
+  FINANCE_ATTACHMENT_LIMIT_REACHED,
   type FinanceAttachmentInfo,
   type FinanceAttachmentList,
+  type FinanceAttachmentVariant,
 } from '@amcore/shared'
 
-import { ConflictException, NotFoundException } from '../../common/exceptions/index.js'
-import type { FinanceAttachment, Prisma } from '../../generated/prisma/client.js'
+import {
+  AppException,
+  ConflictException,
+  NotFoundException,
+} from '../../common/exceptions/index.js'
+import type { Prisma } from '../../generated/prisma/client.js'
+import { MEDIA_PRESETS } from '../../infrastructure/media/index.js'
 import { StorageService } from '../../infrastructure/storage/index.js'
 
 import {
@@ -18,6 +25,7 @@ import {
   lockFinanceOperation,
   type UploadedAttachment,
 } from './finance-attachment-data.js'
+import { FINANCE_PREVIEW_PRESET, queueFinanceFileRemoval } from './finance-attachment-preview.js'
 import { FinanceSessionService } from './finance-session.service.js'
 
 @Injectable()
@@ -63,7 +71,12 @@ export class FinanceAttachmentsService {
         body: file.buffer,
         contentType: data.contentType,
       })
-      return asAttachment(await db.financeAttachment.update({ where, data: { state: 'ready' } }))
+      return asAttachment(
+        await db.financeAttachment.update({
+          where,
+          data: { state: 'ready', previewAfter: new Date() },
+        })
+      )
     })
   }
 
@@ -82,12 +95,36 @@ export class FinanceAttachmentsService {
     })
   }
 
-  findDownload(ownerId: string, path: AttachmentPath): Promise<FinanceAttachment> {
+  findDownloadKey(
+    ownerId: string,
+    path: AttachmentPath,
+    variant?: FinanceAttachmentVariant
+  ): Promise<string> {
     return this.session.forOwner(ownerId, async (db) => {
       const row = await db.financeAttachment.findUnique({ where: attachmentKey(ownerId, path) })
       if (!row || row.state !== 'ready') throw new NotFoundException('Finance attachment')
-      return row
+      if (!variant) return row.storageKey
+      const index = MEDIA_PRESETS[FINANCE_PREVIEW_PRESET].derivatives.findIndex(
+        (spec) => spec.name === variant
+      )
+      const key = row.previewReady ? row.previewKeys[index] : undefined
+      if (!key) throw new NotFoundException('Finance attachment preview')
+      return key
     })
+  }
+
+  async regeneratePreview(ownerId: string, path: AttachmentPath, key: string): Promise<void> {
+    await this.session.forOwner(ownerId, (db) =>
+      db.financeAttachment.updateMany({
+        where: {
+          ...attachmentKey(ownerId, path).ownerId_operationId_id,
+          state: 'ready',
+          previewReady: true,
+          previewKeys: { has: key },
+        },
+        data: { previewReady: false, previewAfter: new Date(), previewAttempts: 0 },
+      })
+    )
   }
 
   async remove(ownerId: string, path: AttachmentPath): Promise<void> {
@@ -96,12 +133,11 @@ export class FinanceAttachmentsService {
       await lockFinanceOperation(db, ownerId, path.operationId)
       const existing = await db.financeAttachment.findUnique({ where })
       if (!existing) throw new NotFoundException('Finance attachment')
-      await db.financeAttachmentRemoval.upsert({
-        where: { storageKey: existing.storageKey },
-        create: { storageKey: existing.storageKey },
-        update: {},
-      })
-      return db.financeAttachment.update({ where, data: { state: 'deleting' } })
+      const deleting = await db.financeAttachment.update({ where, data: { state: 'deleting' } })
+      await queueFinanceFileRemoval(db, [deleting.storageKey])
+      const cleanupAfter = deleting.previewAfter ?? new Date()
+      await queueFinanceFileRemoval(db, deleting.previewKeys, cleanupAfter)
+      return deleting
     })
     await this.storage.delete(row.storageKey)
   }
@@ -118,5 +154,9 @@ async function assertAttachmentSlot(
     where: { ownerId, operationId, state: 'ready' },
   })
   if (count >= FINANCE_ATTACHMENT_COUNT_LIMIT)
-    throw new ConflictException('Finance attachment limit reached')
+    throw new AppException(
+      'Finance attachment limit reached',
+      HttpStatus.CONFLICT,
+      FINANCE_ATTACHMENT_LIMIT_REACHED
+    )
 }

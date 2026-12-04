@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -19,16 +20,19 @@ vi.mock('next-intl', () => ({
 vi.mock('@/shared/lib/route-progress/use-route-progress-router', () => ({
   useRouteProgressRouter: () => ({ push }),
 }))
+vi.mock('@/shared/ui/route-progress-link', () => ({
+  RouteProgressLink: ({ children, ...props }: ComponentProps<'a'>) => <a {...props}>{children}</a>,
+}))
 vi.mock('@/shared/api', () => ({
   authApi: { getMe: vi.fn(), logout: vi.fn(), uploadAvatar: vi.fn(), deleteAvatar: vi.fn() },
 }))
 
-function renderMenu(user: Record<string, unknown> | null) {
+function renderMenu(user: Record<string, unknown> | null, settingsHref?: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   queryClient.setQueryData(userKeys.me(), { user })
   render(
     <QueryClientProvider client={queryClient}>
-      <AccountMenu />
+      <AccountMenu settingsHref={settingsHref} />
     </QueryClientProvider>
   )
 }
@@ -78,6 +82,14 @@ describe('AccountMenu', () => {
     await userEvent.click(screen.getByRole('button', { name: /account\.menuLabel/ }))
     await userEvent.click(await screen.findByRole('menuitem', { name: /account\.profile/ }))
     expect(await screen.findByRole('dialog')).toHaveTextContent('account.profileTitle')
+  })
+
+  it('links to settings when the product supplies a settings page', async () => {
+    renderMenu(ada, '/settings')
+    await userEvent.click(screen.getByRole('button', { name: /account\.menuLabel/ }))
+    const item = await screen.findByRole('menuitem', { name: 'account.settings' })
+    expect(item).toHaveAttribute('href', '/settings')
+    expect(screen.queryByRole('menuitem', { name: 'account.profile' })).toBeNull()
   })
 
   it('logs out from the menu and goes to the login page', async () => {

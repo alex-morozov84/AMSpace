@@ -92,7 +92,11 @@ export async function proxyToBackend(
     return authFailureResponse(request, error)
   }
 
-  if (personalRequest && request.headers.get(CONTEXT_SESSION_HEADER) !== contextBinding) {
+  const profileUpdate = request.method === 'PATCH' && canonicalPath === '/api/v1/auth/me'
+  if (
+    (personalRequest || profileUpdate) &&
+    request.headers.get(CONTEXT_SESSION_HEADER) !== contextBinding
+  ) {
     return apiErrorResponse(request, {
       statusCode: 409,
       message: 'Personal session changed',

@@ -5,13 +5,13 @@ import { DEFAULT_LOCALE } from '@amcore/shared'
 import { expect, type Page, test } from '@playwright/test'
 
 import { expectNoAxeViolations } from '../shared/axe'
-import { messages } from '../shared/product-settings'
+import { messages, productPath } from '../shared/product-settings'
 import { activeTarget } from '../support/managed-target.mjs'
 
 import { prepareAndSignIn, signOutViaUi, uniqueEmail } from './helpers'
 
 /**
- * Account menu, profile dialog and avatar editing against the real stack: a real upload through
+ * Account menu, settings and avatar editing against the real stack: a real upload through
  * the BFF to `apps/api`, the media pipeline and the configured public base. The image must load
  * from the public files origin the web CSP allows (`WEB_PUBLIC_FILES_ORIGIN`); this lane runs the
  * enforcing production CSP, so a blocked image would be a recorded violation here.
@@ -45,10 +45,13 @@ async function collectCspViolations(page: Page): Promise<string[]> {
 
 async function openProfile(page: Page) {
   await page.getByLabel(t.menuLabel).click()
-  await page.getByRole('menuitem', { name: t.profile }).click()
-  const dialog = page.getByRole('dialog', { name: t.profileTitle })
-  await expect(dialog).toBeVisible()
-  return dialog
+  await page.getByRole('menuitem', { name: t.settings, exact: true }).click()
+  await expect(page).toHaveURL(productPath('/settings'))
+  const profile = page.locator('section').filter({
+    has: page.getByRole('heading', { name: t.profile, exact: true }),
+  })
+  await expect(profile.getByLabel(t.avatar.photoLabel, { exact: true })).toBeAttached()
+  return profile
 }
 
 async function expectLoaded(image: ReturnType<Page['locator']>) {
@@ -65,34 +68,34 @@ test.describe('account menu and avatar', () => {
     const violations = await collectCspViolations(page)
     await prepareAndSignIn(page, uniqueEmail('avatar'), { name: 'Avatar Fixture' })
 
-    // Found by label, not role: an open modal dialog hides the rest of the page from role queries.
     const trigger = page.getByLabel(t.menuLabel)
     await expect(trigger).toContainText('Avatar Fixture')
     await expect(trigger.locator('[data-initials="AF"]')).toBeVisible()
 
-    const dialog = await openProfile(page)
-    await expect(dialog.getByText('Avatar Fixture')).toBeVisible()
-    await dialog.getByLabel(t.avatar.photoLabel, { exact: true }).setInputFiles(png())
-    await expect(dialog.getByText(t.avatar.uploaded)).toBeVisible()
+    const profile = await openProfile(page)
+    await expect(profile.getByLabel(t.nameLabel, { exact: true })).toHaveValue('Avatar Fixture')
+    const input = profile.getByLabel(t.avatar.photoLabel, { exact: true })
+    await input.setInputFiles(png())
+    await expect(profile.getByText(t.avatar.uploaded)).toBeVisible()
 
     const headerImage = trigger.locator('img')
     await expectLoaded(headerImage)
     const first = await headerImage.getAttribute('src')
     expect(first).toContain('/storage/public')
-    await expectLoaded(dialog.getByRole('img'))
+    await expectLoaded(profile.getByRole('img'))
 
     // Replace: a new upload yields a new versioned URL.
-    await dialog.getByLabel(t.avatar.photoLabel, { exact: true }).setInputFiles(png('second.png'))
+    await input.setInputFiles(png('second.png'))
     await expect(headerImage).not.toHaveAttribute('src', first!)
     await expectLoaded(headerImage)
 
     // Remove needs the confirmation, then the initials come back.
-    await dialog.getByRole('button', { name: t.avatar.remove }).click()
+    await profile.getByRole('button', { name: t.avatar.remove }).click()
     await page
       .getByRole('alertdialog')
       .getByRole('button', { name: t.avatar.removeConfirm })
       .click()
-    await expect(dialog.getByText(t.avatar.removed)).toBeVisible()
+    await expect(profile.getByText(t.avatar.removed)).toBeVisible()
     await expect(trigger.locator('[data-initials="AF"]')).toBeVisible()
 
     expect(violations, `CSP violations: ${violations.join(', ')}`).toHaveLength(0)
@@ -102,46 +105,51 @@ test.describe('account menu and avatar', () => {
     page,
   }) => {
     await prepareAndSignIn(page, uniqueEmail('avatar-refuse'), { name: 'Avatar Refuse' })
-    const dialog = await openProfile(page)
-    const input = dialog.getByLabel(t.avatar.photoLabel, { exact: true })
+    const profile = await openProfile(page)
+    const input = profile.getByLabel(t.avatar.photoLabel, { exact: true })
 
     await input.setInputFiles({
       name: 'note.txt',
       mimeType: 'text/plain',
       buffer: Buffer.from('x'),
     })
-    await expect(dialog.getByText(t.avatar.invalidType)).toBeVisible()
+    await expect(profile.getByText(t.avatar.invalidType)).toBeVisible()
 
     await input.setInputFiles(png('big.png', Buffer.alloc(2 * 1024 * 1024 + 1)))
-    await expect(dialog.getByText(t.avatar.tooLarge)).toBeVisible()
-    await expect(dialog.getByRole('button', { name: t.avatar.remove })).toHaveCount(0)
+    await expect(profile.getByText(t.avatar.tooLarge)).toBeVisible()
+    await expect(profile.getByRole('button', { name: t.avatar.remove })).toHaveCount(0)
   })
 
   test('works with the keyboard only and returns focus to the menu button', async ({ page }) => {
     await prepareAndSignIn(page, uniqueEmail('avatar-keys'), { name: 'Avatar Keys' })
-    // Found by label, not role: an open modal dialog hides the rest of the page from role queries.
     const trigger = page.getByLabel(t.menuLabel)
     await trigger.focus()
     await page.keyboard.press('ArrowDown')
-    const profile = page.getByRole('menuitem', { name: t.profile, exact: true })
-    await expect(profile).toBeFocused()
-    await page.keyboard.press('Enter')
-    const dialog = page.getByRole('dialog', { name: t.profileTitle })
-    await expect(dialog).toBeVisible()
+    const settings = page.getByRole('menuitem', { name: t.settings, exact: true })
+    await expect(settings).toBeFocused()
     await page.keyboard.press('Escape')
-    await expect(dialog).toHaveCount(0)
+    await expect(page.getByRole('menu')).toHaveCount(0)
     await expect(trigger).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    await expect(settings).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(productPath('/settings'))
+    await expect(page.getByRole('heading', { name: t.profile, exact: true })).toBeVisible()
   })
 
-  test('has no axe violations with the menu and the dialog open', async ({ page }) => {
-    await prepareAndSignIn(page, uniqueEmail('avatar-axe'), { name: 'Avatar Axe' })
-    await page.getByLabel(t.menuLabel).click()
-    await expect(page.getByRole('menu')).toBeVisible()
-    await expectNoAxeViolations(page)
-    await page.keyboard.press('Escape')
-    await openProfile(page)
-    await expectNoAxeViolations(page)
-  })
+  test(
+    'has no axe violations with the menu open or on the settings page',
+    { annotation: { type: 'case-id', description: 'account-menu-and-settings-accessibility' } },
+    async ({ page }) => {
+      await prepareAndSignIn(page, uniqueEmail('avatar-axe'), { name: 'Avatar Axe' })
+      await page.getByLabel(t.menuLabel).click()
+      await expect(page.getByRole('menu')).toBeVisible()
+      await expectNoAxeViolations(page)
+      await page.keyboard.press('Escape')
+      await openProfile(page)
+      await expectNoAxeViolations(page)
+    }
+  )
 
   test('fits a narrow screen: only the avatar shows, the menu still works', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 })

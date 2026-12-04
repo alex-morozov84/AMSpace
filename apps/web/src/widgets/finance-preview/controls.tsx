@@ -1,8 +1,11 @@
 import { useId, useState } from 'react'
 import { useTranslations } from 'next-intl'
+import { financeCatalogChoiceSchema, financeCatalogNameKey } from '@amcore/shared'
 import { StarIcon } from 'lucide-react'
 
+import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/button'
+import { Checkbox } from '@/shared/ui/checkbox'
 import {
   Combobox,
   ComboboxContent,
@@ -23,18 +26,25 @@ export function FieldSelect({
   items,
   value,
   change,
+  compact,
 }: {
   label: string
   items: Option[]
   value: string
+  compact?: boolean
   change: (value: string) => void
 }) {
   const id = useId()
   return (
     <div className="grid min-w-0 content-start gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
+      <Label htmlFor={id} className={compact ? 'sr-only' : undefined}>
+        {label}
+      </Label>
       <Select items={items} value={value} onValueChange={(next) => next !== null && change(next)}>
-        <SelectTrigger id={id} className="w-full min-w-0">
+        <SelectTrigger
+          id={id}
+          className={compact ? 'h-11 w-full min-w-0 sm:h-9' : 'w-full min-w-0'}
+        >
           <span className="truncate">{items.find((item) => item.value === value)?.label}</span>
         </SelectTrigger>
         <SelectContent>
@@ -100,6 +110,19 @@ export function MultiPicker({
   )
 }
 
+export function resolveCatalogChoice(
+  choice: Choice | undefined,
+  items: string[]
+): Choice | undefined {
+  const value = choice?.value.trim()
+  if (!value) return undefined
+  if (choice?.mode !== 'create') return { value, mode: choice?.mode }
+
+  const key = financeCatalogNameKey(value)
+  const existing = items.find((item) => financeCatalogNameKey(item) === key)
+  return existing ? { value: existing } : { value, mode: 'create' }
+}
+
 export function ChoicePicker({
   label,
   items,
@@ -127,59 +150,94 @@ export function ChoicePicker({
   const id = useId()
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
-  const search = query.trim()
-  const ordered = [...new Set([...(preferred ?? []), ...items])]
-  const matches = ordered.filter((item) => item.toLowerCase().includes(search.toLowerCase()))
-  const canCreate = search && !items.some((item) => item.toLowerCase() === search.toLowerCase())
+  const search = financeCatalogNameKey(query.trim())
+  const ordered = [
+    ...new Set([
+      ...(preferred ? favorites : []),
+      ...(preferred ?? []),
+      ...(search || !preferred ? items : []),
+    ]),
+  ]
+  const matches = ordered.filter((item) => financeCatalogNameKey(item).includes(search))
+  const resolved = resolveCatalogChoice(choice, items)
   const active =
-    choice && items.includes(choice.value) && choice.mode !== 'review' ? choice.value : null
+    resolved && !resolved.mode && items.includes(resolved.value) ? resolved.value : null
+  const hint =
+    resolved?.mode === 'create'
+      ? t('catalogAddOnSave')
+      : resolved?.mode === 'review'
+        ? t('catalogOnlyThisOperation')
+        : undefined
   return (
     <div className="grid min-w-0 content-start gap-1.5">
       <Label htmlFor={id}>{label}</Label>
-      <div className="flex gap-1.5">
-        <Combobox
-          items={matches}
-          filter={null}
-          value={active}
-          inputValue={query}
-          onInputValueChange={setQuery}
-          open={open}
-          onOpenChange={(next) => {
-            setOpen(next)
-            if (next) setQuery('')
+      <Combobox
+        items={matches}
+        filter={null}
+        value={active}
+        inputValue={choice?.value ?? ''}
+        openOnInputClick
+        open={open && (!search || matches.length > 0)}
+        onOpenChange={(next) => {
+          setOpen(next)
+          if (!next) setQuery('')
+        }}
+        onInputValueChange={(value, details) => {
+          if (details.reason !== 'input-change') return
+          setQuery(value)
+          change(value ? { value, mode: 'create' } : undefined)
+        }}
+        onValueChange={(value) => {
+          if (value) change({ value })
+        }}
+      >
+        <ComboboxInput
+          id={id}
+          placeholder={t('catalogInputPlaceholder')}
+          maxLength={financeCatalogChoiceSchema.shape.value.maxLength ?? undefined}
+          aria-describedby={hint ? id + '-hint' : undefined}
+        />
+        <ChoicePopup
+          label={label}
+          emptyCategory={Boolean(preferred && !search && matches.length === 0)}
+          canClear={optional && Boolean(choice?.value)}
+          manage={
+            manage
+              ? () => {
+                  setOpen(false)
+                  setQuery('')
+                  manage()
+                }
+              : undefined
+          }
+          matches={matches}
+          favorites={favorites}
+          toggleFavorite={toggleFavorite}
+          change={(next) => {
+            change(next)
+            setOpen(false)
+            setQuery('')
           }}
-          onValueChange={(value) => {
-            if (value) change({ value })
-          }}
-        >
-          <ComboboxTrigger id={id} className="min-w-0 flex-1">
-            {choice
-              ? choice.value + (choice.mode === 'review' ? ' / ' + t('needsReview') : '')
-              : t('choose')}
-          </ComboboxTrigger>
-          <ChoicePopup
-            label={label}
-            search={search}
-            canCreate={Boolean(canCreate)}
-            optional={optional}
-            manage={
-              manage
-                ? () => {
-                    setOpen(false)
-                    manage()
-                  }
-                : undefined
-            }
-            matches={matches}
-            favorites={favorites}
-            toggleFavorite={toggleFavorite}
-            change={(next) => {
-              change(next)
-              setOpen(false)
-            }}
-          />
-        </Combobox>
-      </div>
+        />
+      </Combobox>
+      {resolved?.mode && (
+        <div className="flex flex-wrap items-center justify-between gap-x-3">
+          <p id={id + '-hint'} className="text-xs text-muted-foreground">
+            {hint}
+          </p>
+          <Label className="min-h-9 cursor-pointer gap-1.5 text-xs font-normal max-sm:min-h-11">
+            <Checkbox
+              checked={resolved.mode === 'review'}
+              onCheckedChange={(checked) => {
+                change({ value: resolved.value, mode: checked ? 'review' : 'create' })
+                setOpen(false)
+                setQuery('')
+              }}
+            />
+            {t('needsReview')}
+          </Label>
+        </div>
+      )}
       {favorites.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {favorites.slice(0, favoriteLimit).map((value) => (
@@ -187,7 +245,12 @@ export function ChoicePicker({
               key={value}
               type="button"
               size="sm"
-              variant={active === value ? 'selection-soft' : 'outline'}
+              className={cn(
+                'max-sm:min-h-11',
+                active === value &&
+                  'bg-[color-mix(in_oklch,var(--primary)_88%,var(--background))] text-[var(--primary-foreground)] hover:bg-[var(--primary)]'
+              )}
+              variant={active === value ? 'selection' : 'outline'}
               aria-pressed={active === value}
               onClick={() => change({ value })}
             >
@@ -202,9 +265,8 @@ export function ChoicePicker({
 
 function ChoicePopup({
   label,
-  search,
-  canCreate,
-  optional,
+  emptyCategory,
+  canClear,
   manage,
   matches,
   favorites,
@@ -212,9 +274,8 @@ function ChoicePopup({
   change,
 }: {
   label: string
-  search: string
-  canCreate: boolean
-  optional?: boolean
+  emptyCategory: boolean
+  canClear?: boolean
   manage?: () => void
   matches: string[]
   favorites: string[]
@@ -224,11 +285,13 @@ function ChoicePopup({
   const t = useTranslations('financePreview')
   return (
     <ComboboxContent aria-label={label}>
-      <ComboboxInput aria-label={t('search')} placeholder={t('search')} />
+      {emptyCategory && (
+        <p className="px-2 py-1 text-sm text-muted-foreground">{t('catalogNoCategoryPlaces')}</p>
+      )}
       <div className="grid max-h-40 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-1 overflow-y-auto">
         <ComboboxList>
           {matches.map((value) => (
-            <ComboboxItem key={value} value={value} className="h-9">
+            <ComboboxItem key={value} value={value} className="h-9 max-sm:min-h-11">
               <span className="truncate">{value}</span>
             </ComboboxItem>
           ))}
@@ -241,7 +304,7 @@ function ChoicePopup({
                 type="button"
                 size="icon"
                 variant="ghost"
-                className="size-9"
+                className="size-9 max-sm:size-11"
                 aria-pressed={favorites.includes(value)}
                 aria-label={t('favorite', { name: value })}
                 onMouseDown={(event) => event.preventDefault()}
@@ -255,31 +318,13 @@ function ChoicePopup({
             ))}
         </div>
       </div>
-      {canCreate && (
-        <div className="grid gap-1.5">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => change({ value: search, mode: 'create' })}
-          >
-            {t('create', { name: search })}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => change({ value: search, mode: 'review' })}
-          >
-            {t('review', { name: search })}
-          </Button>
-        </div>
-      )}
-      {optional && !search && (
-        <Button type="button" variant="ghost" onClick={() => change()}>
+      {canClear && (
+        <Button type="button" variant="ghost" className="max-sm:min-h-11" onClick={() => change()}>
           {t('clear')}
         </Button>
       )}
       {manage && (
-        <Button type="button" variant="ghost" onClick={manage}>
+        <Button type="button" variant="ghost" className="max-sm:min-h-11" onClick={manage}>
           {t('catalogManage')}
         </Button>
       )}

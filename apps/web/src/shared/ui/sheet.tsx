@@ -42,12 +42,14 @@ function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
 // docs/frontend/shared-ui-and-shadcn.md → "Hardcoded copy still slips in".
 type SheetContentProps = SheetPrimitive.Popup.Props & {
   side?: 'top' | 'right' | 'bottom' | 'left'
+  overlayClassName?: string
 } & (
     { showCloseButton?: true; closeLabel: string } | { showCloseButton: false; closeLabel?: never }
   )
 
 function SheetContent({
   className,
+  overlayClassName,
   children,
   side = 'right',
   showCloseButton = true,
@@ -56,7 +58,7 @@ function SheetContent({
 }: SheetContentProps) {
   return (
     <SheetPortal>
-      <SheetOverlay />
+      <SheetOverlay className={overlayClassName} />
       <SheetPrimitive.Popup
         data-slot="sheet-content"
         data-side={side}

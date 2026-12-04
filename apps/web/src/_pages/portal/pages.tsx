@@ -1,57 +1,98 @@
 import type { ReactNode } from 'react'
 import { notFound } from 'next/navigation'
-import { getTranslations } from 'next-intl/server'
+import { getLocale, getTranslations } from 'next-intl/server'
 import { portalAppSchema } from '@amcore/shared'
-import { ArrowLeft, ArrowUpRight, Coins, Wallet } from 'lucide-react'
+import { ArrowUpRight, Coins, Wallet } from 'lucide-react'
 
 import { ClientMessages } from '@/i18n/client-message-boundary'
+import { redirect } from '@/i18n/navigation'
+import { requireSession } from '@/shared/api/bff/dal'
+import { AMSpaceLogo } from '@/shared/ui/amspace-logo'
 import { RouteProgressLink } from '@/shared/ui/route-progress-link'
 import { FinanceEntry } from '@/widgets/finance-preview'
 
 import { loadPortalAccess } from './access'
+import { PortalSettingsContent } from './settings'
+import { StartApplicationSelect } from './start-application-select'
+import { readStartApplication, saveStartApplication } from './start-preference'
 
 import styles from './portal.module.css'
 
 function PortalFrame({
   children,
   accountMenu,
-  header,
-  home,
+  logoLink,
+  compact,
 }: {
   children: ReactNode
   accountMenu: ReactNode
-  header?: ReactNode
-  home?: boolean
+  logoLink?: { href: string; label: string }
+  compact?: boolean
 }) {
   return (
-    <div className={home ? styles.home : 'min-h-dvh bg-background'}>
+    <div className="min-h-dvh">
       <header className="border-b border-line-soft bg-card">
         <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-8">
-          <RouteProgressLink href="/" className="text-xl font-semibold tracking-tight">
-            AMSpace
-          </RouteProgressLink>
+          {logoLink ? (
+            <RouteProgressLink
+              href={logoLink.href}
+              aria-label={`AMSpace, ${logoLink.label}`}
+              title={logoLink.label}
+              className="inline-flex items-center"
+            >
+              <AMSpaceLogo decorative />
+            </RouteProgressLink>
+          ) : (
+            <div className="inline-flex items-center">
+              <AMSpaceLogo />
+            </div>
+          )}
           <div className="flex items-center gap-3">
-            {header}
             <ClientMessages namespaces={['account', 'auth', 'nav', 'financePreview']}>
               {accountMenu}
             </ClientMessages>
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-8 sm:py-12">{children}</main>
+      <main
+        className={
+          compact
+            ? 'mx-auto max-w-6xl px-4 py-4 sm:px-8 sm:py-12'
+            : 'mx-auto max-w-6xl px-4 py-8 sm:px-8 sm:py-12'
+        }
+      >
+        {children}
+      </main>
     </div>
   )
 }
 
 const icons = { finance: Wallet, numismatics: Coins }
 
-export async function PortalHome({ accountMenu }: { accountMenu: ReactNode }) {
-  const [access, t] = await Promise.all([loadPortalAccess(), getTranslations('portal')])
+export async function PortalHome({
+  accountMenu,
+  explicitList = false,
+}: {
+  accountMenu: ReactNode
+  explicitList?: boolean
+}) {
+  const [access, { user }, locale, t] = await Promise.all([
+    loadPortalAccess(),
+    requireSession(),
+    getLocale(),
+    getTranslations('portal'),
+  ])
+  const target =
+    access.apps.length === 1
+      ? access.apps[0]
+      : !explicitList && access.apps.length > 1
+        ? await readStartApplication(user.id, access.apps)
+        : 'list'
+  if (target !== 'list') return redirect({ href: `/apps/${target}`, locale })
+
   return (
-    <PortalFrame home accountMenu={accountMenu}>
-      <h1 className="mb-8 text-3xl font-semibold tracking-tight sm:text-4xl">
-        {t('applications')}
-      </h1>
+    <PortalFrame accountMenu={accountMenu}>
+      <h1 className="sr-only">{t('applications')}</h1>
       {access.apps.length === 0 ? (
         <p className="text-muted-foreground">{t('empty')}</p>
       ) : (
@@ -102,14 +143,8 @@ export async function PortalApplication({
   return (
     <PortalFrame
       accountMenu={accountMenu}
-      header={
-        <RouteProgressLink
-          href="/"
-          className="inline-flex items-center gap-1.5 text-sm font-medium"
-        >
-          <ArrowLeft className="size-4" aria-hidden="true" /> {t('applications')}
-        </RouteProgressLink>
-      }
+      compact={parsed.data === 'finance'}
+      logoLink={access.apps.length > 1 ? { href: '/apps', label: t('applicationList') } : undefined}
     >
       {parsed.data === 'finance' ? (
         <ClientMessages namespaces={['financePreview']}>
@@ -121,6 +156,40 @@ export async function PortalApplication({
           <p className="mt-3 text-muted-foreground">{t('placeholder')}</p>
         </>
       )}
+    </PortalFrame>
+  )
+}
+
+export async function PortalSettings({ accountMenu }: { accountMenu: ReactNode }) {
+  const [{ user }, access, t, portal] = await Promise.all([
+    requireSession(),
+    loadPortalAccess(),
+    getTranslations('account'),
+    getTranslations('portal'),
+  ])
+  const start =
+    access.apps.length > 1 ? await readStartApplication(user.id, access.apps) : undefined
+  const soleApp = access.apps.length === 1 ? access.apps[0] : undefined
+  const logoLink = soleApp
+    ? { href: `/apps/${soleApp}`, label: portal(soleApp) }
+    : { href: '/apps', label: portal('applicationList') }
+  return (
+    <PortalFrame accountMenu={accountMenu} compact logoLink={logoLink}>
+      <h1 className="mb-6 text-3xl font-semibold tracking-tight">{t('settings')}</h1>
+      <div className="grid max-w-xl gap-4">
+        <ClientMessages namespaces={['account']}>
+          <PortalSettingsContent />
+        </ClientMessages>
+        {start && (
+          <ClientMessages namespaces={['portal']}>
+            <StartApplicationSelect
+              value={start}
+              apps={access.apps}
+              saveAction={saveStartApplication.bind(null, user.id)}
+            />
+          </ClientMessages>
+        )}
+      </div>
     </PortalFrame>
   )
 }

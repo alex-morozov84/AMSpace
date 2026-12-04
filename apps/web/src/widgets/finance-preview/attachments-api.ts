@@ -1,4 +1,8 @@
-import { financeAttachmentListSchema, financeAttachmentSchema } from '@amcore/shared'
+import {
+  financeAttachmentListSchema,
+  financeAttachmentSchema,
+  type FinanceAttachmentVariant,
+} from '@amcore/shared'
 
 import { apiClient } from '@/shared/api'
 import type { QueryOwner } from '@/shared/api/query-session'
@@ -37,9 +41,11 @@ export function downloadAttachment(
   owner: QueryOwner,
   operation: string,
   id: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  variant?: FinanceAttachmentVariant
 ) {
-  return apiClient.getBlob(itemPath(operation, id), { headers: sessionHeaders(owner), signal })
+  const url = variant ? itemPath(operation, id) + '?variant=' + variant : itemPath(operation, id)
+  return apiClient.getBlob(url, { headers: sessionHeaders(owner), signal })
 }
 
 export function deleteAttachment(owner: QueryOwner, operation: string, id: string) {

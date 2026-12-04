@@ -1,7 +1,6 @@
 /* global document, navigator, MessageChannel, setTimeout, clearTimeout, crypto, window, fetch, createImageBitmap */
 const main = document.querySelector('main')
-const quickEntry = main.querySelector('.quick-entry')
-const menu = main.querySelector('.menu')
+const addOperation = main.querySelector('.floating-add')
 const dialog = main.querySelector('dialog')
 const form = dialog.querySelector('form')
 const amountInput = form.elements.namedItem('amount')
@@ -111,7 +110,11 @@ picker.addEventListener('change', () => {
   picker.value = ''
   alert.textContent = ''
   for (const file of selected) {
-    if (attachments.size >= 5 || file.size > 10 * 1024 * 1024 || !mimeTypes.has(file.type)) {
+    if (file.size > Number(data.fileMaxBytes)) {
+      alert.textContent = data.fileTooLarge
+      continue
+    }
+    if (attachments.size >= Number(data.fileCountLimit) || !mimeTypes.has(file.type)) {
       alert.textContent = data.invalidFiles
       continue
     }
@@ -185,13 +188,10 @@ function openEditor(value) {
   dialog.showModal()
 }
 
-for (const button of quickEntry.querySelectorAll('[data-kind]')) {
-  button.addEventListener('click', () => openEditor(button.dataset.kind))
-}
 for (const button of kindButtons) {
   button.addEventListener('click', () => chooseKind(button.dataset.kind))
 }
-quickEntry.querySelector('.floating-add').addEventListener('click', () => openEditor('expense'))
+addOperation.addEventListener('click', () => openEditor('expense'))
 dialog.querySelector('.close').addEventListener('click', () => dialog.close())
 dialog.addEventListener('cancel', (event) => {
   if (form.getAttribute('aria-busy') === 'true') event.preventDefault()
@@ -203,7 +203,7 @@ dialog.addEventListener('close', () => {
 
 async function refreshAccess() {
   const trusted = await worker('active').catch(() => false)
-  quickEntry.hidden = !trusted
+  addOperation.hidden = !trusted
   notice.textContent = trusted ? '' : data.notTrusted
   if (!trusted && dialog.open) dialog.close()
 }
@@ -223,9 +223,6 @@ async function reconnect() {
   }
 }
 
-menu.addEventListener('click', (event) => {
-  if (!navigator.onLine) event.preventDefault()
-})
 navigator.serviceWorker.addEventListener('message', ({ data: message }) => {
   if (message?.scope === 'finance-offline-owner-changed') void refreshAccess()
 })

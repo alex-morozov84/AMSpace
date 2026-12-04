@@ -19,16 +19,18 @@ export function usePersistLocale() {
   const queryClient = useQueryClient()
 
   const { mutate } = useMutation({
-    mutationFn: (locale: CatalogueLocale) => authApi.updateMe({ locale }),
+    mutationFn: ({ locale, contextSession }: { locale: CatalogueLocale; contextSession: string }) =>
+      authApi.updateMe({ locale }, contextSession),
     onMutate: () => captureQuerySession(queryClient),
     onSuccess: (response, _locale, captured) => {
-      if (!isCurrentQuerySession(queryClient, captured)) return
+      const user = response.user
+      if (!user || !isCurrentQuerySession(queryClient, captured)) return
       queryClient.setQueryData<{ user: UserResponse | null; contextSession?: string }>(
         userKeys.me(),
-        (old) => (old ? { ...old, user: response.user } : old)
+        (old) => (old?.user ? { ...old, user: { ...old.user, locale: user.locale } } : old)
       )
     },
   })
 
-  return mutate
+  return (locale: CatalogueLocale, contextSession: string) => mutate({ locale, contextSession })
 }

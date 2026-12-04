@@ -7,11 +7,29 @@ import { AVATAR_DERIVATIVES, AVATAR_SOURCE_POLICY } from './avatar.preset.js'
  * derivative set, the source acceptance policy, and the object-key namespace.
  * New media features add an entry here (and a `MediaPresetName` member).
  */
+const privateAttachmentSizes = { small: 256, medium: 1600 } as const
+const privateAttachmentQuality = 82
+
 export const MEDIA_PRESETS: Record<MediaPresetName, MediaPreset> = {
   avatar: {
     name: 'avatar',
     keyspace: 'avatars',
     derivatives: AVATAR_DERIVATIVES,
     sourcePolicy: AVATAR_SOURCE_POLICY,
+  },
+  'private-attachment': {
+    name: 'private-attachment',
+    keyspace: 'private-attachment-previews',
+    sourcePolicy: { allowedFormats: ['jpeg', 'png', 'webp'], allowAnimated: false },
+    privateOnly: true,
+    derivatives: Object.entries(privateAttachmentSizes).map(([name, maxSide]) => ({
+      name,
+      width: maxSide,
+      height: maxSide,
+      fit: 'inside',
+      withoutEnlargement: true,
+      format: 'webp',
+      quality: privateAttachmentQuality,
+    })),
   },
 }

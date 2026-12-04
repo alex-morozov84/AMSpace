@@ -132,8 +132,10 @@ export const authApi = {
     return { ...result, ...(contextSession ? { contextSession } : {}) }
   },
 
-  updateMe: (data: UpdateProfileInput): Promise<UserEnvelope> =>
-    apiClient.patch<UserEnvelope>('/auth/me', data),
+  updateMe: (data: UpdateProfileInput, contextSession: string): Promise<UserEnvelope> =>
+    apiClient.patch<UserEnvelope>('/auth/me', data, {
+      headers: { 'x-amcore-context-session': contextSession },
+    }),
 
   // `/auth/sessions*` are dedicated Route Handlers, not the generic proxy —
   // the backend identifies the "current" session from the raw

@@ -1,2 +1,2 @@
 export { renderFinanceOffline } from './finance-offline'
-export { PortalApplication, PortalHome } from './pages'
+export { PortalApplication, PortalHome, PortalSettings } from './pages'

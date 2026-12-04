@@ -2,7 +2,8 @@ importScripts('/finance-offline-db.js')
 
 const VERSIONED_CACHE_NAME = /^amcore-v[0-9]+$/u
 const CACHE_NAME = 'amcore-v8'
-const FINANCE_CACHE_NAME = 'amspace-finance-offline-v1'
+const FINANCE_CACHE_NAME = 'amspace-finance-offline-v3'
+const VERSIONED_FINANCE_CACHE_NAME = /^amspace-finance-offline-v[0-9]+$/u
 
 // Assets to cache on install
 const STATIC_ASSETS = ['/icons/icon-192x192.png', '/icons/icon-512x512.png']
@@ -20,6 +21,12 @@ const OFFLINE_ACTIONS = new Set([
   'logout',
 ])
 
+function cacheFinanceShell(cache, shell) {
+  return cache.addAll(
+    [shell, ...OFFLINE_ASSETS].map((path) => new Request(path, { cache: 'reload' }))
+  )
+}
+
 // Install event - cache static assets
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -28,7 +35,7 @@ self.addEventListener('install', (event) => {
       const shell = await self.financeOfflineDb.shell()
       if (shell) {
         const financeCache = await caches.open(FINANCE_CACHE_NAME)
-        await financeCache.addAll([shell, ...OFFLINE_ASSETS])
+        await cacheFinanceShell(financeCache, shell)
       }
       await cache.addAll(STATIC_ASSETS)
       await self.skipWaiting()
@@ -39,15 +46,20 @@ self.addEventListener('install', (event) => {
 // Activate event - clean old caches
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((cacheNames) => {
-      return Promise.all(
+    (async () => {
+      const cacheNames = await caches.keys()
+      await Promise.all(
         cacheNames
-          .filter((name) => VERSIONED_CACHE_NAME.test(name) && name !== CACHE_NAME)
+          .filter(
+            (name) =>
+              (VERSIONED_FINANCE_CACHE_NAME.test(name) && name !== FINANCE_CACHE_NAME) ||
+              (VERSIONED_CACHE_NAME.test(name) && name !== CACHE_NAME)
+          )
           .map((name) => caches.delete(name))
       )
-    })
+      await self.clients.claim()
+    })()
   )
-  self.clients.claim()
 })
 
 async function warmFinanceShell(client) {
@@ -56,7 +68,7 @@ async function warmFinanceShell(client) {
   const shell = match[1] + '/finance-offline'
   const cache = await caches.open(FINANCE_CACHE_NAME)
   const cached = await Promise.all([shell, ...OFFLINE_ASSETS].map((path) => cache.match(path)))
-  if (!cached.every(Boolean)) await cache.addAll([shell, ...OFFLINE_ASSETS])
+  if (!cached.every(Boolean)) await cacheFinanceShell(cache, shell)
   return shell
 }
 

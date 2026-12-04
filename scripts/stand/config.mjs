@@ -60,8 +60,11 @@ export async function configuration(m) {
     JWT_SECRET: m.jwtSecret,
     GEOIP_ENABLED: 'false',
     STORAGE_DRIVER: 'local',
-    // The browser-facing API origin of this stand, so a public avatar URL resolves.
-    ...(m.origins.api && { STORAGE_PUBLIC_BASE_URL: `${m.origins.api}/api/v1/storage/public` }),
+    STORAGE_LOCAL_ROOT: '/app/uploads',
+    // Mobile previews relay public file reads through the Wi-Fi portal origin.
+    ...(m.origins.api && {
+      STORAGE_PUBLIC_BASE_URL: `${m.mobileNames ? m.origins.product : m.origins.api}/api/v1/storage/public`,
+    }),
     EMAIL_PROVIDER: 'mock',
     AUTH_PUBLIC_SIGNUP_ENABLED: 'false',
     ORG_SELF_SERVICE_CREATION_ENABLED: 'false',

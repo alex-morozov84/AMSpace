@@ -37,6 +37,11 @@ export const Closed: Story = {
   decorators: [withUser({ name: 'Ada Lovelace', avatarUrl: null })],
 }
 
+export const PortalSettings: Story = {
+  args: { settingsHref: '/settings' },
+  decorators: [withUser({ name: 'Ada Lovelace', avatarUrl: null })],
+}
+
 export const WithoutName: Story = {
   decorators: [withUser({ name: null, avatarUrl: null })],
 }

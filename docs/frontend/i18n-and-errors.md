@@ -101,13 +101,14 @@ hardcoded text is just as wrong and only review catches it.
 
 ### Language selection
 
-Multi-locale builds use one native select with an accessible name. Selection changes
+Multi-locale builds use one accessible language selector. Sign-in uses the native
+selector. AMSpace account settings use the shared Select menu. Selection changes
 language immediately. The control shows the requested language and disables selection
 while navigation is pending. URL-backed state remains in the path, repeated query and
 current fragment. Unsaved local form fields can reset when the locale subtree remounts.
 
 Admitted product pages also save the profile preference on a best-effort basis; a failed
-save does not block navigation. Authentication frames and the Operations Console only
+save does not block navigation. Profile writes pass the current session context. The web proxy rejects stale writes before forwarding them. Authentication frames and the Operations Console only
 change the URL and locale cookie. They add no product-profile requests. Existing feature
 reads, such as email-verification status deciding its next page, retain their own contract.
 See the [temporary Next route-cache patch](next-route-cache-patch.md) for the production

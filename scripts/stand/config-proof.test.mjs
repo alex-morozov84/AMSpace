@@ -452,6 +452,15 @@ for (const fixtureProfile of ['amspace-t004', 'amspace-t004-pilot']) {
         fixtureProfile === 'amspace-t004' ? '1' : undefined
       )
       assert.equal(m.model.services.api.environment.AMSPACE_FINANCE_PREVIEW, undefined)
+      for (const name of ['api', 'worker']) {
+        const storage = m.model.services[name]
+        assert.equal(storage.environment.STORAGE_LOCAL_ROOT, '/app/uploads')
+        assert.ok(
+          storage.volumes.some(
+            ({ source, target }) => source === 'local_storage' && target === '/app/uploads'
+          )
+        )
+      }
       assert.equal(m.model.services.caddy.ports[0].host_ip, '127.0.0.1')
     } finally {
       await rm(directory(id), { recursive: true, force: true })

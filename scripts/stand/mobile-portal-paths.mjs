@@ -1,3 +1,12 @@
+export const MOBILE_PUBLIC_STORAGE_PATH = '/api/v1/storage/public'
+
+export function isMobilePublicStorageRequest(method, target) {
+  return (
+    (method === 'GET' || method === 'HEAD') &&
+    target.split('?', 1)[0] === MOBILE_PUBLIC_STORAGE_PATH
+  )
+}
+
 export function mobilePortalPaths(settings) {
   const locales = new Set(settings.locales.enabled.map((locale) => locale.toLowerCase()))
   const panels = new Set([

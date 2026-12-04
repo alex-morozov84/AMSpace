@@ -49,6 +49,23 @@ export const Default: Story = {
   },
 }
 
+export const Contextual: Story = {
+  render: () => (
+    <Sheet>
+      <SheetTrigger render={<Button />}>Open details</SheetTrigger>
+      <SheetContent
+        closeLabel="Close"
+        overlayClassName="supports-backdrop-filter:backdrop-blur-none"
+      >
+        <SheetHeader>
+          <SheetTitle>Details</SheetTitle>
+          <SheetDescription>The selected item remains visible behind the sheet.</SheetDescription>
+        </SheetHeader>
+      </SheetContent>
+    </Sheet>
+  ),
+}
+
 export const WithoutCloseButton: Story = {
   render: () => (
     <Sheet defaultOpen>

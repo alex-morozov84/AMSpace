@@ -7,11 +7,13 @@ export function Timestamp({
   value,
   variant = 'stacked',
   seconds = false,
+  showYear = true,
   timeZone,
 }: {
   value: string
   variant?: 'stacked' | 'date' | 'inline'
   seconds?: boolean
+  showYear?: boolean
   timeZone?: string
 }) {
   const format = useFormatter()
@@ -24,7 +26,12 @@ export function Timestamp({
       }
     >
       <span>
-        {format.dateTime(date, { day: '2-digit', month: '2-digit', year: 'numeric', timeZone })}
+        {format.dateTime(date, {
+          day: '2-digit',
+          month: '2-digit',
+          year: showYear ? 'numeric' : undefined,
+          timeZone,
+        })}
       </span>
       {variant !== 'date' && (
         <>

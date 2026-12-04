@@ -12,7 +12,6 @@ import {
 } from '@/shared/api/query-session'
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
-import { Skeleton } from '@/shared/ui/skeleton'
 
 import { exactMoney } from './exact-money'
 import { JournalTable } from './journal'
@@ -23,8 +22,8 @@ import {
   moscowMinute,
   sessionHeaders,
 } from './journal-api'
+import { JournalSkeleton, TripsSkeleton } from './loading'
 import type { Account, Operation, Trip } from './model'
-import { useStoredFileDownload } from './stored-file-download'
 import { TripModeNotice, useTripMode } from './trip-mode'
 import { TripsPanel } from './trips'
 
@@ -40,7 +39,6 @@ export function useServerTrips(owner: QueryOwner) {
       financeTripListSchema.parse(
         await apiClient.get(path, { signal, headers: sessionHeaders(owner) })
       ),
-    retry: false,
   })
   const save = useMutation({
     mutationFn: async (trip: Trip) => {
@@ -115,7 +113,7 @@ export function ServerTrips({ owner, accounts, edit, openExpense, resource, mode
         </Button>
       </div>
     )
-  if (!query.data) return <Skeleton className="h-24 w-full" />
+  if (!query.data) return <TripsSkeleton />
   const trips = query.data.items
   return (
     <TripsPanel
@@ -150,24 +148,22 @@ function TripOperations({
   accounts: Account[]
 }) {
   const t = useTranslations('financePreview')
-  const openStoredFile = useStoredFileDownload(owner)
   const query = useInfiniteQuery({
     queryKey: [...tripsKey(owner), 'operations', trip.id],
     initialPageParam: null as FinanceOperationList['next'],
     queryFn: ({ pageParam, signal }) =>
       listOperations(owner, pageParam, signal, { tripId: trip.id }),
     getNextPageParam: (last) => last.next,
-    retry: false,
   })
   if (query.isError) return <ApiErrorAlert error={query.error} />
-  if (!query.data) return <Skeleton className="h-16 w-full" />
+  if (!query.data) return <JournalSkeleton />
   return (
     <>
       <JournalTable
         rows={query.data.pages.flatMap(({ items }) => items.map(asJournalRow))}
         accounts={accounts}
         trips={[trip]}
-        openStoredFile={openStoredFile}
+        attachmentOwner={owner}
         edit={edit}
       />
       {query.hasNextPage && (

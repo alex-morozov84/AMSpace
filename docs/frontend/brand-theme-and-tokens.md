@@ -31,11 +31,14 @@ theme configuration, the saved browser preference, or the device setting.
 | Charts / sidebar   | `chart-1`..`chart-5`, `sidebar-*`                                                                 | Distinguishable hues independent of `primary` — a chart shouldn't visually imply "this series is the brand"                              |
 | Operations Console | `console-accent` / `console-accent-foreground`                                                    | Functional system-control-plane signal for active console navigation, live-status indication, and links; it is not a product brand token |
 
-**The default palette is neutral (shadcn gray), not a brand color.** `primary`/
-`accent`/`ring` are neutral grays, not the AM logo's violet — the token
-_system_ stays swap-first for downstream forks even though the default logo
-(below) is AMCore-specific. A colored brand mark over neutral UI chrome is a
-deliberate, common pattern, not an inconsistency.
+**AMSpace uses violet for primary actions.** Use the shared `Button` with its
+default variant for the main action in a form, such as Save. The root
+`primary` and `primary-foreground` tokens supply the colors in both themes,
+including dialogs rendered at the document root. Use the existing secondary,
+ghost or destructive variant for the corresponding action.
+
+AMSpace applies the page gradient on the document body. Page wrappers allow
+that background to show through. Cards and dialogs use their own surfaces.
 
 **Colors are hex, not OKLCH**, unlike shadcn's newest default scaffold. WCAG
 contrast math is defined over sRGB; hex keeps the contrast check below
@@ -158,9 +161,9 @@ migration mirror. If a product keeps AMCore's default strategy, do not call
 
 ## Brand assets
 
-- `apps/web/public/logo-dark.png` / `logo-light.png` — the AM monogram, one
-  variant per theme. This is AMCore's own brand mark, kept deliberately (not
-  a placeholder to be removed).
+- `apps/web/public/logo-dark.png` / `logo-light.png` — the shared AM monogram.
+  The portal header and sign-in frame use `AMSpaceLogo`. The dark mark appears
+  on light pages and the light mark appears on dark pages.
 - `apps/web/public/icons/` — PWA manifest icons (`icon-192x192.png`,
   `icon-512x512.png`, `icon-512x512-maskable.png`), generated
   deterministically from the logo mark. `icon-512x512-maskable.png` keeps

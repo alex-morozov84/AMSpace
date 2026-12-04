@@ -257,6 +257,7 @@ const EXPECTED: Record<string, Expected> = {
   'get /finance/balances/comparison': { status: '200', kind: 'json' },
   'get /finance/balances': { status: '200', kind: 'json' },
   'put /finance/balances/account': { status: '200', kind: 'json' },
+  'put /finance/balances/group': { status: '200', kind: 'json' },
   'put /finance/balances/snapshot': { status: '200', kind: 'json' },
   'post /finance/catalog/rename/preview': { status: '200', kind: 'json' },
   'put /finance/catalog/rename': { status: '200', kind: 'json' },
@@ -1637,6 +1638,19 @@ describe('OpenAPI success surface (e2e)', () => {
     expect(document.paths['/auth/oauth/exchange']?.post?.security).toEqual([{ cookie: [] }])
     expect(document.paths['/auth/logout']?.post?.security).toEqual(
       expect.arrayContaining([{ cookie: [] }, {}])
+    )
+  })
+
+  it('documents only the supported preview variants on the private attachment download', () => {
+    const operation =
+      document.paths['/finance/operations/{operationId}/attachments/{attachmentId}']?.get
+    expect(operation?.parameters).toContainEqual(
+      expect.objectContaining({
+        in: 'query',
+        name: 'variant',
+        required: false,
+        schema: expect.objectContaining({ enum: ['small', 'medium'] }),
+      })
     )
   })
 

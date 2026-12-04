@@ -403,7 +403,9 @@ directory on the Mac.
 Confirm that the exact portal URL opens without a certificate warning and
 that sign-in works on the phone.
 
-The Wi-Fi listener serves the portal. Requests to the configured panel
+The Wi-Fi listener serves the portal and relays public file reads, including
+avatars, through the portal URL. The storage API checks the public object
+namespace. Requests to the configured panel
 paths and dedicated panel handlers return HTTP 404 through the Wi-Fi address.
 Use the local preview for panel review. Docker service ports and other web
 hostnames stay local. Keep the same worktree and stand ID for updates. Stop the
@@ -506,8 +508,32 @@ To verify the database-backed journal, use a separate stand ID and the
 `amspace-t004-pilot` profile. This profile starts with an empty journal.
 Sign in as the allowed participant, save a made-up operation and sign out.
 Sign in again and check that the same operation appears. The second fixture
-account still receives HTTP 404. The pilot profile and interface preview use
+account still receives HTTP 404. The selected finance tab is part of the URL.
+Reload the page to verify that the same tab stays selected during loading.
+The pilot profile and interface preview use
 different databases. Use made-up data on both stands.
+
+In **Operations**, choose the period above the table. The month picker offers
+years from 2020 through next year. Use the filter icon to set the remaining
+conditions, then select **Apply**. On a phone, drag the panel handle down to
+close it and discard unapplied changes. Remove an active condition with its
+chip or use the **Clear all** icon to return to the default period. The download
+icon opens the format picker for the applied filters. Use **Add** on desktop or
+**+** on a phone to open the editor, then choose expense or income.
+
+On Android Chrome, verify that Back closes the deletion confirmation first
+and leaves the editor open. A second Back closes the editor. Also check the
+filter and download dialogs. Use a physical phone for the system gesture.
+
+To check receipt links, open an operation and select **Add receipt link**.
+Save the operation. In the desktop journal, open each link from its numbered
+icon in **Attachments**. Saved files use separate file icons. In the editor,
+file names are visible before any file content loads. Select a saved file to
+open its preview or download controls. For a photo, wait for the background
+job to create the small thumbnail in the editor. Open the gallery and zoom
+in to check that detail improves without closing the gallery. Download and
+compare the file with the uploaded original. A PDF uses the file icon and its
+existing open action.
 
 To check reconciliation, open **Balances**, add an account and record two
 snapshots with different times. Record one expense between those times.

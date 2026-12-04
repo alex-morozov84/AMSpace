@@ -163,6 +163,7 @@ model User {
   financeOperations FinanceOperation[]
   financeOperationReceipts FinanceOperationReceipt[]
   financeAccounts FinanceAccount[]
+  financeAccountGroups FinanceAccountGroup[]
   financeSnapshots FinanceSnapshot[]
   financeTrips FinanceTrip[]
   financeCatalogChoices FinanceCatalogChoice[]

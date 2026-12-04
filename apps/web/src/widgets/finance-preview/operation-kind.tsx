@@ -20,14 +20,14 @@ export function OperationKind({
     <div
       role="group"
       aria-label={t('type')}
-      className="me-9 grid min-w-0 grid-cols-2 gap-1 rounded-lg bg-muted p-1 sm:hidden"
+      className="finance-preview me-9 grid min-w-0 grid-cols-2 gap-1 rounded-lg bg-muted p-1"
     >
       {kinds.map((value) => (
         <Button
           key={value}
           type="button"
           variant={value === kind ? 'selection' : 'ghost'}
-          className="h-10"
+          className="h-10 max-sm:min-h-11"
           disabled={pending}
           aria-pressed={kind === value}
           onClick={() => change(value)}

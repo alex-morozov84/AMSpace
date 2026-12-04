@@ -29,12 +29,14 @@ export type Operation = {
   files: Attachment[]
 }
 export type Trip = { id: string; name: string; start: string; end: string; note?: string }
-export type Account = { id: string; name: string; archived?: boolean }
+export type Account = { id: string; name: string; archived?: boolean; groupId?: string | null }
+export type AccountGroup = { id: string; name: string }
 export type Point = {
   id: string
   at: string
   instant?: string
   balances: Record<string, number>
+  accountGroups?: Record<string, string | null>
   note?: string
 }
 

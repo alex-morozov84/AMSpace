@@ -22,6 +22,7 @@ import { toast } from '@/shared/ui/toast'
 import { DateField } from './date-fields'
 import { JournalTable } from './journal'
 import { money, totals, type Trip, tripDates, tripLabel } from './model'
+import { TripListHeader } from './trip-list-header'
 
 type Props = Omit<ComponentProps<typeof JournalTable>, 'group'> & {
   addTrip: (trip: Trip) => void | Promise<void>
@@ -73,10 +74,7 @@ export function TripsPanel({
           </Button>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-semibold">{tripLabel(trip, locale)}</h2>
-            <Button
-              className="finance-preview-action max-sm:h-11 max-sm:w-full"
-              onClick={() => openExpense(trip.id)}
-            >
+            <Button className="max-sm:h-11 max-sm:w-full" onClick={() => openExpense(trip.id)}>
               {t('tripExpense')}
             </Button>
           </div>
@@ -103,12 +101,7 @@ export function TripsPanel({
         </>
       ) : (
         <>
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-lg font-semibold">{t('trips')}</h2>
-            <Button className="finance-preview-action" onClick={() => setCreating(true)}>
-              {t('newTrip')}
-            </Button>
-          </div>
+          <TripListHeader create={() => setCreating(true)} />
           <div className="grid gap-2">
             {[...trips]
               .sort((a, b) => b.start.localeCompare(a.start))
@@ -234,11 +227,7 @@ function TripEditor({
           )}
           {failure !== undefined && <ApiErrorAlert error={failure} />}
           <DialogFooter>
-            <Button
-              className="finance-preview-action max-sm:h-12"
-              type="submit"
-              disabled={isSubmitting}
-            >
+            <Button className="max-sm:h-12" type="submit" disabled={isSubmitting}>
               {t('save')}
             </Button>
           </DialogFooter>

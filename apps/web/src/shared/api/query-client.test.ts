@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { ApiNetworkError, ApiRequestError } from './http-client'
-import { getQueryClient } from './query-client'
+import { getQueryClient, retryRateLimitedRead } from './query-client'
 
 /**
  * Exercises the actual `retry`/`retryDelay` functions installed on the
@@ -31,6 +31,17 @@ describe('query-client default retry policy (C1/C2, ADR-073)', () => {
     expect(retry(1, new ApiRequestError(429, undefined))).toBe(true)
     expect(retry(2, new ApiRequestError(429, undefined))).toBe(true)
     expect(retry(3, new ApiRequestError(429, undefined))).toBe(false)
+  })
+
+  it('stops automatic 429 retries when the server wait exceeds 30 seconds', () => {
+    const { retry, retryDelay } = retryFns()
+    const withinBudget = new ApiRequestError(429, undefined, 30)
+    const beyondBudget = new ApiRequestError(429, undefined, 60)
+    for (const shouldRetry of [retry, retryRateLimitedRead]) {
+      expect(shouldRetry(0, withinBudget)).toBe(true)
+      expect(shouldRetry(0, beyondBudget)).toBe(false)
+    }
+    expect(retryDelay(0, withinBudget)).toBe(30_000)
   })
 
   it('retries 5xx and network errors up to 3 times, as today', () => {

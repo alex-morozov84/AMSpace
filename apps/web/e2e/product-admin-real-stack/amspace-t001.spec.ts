@@ -6,7 +6,7 @@ import { expect, type Page, test } from '@playwright/test'
 import { emailMessages } from '../../../api/src/infrastructure/email/messages'
 import { directApi } from '../real-stack/credential-containment.helpers'
 import { postBrowserCredentials } from '../real-stack/helpers'
-import { isProductHome, messages, messagesForLocale, productPath } from '../shared/product-settings'
+import { messages, messagesForLocale, productPath } from '../shared/product-settings'
 import { activeTarget, guardedSql } from '../support/managed-target.mjs'
 import { resetBrowserProbeDomainBudget } from '../support/mfa-domain-fixture.mjs'
 import {
@@ -237,18 +237,11 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
     const registrationLocale = await acceptLocalizedInvitation(guest, product, guestEmail)
 
     await guest.goto(product + productPath())
-    await expect(
-      guest.getByRole('link', { name: messages.portal.finance, exact: true })
-    ).toBeVisible()
-    await expect(
-      guest.getByRole('link', { name: messages.portal.numismatics, exact: true })
-    ).toHaveCount(0)
-    await guest.getByRole('link', { name: messages.portal.finance, exact: true }).click()
     await expect(guest).toHaveURL(product + productPath('/apps/finance'))
     await expect(
       guest.getByRole('heading', { name: messages.financePreview.operations, exact: true })
     ).toBeVisible()
-    await guest.getByRole('link', { name: messages.portal.applications, exact: true }).click()
+    await expect(guest.locator(`header a[href="${productPath('/apps')}"]`)).toHaveCount(0)
     expect((await guest.goto(product + productPath('/apps/numismatics')))?.status()).toBe(404)
 
     // The second member is fixture data for a separate unsaved form.
@@ -288,12 +281,8 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
     await member.getByRole('button', { name: messages.portal.saveAccess }).click()
     expect((await revoke).status()).toBe(200)
     await guest.goto(product + productPath())
-    await expect(
-      guest.getByRole('link', { name: messages.portal.numismatics, exact: true })
-    ).toHaveCount(1)
-    await expect(
-      guest.getByRole('link', { name: messages.portal.finance, exact: true })
-    ).toHaveCount(0)
+    await expect(guest).toHaveURL(product + productPath('/apps/numismatics'))
+    await expect(guest.locator(`header a[href="${productPath('/apps')}"]`)).toHaveCount(0)
     expect((await guest.goto(product + productPath('/apps/finance')))?.status()).toBe(404)
     expect((await guest.goto(product + productPath('/apps/numismatics')))?.status()).toBe(200)
     await guest.goto(staff + productPath(`/organizations/${ids.organizationId}`))
@@ -304,16 +293,13 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
     try {
       const page = await separate.newPage()
       await signIn(page, product, guestEmail)
-      await expect(page).toHaveURL(
-        (url) => url.origin === product && isProductHome(url, registrationLocale)
-      )
+      const soleAppUrl = product + productPath('/apps/numismatics', registrationLocale)
+      await expect(page).toHaveURL(soleAppUrl)
       await expect(page.locator('html')).toHaveAttribute('lang', registrationLocale)
       resetBrowserProbeDomainBudget()
       await expectStaffLoginDenied(page, staff, guestEmail)
       await page.goto(product + productPath('/', registrationLocale))
-      await expect(page).toHaveURL(
-        (url) => url.origin === product && isProductHome(url, registrationLocale)
-      )
+      await expect(page).toHaveURL(soleAppUrl)
       await expect(page.locator('html')).toHaveAttribute('lang', registrationLocale)
     } finally {
       await separate.close()

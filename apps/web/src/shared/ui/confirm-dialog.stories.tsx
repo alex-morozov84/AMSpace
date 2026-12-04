@@ -17,6 +17,8 @@ function ConfirmDialogDemo(props: Omit<ConfirmDialogProps, 'open' | 'onOpenChang
   )
 }
 
+import { Dialog, DialogContent, DialogTitle } from './dialog'
+
 const meta = {
   title: 'shared/ui/ConfirmDialog',
   component: ConfirmDialogDemo,
@@ -80,5 +82,39 @@ export const Scrollable: Story = {
       ),
     confirmLabel: 'Remove member',
     cancelLabel: 'Cancel',
+  },
+}
+
+export const NestedBackdrop: Story = {
+  args: Destructive.args,
+  render: () => (
+    <Dialog defaultOpen>
+      <DialogContent closeLabel="Close editor">
+        <DialogTitle>Edit receipt</DialogTitle>
+        <ConfirmDialogDemo
+          title="Remove attachment?"
+          description="The attachment will be removed from this edit."
+          confirmLabel="Remove attachment"
+          cancelLabel="Cancel"
+          variant="destructive"
+          backdrop={{ forceRender: true }}
+          onConfirm={() => {}}
+        />
+      </DialogContent>
+    </Dialog>
+  ),
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const editor = await body.findByRole('dialog', { name: 'Edit receipt' })
+    await userEvent.click(within(editor).getByRole('button', { name: 'Remove attachment' }))
+    const confirmation = await body.findByRole('alertdialog')
+    await waitFor(() =>
+      expect(
+        canvasElement.ownerDocument.querySelector('[data-slot="alert-dialog-overlay"]')
+      ).toBeVisible()
+    )
+    await userEvent.click(within(confirmation).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(confirmation).not.toBeInTheDocument())
+    await expect(editor).toBeVisible()
   },
 }

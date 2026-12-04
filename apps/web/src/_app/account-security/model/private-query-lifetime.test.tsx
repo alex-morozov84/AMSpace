@@ -305,9 +305,11 @@ it('keeps each dispatched avatar, locale and revoke result bound to the old sess
       hooks.result.current.revoke.mutateAsync('old-session'),
       hooks.result.current.others.mutateAsync(),
     ]
-    hooks.result.current.locale('ru')
+    hooks.result.current.locale('ru', ownerA.contextSession)
   })
-  await waitFor(() => expect(authApi.updateMe).toHaveBeenCalledOnce())
+  await waitFor(() =>
+    expect(authApi.updateMe).toHaveBeenCalledWith({ locale: 'ru' }, ownerA.contextSession)
+  )
   await waitFor(() => expect(authApi.uploadAvatar).toHaveBeenCalledOnce())
   await waitFor(() => expect(authApi.revokeSession).toHaveBeenCalledOnce())
   await waitFor(() => expect(authApi.revokeOtherSessions).toHaveBeenCalledOnce())

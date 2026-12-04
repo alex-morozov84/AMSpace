@@ -67,7 +67,7 @@ export function RegisterForm({ adapter, fixedEmail, disabled = false }: Register
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4">
+      <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4">
         {outcome === 'created' ? (
           created && <RegistrationCreatedNotice />
         ) : (

@@ -210,9 +210,11 @@ This starter's default instead:
 - **Never retries a 4xx, except 429.** A rate-limit refusal is retryable by
   definition ("try again later"); every other 4xx means the request itself
   is wrong and retrying it changes nothing.
-- **Retries a 429 up to three times. A parsed `Retry-After` sets the delay
-  up to a maximum of 30 seconds.** For example, `Retry-After: 60` gives a
-  30-second delay. Without a parsed delay, Query uses exponential backoff.
+- **Retries a 429 up to three times.** Query waits for the full parsed
+  `Retry-After` if it is at most 30 seconds. A longer wait, such as
+  `Retry-After: 60`, ends the automatic retry series. For manual recovery,
+  keep the retry control disabled until the full server wait has elapsed.
+  Without a parsed delay, Query uses exponential backoff.
 - `<ApiErrorAlert>`/`useApiError()` already localize `RATE_LIMIT_EXCEEDED`
   and show the server’s positive wait when a surfaced 429 carries it.
 
@@ -220,6 +222,10 @@ A Route Handler or API-proxy request that cannot be admitted because the session
 slow or unreachable answers `503` with `errorCode` `SERVICE_UNAVAILABLE` and keeps the session;
 the default Query policy can retry this 5xx, while organization access readers require explicit recovery. Details:
 [Authentication when Redis is slow or unavailable](../auth/redis-outage.md#the-web-servers-session-vault).
+
+The current-user bootstrap (`useCurrentUser()`) uses this delay and retries
+only HTTP 429. Its shared query key and session retirement rules also apply
+during recovery.
 
 Only `useQuery`/`useInfiniteQuery` are affected — `useMutation` never
 retries by default in TanStack Query, and this starter doesn't override

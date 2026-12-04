@@ -4,11 +4,15 @@ export const financeAccountSchema = z.strictObject({
   id: z.uuid(),
   name: z.string().trim().min(1).max(80),
   archived: z.boolean(),
+  groupId: z.uuid().nullable().optional(),
 })
+
+export const financeAccountGroupSchema = financeAccountSchema.pick({ id: true, name: true })
 
 const balanceSchema = z.strictObject({
   accountId: z.uuid(),
   amountMinor: z.number().int(),
+  groupId: z.uuid().nullable().optional(),
 })
 
 const balancesSchema = z
@@ -33,10 +37,12 @@ export const financeSnapshotSchema = z.strictObject({
 
 export const financeBalancesSchema = z.strictObject({
   accounts: z.array(financeAccountSchema),
+  groups: z.array(financeAccountGroupSchema).optional(),
   snapshots: z.array(financeSnapshotSchema),
 })
 
 export type FinanceAccount = z.infer<typeof financeAccountSchema>
+export type FinanceAccountGroup = z.infer<typeof financeAccountGroupSchema>
 export type FinanceSnapshot = z.infer<typeof financeSnapshotSchema>
 export type FinanceBalances = z.infer<typeof financeBalancesSchema>
 

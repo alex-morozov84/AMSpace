@@ -54,6 +54,32 @@ describe('proxyToBackend — request/response forwarding once authenticated', ()
     expect(upstream).toHaveBeenCalledTimes(1)
   })
 
+  it('requires the current session on profile writes before forwarding to the API', async () => {
+    const current = makeBrowserEntry({ accessToken: 'at-1' })
+    vi.mocked(ensureFreshSession).mockResolvedValue(current)
+    const upstream = vi.fn().mockImplementation(() => new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', upstream)
+    const write = (binding?: string) =>
+      proxyToBackend(
+        makeRequest('auth/me', {
+          method: 'PATCH',
+          headers: binding ? { [CONTEXT_SESSION_HEADER]: binding } : {},
+          body: '{"name":"New name"}',
+        }),
+        ['auth', 'me']
+      )
+
+    expect((await write()).status).toBe(409)
+    const stale = await write(contextSessionBinding('old-session', current))
+    expect(stale.status).toBe(409)
+    await expect(stale.json()).resolves.toMatchObject({ errorCode: 'CONTEXT_SESSION_CHANGED' })
+    expect(upstream).not.toHaveBeenCalled()
+
+    expect((await write(contextSessionBinding('sess-1', current))).status).toBe(200)
+    expect(upstream).toHaveBeenCalledTimes(1)
+    expect((await proxyToBackend(makeRequest('auth/me'), ['auth', 'me'])).status).toBe(200)
+  })
+
   it('does not CSRF-check a safe GET request even from an untrusted origin', async () => {
     vi.mocked(isTrustedOrigin).mockReturnValue(false)
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 200 })))

@@ -6,7 +6,7 @@ conservative by default.
 
 ## Accepted Input
 
-The avatar preset accepts only **JPEG, PNG, WebP** (still images). Validation is
+The avatar and private attachment presets accept only **JPEG, PNG, WebP** (still images). Validation is
 two-layered:
 
 1. **Transport** — `FileValidationPipe` checks magic bytes (not the client
@@ -30,7 +30,9 @@ arbitrary dimensions/quality; only named, server-defined preset variants exist.
 ## Limits
 
 - The media service checks stored object size against `MEDIA_MAX_SOURCE_BYTES`
-  before downloading. Give it a stable source that cannot change during processing.
+  before downloading. A server-owned upload policy may override this byte limit
+  for its own processing call. Finance uses its 10 MiB attachment limit.
+  Give the service a stable source that cannot change during processing.
   A metadata check alone cannot bound a later read of a replaceable object.
 - **Decoded dimensions/pixels** are enforced after `sharp` reads metadata
   (`MEDIA_MAX_WIDTH/HEIGHT/PIXELS`), with a tighter per-preset cap for avatars

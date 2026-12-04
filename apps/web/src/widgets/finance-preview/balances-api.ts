@@ -1,4 +1,5 @@
 import {
+  financeAccountGroupSchema,
   financeAccountSchema,
   financeBalancesSchema,
   financeComparisonSchema,
@@ -9,7 +10,7 @@ import { apiClient } from '@/shared/api'
 import type { QueryOwner } from '@/shared/api/query-session'
 
 import { moscowInstant, sessionHeaders } from './journal-api'
-import type { Account, Point } from './model'
+import type { Account, AccountGroup, Point } from './model'
 
 import 'client-only'
 
@@ -46,6 +47,12 @@ export async function saveAccount(owner: QueryOwner, account: Account) {
       },
       { headers: sessionHeaders(owner) }
     )
+  )
+}
+
+export async function saveAccountGroup(owner: QueryOwner, group: AccountGroup) {
+  return financeAccountGroupSchema.parse(
+    await apiClient.put(path + '/group', group, { headers: sessionHeaders(owner) })
   )
 }
 

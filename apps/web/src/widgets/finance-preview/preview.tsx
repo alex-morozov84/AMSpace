@@ -4,7 +4,6 @@ import { useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { financeCatalogNameKey } from '@amcore/shared'
 
-import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
 import { Tabs, TabsContent } from '@/shared/ui/tabs'
 import { toast } from '@/shared/ui/toast'
@@ -14,6 +13,8 @@ import { BalancePanel } from './balance'
 import { type Catalogs, type EditorState, OperationEditor } from './editor'
 import { FilterBar, filterRows, journalFilters, reportFilters } from './filters'
 import { JournalTable, Metrics } from './journal'
+import { JournalToolbar } from './journal-toolbar'
+import { journalCard } from './loading'
 import {
   currentMoment,
   initialAccounts,
@@ -24,10 +25,11 @@ import {
   type Operation,
   sampleExpense,
 } from './model'
-import { FinanceNavigation, type FinancePanel } from './navigation'
+import { FinanceNavigation } from './navigation'
 import { ExportDialog, MonthlyReport } from './reports'
 import { TripModeNotice, useTripMode } from './trip-mode'
 import { TripsPanel } from './trips'
+import { useFinancePanel } from './use-finance-panel'
 
 const collected = (kind: Kind) => [
   ...new Set(
@@ -52,7 +54,7 @@ function upsert<T extends { id: string }>(rows: T[], value: T) {
 export function FinancePreview() {
   const t = useTranslations('financePreview')
   const locale = useLocale()
-  const [panel, setPanel] = useState<FinancePanel>('operations')
+  const [panel, setPanel] = useFinancePanel()
   const [editor, setEditor] = useState<EditorState>()
   const [exporting, setExporting] = useState(false)
   const [rows, setRows] = useState(() =>
@@ -147,54 +149,27 @@ export function FinancePreview() {
   }
 
   return (
-    <div className="finance-preview space-y-4 max-sm:-mx-2">
+    <div className="space-y-4 max-sm:-mx-2">
       <section
-        className="space-y-4 max-sm:pb-[calc(8rem+env(safe-area-inset-bottom))]"
+        className="space-y-4 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:pb-20"
         lang={locale}
       >
-        <header className="flex flex-wrap items-center justify-between gap-3 max-sm:hidden">
-          <div>
-            <h1 className="text-3xl font-semibold tracking-tight">{t('title')}</h1>
-            <p className="text-sm text-muted-foreground">{t('demo')}</p>
-          </div>
-          <div className="ms-auto flex gap-2 sm:ms-0">
-            <Button
-              className="finance-preview-action max-sm:h-12 max-sm:px-4"
-              onClick={() => open('expense')}
-            >
-              {t('expense')}
-            </Button>
-            <Button
-              variant="outline"
-              className="max-sm:h-12 max-sm:px-4"
-              onClick={() => open('income')}
-            >
-              {t('income')}
-            </Button>
-          </div>
-        </header>
+        <h1 className="sr-only">{t('title')}</h1>
         {tripNotice}
-        <Tabs
-          className="gap-4"
-          value={panel}
-          onValueChange={(value) => setPanel(value as FinancePanel)}
-        >
+        <Tabs className="gap-4" value={panel} onValueChange={setPanel}>
           <FinanceNavigation add={() => open('expense')} />
           <TabsContent value="operations" keepMounted className="space-y-4">
             <Metrics rows={shown} />
-            <Card className="p-4 sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-lg font-semibold">{t('operations')}</h2>
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="ghost" onClick={() => setJournal(journalFilters())}>
-                    {t('resetFilters')}
-                  </Button>
-                  <Button variant="outline" onClick={() => setExporting(true)}>
-                    {t('export')}
-                  </Button>
-                </div>
-              </div>
-              <FilterBar rows={rows} accounts={accounts} value={journal} change={setJournal} />
+            <Card className={journalCard}>
+              <JournalToolbar
+                rows={rows}
+                accounts={accounts}
+                value={journal}
+                change={setJournal}
+                trips={trips}
+                reset={() => setJournal(journalFilters())}
+                download={() => setExporting(true)}
+              />
               <JournalTable rows={shown} accounts={accounts} trips={trips} edit={edit} group />
             </Card>
           </TabsContent>

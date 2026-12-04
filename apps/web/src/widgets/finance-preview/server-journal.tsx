@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import type { FinanceOperationList } from '@amcore/shared'
 import {
@@ -12,9 +12,12 @@ import {
 } from '@tanstack/react-query'
 
 import { useCurrentUser } from '@/entities/user'
+import { observeBrowserSessionChanged } from '@/shared/api/browser-session-notice'
 import { ClientErrorCode, ClientStateError } from '@/shared/api/error-codes'
+import { getRetryAfterMs } from '@/shared/api/errors'
 import {
   captureQuerySession,
+  currentUserKey,
   isCurrentQuerySession,
   type QueryOwner,
   queryOwner,
@@ -22,16 +25,14 @@ import {
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
-import { Skeleton } from '@/shared/ui/skeleton'
 import { Tabs, TabsContent } from '@/shared/ui/tabs'
 import { toast } from '@/shared/ui/toast'
 
 import { useAttachmentUrls } from './attachment-urls'
-import { attachmentQueryKey } from './attachments-api'
+import { attachmentQueryKey, listAttachments } from './attachments-api'
 import { loadBalances } from './balances-api'
 import { useFinanceCatalog } from './catalog'
 import { type EditorState, OperationEditor } from './editor'
-import { FilterBar } from './filters'
 import { JournalTable, Metrics } from './journal'
 import {
   asJournalRow,
@@ -43,6 +44,8 @@ import {
   loadOperationTotals,
   moscowMinute,
 } from './journal-api'
+import { JournalToolbar } from './journal-toolbar'
+import { FinanceLoading, journalCard, JournalSkeleton, MetricsSkeleton } from './loading'
 import type { Kind, Operation } from './model'
 import { FinanceNavigation } from './navigation'
 import { useFinanceOffline } from './offline-operations'
@@ -53,17 +56,56 @@ import { asOperationFilters, currentJournalFilters, filterCategories } from './s
 import { MonthOperations, ServerReports } from './server-reports'
 import { ServerTrips, tripsKey, useServerTripMode, useServerTrips } from './server-trips'
 import { StoredAttachments } from './stored-attachments'
-import { useStoredFileDownload } from './stored-file-download'
+import { useFinancePanel } from './use-finance-panel'
+
+function useRetryWaiting(error: unknown, updatedAt: number) {
+  const wait = getRetryAfterMs(error) ?? 0
+  const retryAt = wait > 0 ? updatedAt + wait : 0
+  const [readyAt, setReadyAt] = useState(0)
+  useEffect(() => {
+    if (!retryAt) return
+    let timer: ReturnType<typeof setTimeout>
+    function tick() {
+      const remaining = retryAt - Date.now()
+      if (remaining <= 0) {
+        setReadyAt(retryAt)
+        return
+      }
+      timer = setTimeout(tick, Math.min(remaining, 2_147_483_647))
+    }
+    timer = setTimeout(tick, 0)
+    return () => clearTimeout(timer)
+  }, [retryAt])
+  return readyAt < retryAt
+}
 
 export function FinanceJournal() {
+  const client = useQueryClient()
+  useEffect(
+    () =>
+      observeBrowserSessionChanged(() => {
+        // Drop the visible journal immediately. The next server read decides the new owner.
+        void client.cancelQueries({ queryKey: currentUserKey, exact: true })
+        client.setQueryData(currentUserKey, { user: null })
+        void client.invalidateQueries({ queryKey: currentUserKey, exact: true })
+      }),
+    [client]
+  )
+  const t = useTranslations('financePreview')
   const me = useCurrentUser()
+  const retryWaiting = useRetryWaiting(me.error, me.errorUpdatedAt)
   const owner = queryOwner(me.data)
   if (owner) return <OwnedJournal key={owner.contextSession} owner={owner} />
-  if (me.isPending) return <Skeleton className="h-20 w-full" />
+  if (me.isPending || me.isFetching) return <FinanceLoading />
   return (
-    <ApiErrorAlert
-      error={me.error ?? new ClientStateError(ClientErrorCode.AUTH_CONTINUATION_CHANGED)}
-    />
+    <div className="space-y-2">
+      <ApiErrorAlert
+        error={me.error ?? new ClientStateError(ClientErrorCode.AUTH_CONTINUATION_CHANGED)}
+      />
+      <Button variant="outline" disabled={retryWaiting} onClick={() => void me.refetch()}>
+        {t('retryJournal')}
+      </Button>
+    </div>
   )
 }
 
@@ -71,11 +113,18 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
   const t = useTranslations('financePreview')
   const client = useQueryClient()
   const offline = useFinanceOffline(owner)
-  const openStoredFile = useStoredFileDownload(owner)
-  const catalog = useFinanceCatalog(owner)
+  const [panel, setPanel] = useFinancePanel()
   const [editor, setEditor] = useState<EditorState>()
+  const catalog = useFinanceCatalog(owner, Boolean(editor))
   const [fileError, setFileError] = useState<unknown>()
   const [uploadedIds, setUploadedIds] = useState<string[]>([])
+  const editedOperation = editor?.operation
+  const editingAttachments = useQuery({
+    queryKey: attachmentQueryKey(owner, editedOperation?.id ?? ''),
+    enabled: Boolean(editedOperation),
+    queryFn: ({ signal }) => listAttachments(owner, editedOperation!.id, signal),
+    placeholderData: editedOperation?.storedFiles && { items: editedOperation.storedFiles },
+  })
   const urls = useAttachmentUrls([], Boolean(editor))
   const [exporting, setExporting] = useState(false)
   const [filters, setFilters] = useState(currentJournalFilters)
@@ -85,29 +134,25 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
   const totalsQuery = useQuery({
     queryKey: [...operationsKey, 'totals', search],
     queryFn: ({ signal }) => loadOperationTotals(owner, search, signal),
-    retry: false,
   })
   const groups = useQuery({
     queryKey: [...operationsKey, 'monthly', search],
     queryFn: ({ signal }) => loadMonthlyReport(owner, search, signal),
-    retry: false,
   })
   const filterOptions = useQuery({
     queryKey: [...operationsKey, 'filter-options'],
     queryFn: ({ signal }) => loadFilterOptions(owner, signal),
-    retry: false,
   })
   const journal = useInfiniteQuery({
     queryKey: key,
     initialPageParam: null as FinanceOperationList['next'],
     queryFn: ({ pageParam, signal }) => listOperations(owner, pageParam, signal, search),
     getNextPageParam: (last) => last.next,
-    retry: false,
   })
+  const journalRetryWaiting = useRetryWaiting(journal.error, journal.errorUpdatedAt)
   const balanceResource = useQuery({
     queryKey: [...financeKey(owner), 'balances'],
     queryFn: ({ signal }) => loadBalances(owner, signal),
-    retry: false,
   })
   const accounts = balanceResource.data?.accounts ?? []
   const tripResource = useServerTrips(owner)
@@ -152,7 +197,8 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
       if (result?.uploaded.length) setUploadedIds((prior) => [...prior, ...result.uploaded])
       if (result?.error && saved) setEditor({ kind: saved.kind, operation: asJournalRow(saved) })
       else setEditor(undefined)
-      toast.add({ type: 'success', title: t('row' in command ? 'saved' : 'deleted') })
+      if (!result?.error)
+        toast.add({ type: 'success', title: t('row' in command ? 'saved' : 'deleted') })
       void client.invalidateQueries({ queryKey: operationsKey })
       void client.invalidateQueries({ queryKey: [...financeKey(owner), 'catalog'] })
       void client.invalidateQueries({ queryKey: tripsKey(owner) })
@@ -173,7 +219,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
     })
   }
   return (
-    <div className="finance-preview space-y-4 max-sm:-mx-2">
+    <div className="space-y-4 max-sm:-mx-2">
       {offline.failed && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
           <p role="status">{t('offlineSyncError')}</p>
@@ -187,69 +233,48 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
           </Button>
         </div>
       )}
-      <section className="space-y-4 max-sm:pb-[calc(8rem+env(safe-area-inset-bottom))]">
-        <header className="flex flex-wrap items-center justify-between gap-3 max-sm:hidden">
-          <h1 className="text-3xl font-semibold tracking-tight">{t('title')}</h1>
-          <div className="ms-auto flex gap-2">
-            <Button className="finance-preview-action max-sm:h-12" onClick={() => open('expense')}>
-              {t('expense')}
-            </Button>
-            <Button variant="outline" className="max-sm:h-12" onClick={() => open('income')}>
-              {t('income')}
-            </Button>
-          </div>
-        </header>
+      <section className="space-y-4 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:pb-20">
+        <h1 className="sr-only">{t('title')}</h1>
         {mode.notice}
-        <Tabs defaultValue="operations" className="gap-4">
+        <Tabs value={panel} onValueChange={setPanel} className="gap-4">
           <FinanceNavigation add={() => open('expense')} />
           <TabsContent value="operations" className="space-y-4">
             {totalsQuery.isError && <ApiErrorAlert error={totalsQuery.error} />}
+            {totalsQuery.isPending && <MetricsSkeleton />}
             {totalsQuery.data && <Metrics exact={totalsQuery.data} />}
-            <Card className="p-4 sm:p-6">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-lg font-semibold">{t('operations')}</h2>
-                <div className="flex flex-wrap justify-end gap-2">
-                  <Button variant="outline" onClick={() => setFilters(currentJournalFilters())}>
-                    {t('resetFilters')}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    disabled={!totalsQuery.data}
-                    onClick={() => setExporting(true)}
-                  >
-                    {t('export')}
-                  </Button>
-                </div>
-              </div>
+            <Card className={journalCard}>
               {filterOptions.isError && <ApiErrorAlert error={filterOptions.error} />}
-              <FilterBar
+              <JournalToolbar
                 rows={rows}
                 accounts={accounts}
                 value={filters}
                 change={setFilters}
                 currentMonth={moscowMinute(new Date()).slice(0, 7)}
-                availableCategories={filterCategories(filterOptions.data, filters.kind)}
+                categories={(kind) => filterCategories(filterOptions.data, kind)}
                 trips={trips}
+                reset={() => setFilters(currentJournalFilters())}
+                download={totalsQuery.data ? () => setExporting(true) : undefined}
               />
-              {journal.isPending && <Skeleton className="h-16 w-full" />}
+              {journal.isPending && <JournalSkeleton />}
               {journal.isError && <ApiErrorAlert error={journal.error} />}
               {journal.isError && (
                 <Button
                   variant="outline"
                   className="self-start"
+                  disabled={journalRetryWaiting || journal.isFetching}
                   onClick={() => void journal.refetch()}
                 >
                   {t('retryJournal')}
                 </Button>
               )}
-              {!journal.isError && journal.data && (
+              {journal.data && (
                 <JournalTable
                   rows={rows}
                   accounts={accounts}
                   trips={trips}
                   group={Boolean(groups.data)}
                   tripGroups={groups.data?.trips}
-                  openStoredFile={openStoredFile}
+                  attachmentOwner={owner}
                   tripDetail={(trip, month) => (
                     <MonthOperations
                       owner={owner}
@@ -315,11 +340,16 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
           initialAt={moscowMinute(new Date())}
           serverFiles
           uploadedIds={uploadedIds}
+          storedFileCount={editingAttachments.data?.items.length ?? 0}
           createAttachment={(file) => ({ ...urls.create(file), id: crypto.randomUUID(), file })}
           discardAttachment={urls.discard}
           storedAttachments={
             editor.operation && (
-              <StoredAttachments owner={owner} operationId={editor.operation.id} />
+              <StoredAttachments
+                owner={owner}
+                operationId={editor.operation.id}
+                initialFiles={editor.operation.storedFiles}
+              />
             )
           }
           accounts={accounts.filter(

@@ -50,16 +50,16 @@ function sameChoice(left: FinanceCatalogChoice, right: FinanceCatalogChoice) {
   )
 }
 
-export function useFinanceCatalog(owner: QueryOwner) {
+export function useFinanceCatalog(owner: QueryOwner, enabled: boolean) {
   const client = useQueryClient()
   const key = [...financeKey(owner), 'catalog'] as const
   const data = useQuery({
     queryKey: key,
+    enabled,
     queryFn: async ({ signal }) =>
       financeCatalogSchema.parse(
         await apiClient.get('/finance/catalog', { signal, headers: sessionHeaders(owner) })
       ),
-    retry: false,
   })
   const save = useMutation({
     mutationFn: async (choice: FinanceCatalogChoice) =>

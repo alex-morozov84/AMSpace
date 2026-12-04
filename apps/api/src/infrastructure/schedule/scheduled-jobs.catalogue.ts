@@ -88,6 +88,11 @@ export const FINANCE_ATTACHMENT_CLEANUP_JOB = frequent(
   EVERY_MIN,
   MINUTE
 )
+export const FINANCE_ATTACHMENT_PREVIEW_JOB = frequent(
+  'finance-attachment-preview',
+  EVERY_30S,
+  30_000
+)
 export const NOTIFICATION_RECOVERY_JOB = frequent('notification-recovery', EVERY_30S, 30_000)
 export const AI_RUN_RECOVERY_JOB = frequent('ai-run-recovery', EVERY_30S, 30_000)
 export const AI_APPROVAL_EXPIRY_JOB = frequent('ai-approval-expiry', EVERY_MIN, MINUTE)
@@ -115,6 +120,7 @@ export const BACKGROUND_CONTROL_JOB = frequent(
 export const SCHEDULED_JOBS: readonly ScheduledJobDefinition[] = Object.freeze([
   CLEANUP_JOB,
   FINANCE_ATTACHMENT_CLEANUP_JOB,
+  FINANCE_ATTACHMENT_PREVIEW_JOB,
   INVITATION_RETENTION_JOB,
   NOTIFICATION_RETENTION_JOB,
   GEOIP_UPDATE_JOB,

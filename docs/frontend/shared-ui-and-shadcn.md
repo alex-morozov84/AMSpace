@@ -36,6 +36,8 @@ for why.
 | `form.tsx`                           | shadcn (Radix era), customized              | `Form`/`FormField`/`FormItem`/`FormLabel`/`FormControl`/`FormDescription`/`FormMessage`, plus an inline error icon. **Not migrated to Base UI** — still imports `@radix-ui/react-label`/`@radix-ui/react-slot`; see [Radix packages still installed](#radix-packages-still-installed).                                                                                                         |
 | `input.tsx`                          | shadcn (Radix era), stock                   | Not yet touched by the Base UI migration; inspect the registry diff before regeneration.                                                                                                                                                                                                                                                                                                       |
 | `alert.tsx`, `alert-dismissible.tsx` | shadcn presentation with AMCore dismissal   | Preserve the opt-in dismissal, internal state and focus contract. Do not replace these files with stock registry output; see [Dismissible alerts](#dismissible-alerts).                                                                                                                                                                                                                        |
+| `drawer.tsx`                         | shadcn (Base UI), adapted                   | Bottom drawer with a swipe handle, a caller-provided close label, and a scrollable body.                                                                                                                                                                                                                                                                                                       |
+| `attachment.tsx`                     | shadcn (Base UI), adapted                   | File card with media, metadata, a full-card trigger, and independent actions. Callers provide localized labels and own file selection, upload, and preview.                                                                                                                                                                                                                                    |
 | `card.tsx`                           | shadcn, customized                          | `CardTitle` requires an explicit semantic heading level; see [Card headings](#card-headings).                                                                                                                                                                                                                                                                                                  |
 | `dialog.tsx`, `alert-dialog.tsx`     | shadcn (Base UI), stock + one required prop | `DialogContent` requires a caller-provided `closeLabel` — see [Hardcoded copy still slips in](#hardcoded-copy-still-slips-in).                                                                                                                                                                                                                                                                 |
 | `skeleton.tsx`, `empty.tsx`          | shadcn (Base UI), stock                     | `empty.tsx`'s `EmptyDescription` prop type corrected from the registry's `<p>` to the `<div>` it actually renders — an upstream mismatch, not an AMCore change.                                                                                                                                                                                                                                |
@@ -53,6 +55,11 @@ for why.
 | `tooltip.tsx`, `separator.tsx`       | shadcn (Base UI), stock                     | Pulled in as `sidebar.tsx` dependencies (`SidebarMenuButton`'s collapsed-state tooltip, `SidebarSeparator`). No customization needed.                                                                                                                                                                                                                                                          |
 
 ### Expandable details
+
+`DrawerContent` gives its close button a 44 by 44 CSS pixel touch target.
+
+For a `Sheet` tied to a visible table row, `SheetContent.overlayClassName` can
+remove backdrop blur so the highlighted row stays legible while the sheet is open.
 
 Use `Disclosure` from `@/shared/ui/disclosure` for optional details. It keeps native
 `details`/`summary` keyboard behavior, a shared chevron, hover/focus treatment and
@@ -75,6 +82,8 @@ Use `Timestamp` from `@/shared/ui/timestamp` for the common numeric date and sma
 clock below it. Supply an ISO value and an optional time zone; `inline` and `date`
 variants support compact detail contexts. ConsoleTimestamp delegates to it and
 retains the Console's time-zone preference. Other consumers need no Console state.
+For a list that omits an implied year, pass `showYear={false}` to keep the
+localized day and month while preserving the full value in the `time` element.
 
 ### Password fields and page titles
 
