@@ -30,7 +30,7 @@ const nameSchema = updateProfileSchema.pick({ name: true }).required()
 const sectionClass = 'grid gap-4 rounded-xl border border-border bg-card p-5 sm:p-6'
 const headingClass = 'text-lg font-semibold'
 
-function ProfileName({ name }: { name: string }) {
+function ProfileName({ name, contextSession }: { name: string; contextSession: string }) {
   const account = useTranslations('account')
   const common = useTranslations('common')
   const id = useId()
@@ -39,7 +39,7 @@ function ProfileName({ name }: { name: string }) {
   const { errors, isSubmitting } = form.formState
   const draft = form.watch('name')
   const save = useMutation({
-    mutationFn: (next: string) => authApi.updateMe({ name: next }),
+    mutationFn: (next: string) => authApi.updateMe({ name: next }, contextSession),
     onMutate: () => captureQuerySession(queryClient),
     onSuccess: (response, _input, captured) => {
       const user = response.user
@@ -128,7 +128,11 @@ export function PortalSettingsContent() {
           <>
             <AvatarEditor />
             {owner && (
-              <ProfileName key={owner.contextSession + ':' + owner.userId} name={user.name ?? ''} />
+              <ProfileName
+                key={owner.contextSession + ':' + owner.userId}
+                name={user.name ?? ''}
+                contextSession={owner.contextSession}
+              />
             )}
             <dl className="text-sm">
               <dt className="font-medium">{t('emailLabel')}</dt>

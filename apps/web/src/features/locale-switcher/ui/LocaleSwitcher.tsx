@@ -23,7 +23,7 @@ export function LocaleSwitcher({
   const { data } = useCurrentUser()
   const persistLocale = usePersistLocale()
   const { value, pending, change } = useLocaleChange((locale) => {
-    if (data?.user) persistLocale(locale)
+    if (data?.user && data.contextSession) persistLocale(locale, data.contextSession)
   })
   // A build that serves one locale has nothing to choose; hooks above stay unconditional.
   if (SERVED_LOCALES.length < 2) return null
