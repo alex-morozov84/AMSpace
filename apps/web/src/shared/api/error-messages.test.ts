@@ -2,6 +2,7 @@ import {
   ApiKeyScopeErrorCode,
   AuthErrorCode,
   CommonErrorCode,
+  FINANCE_ATTACHMENT_LIMIT_REACHED,
   InfrastructureErrorCode,
   IntegrationErrorCode,
   InviteErrorCode,
@@ -45,6 +46,7 @@ const backendCodeFamilies = {
   CommonErrorCode,
   PermissionErrorCode,
   RoleDefinitionErrorCode,
+  financeAttachmentCodes: [FINANCE_ATTACHMENT_LIMIT_REACHED],
   workReasons: WORK_REASONS.filter((code) => code !== 'RATE_LIMIT_EXCEEDED'),
 }
 const backendCodes = Object.values(backendCodeFamilies).flatMap((family) => Object.values(family))

@@ -237,18 +237,11 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
     const registrationLocale = await acceptLocalizedInvitation(guest, product, guestEmail)
 
     await guest.goto(product + productPath())
-    await expect(
-      guest.getByRole('link', { name: messages.portal.finance, exact: true })
-    ).toBeVisible()
-    await expect(
-      guest.getByRole('link', { name: messages.portal.numismatics, exact: true })
-    ).toHaveCount(0)
-    await guest.getByRole('link', { name: messages.portal.finance, exact: true }).click()
     await expect(guest).toHaveURL(product + productPath('/apps/finance'))
     await expect(
       guest.getByRole('heading', { name: messages.financePreview.operations, exact: true })
     ).toBeVisible()
-    await guest.getByRole('link', { name: messages.portal.applications, exact: true }).click()
+    await expect(guest.locator(`header a[href="${productPath('/apps')}"]`)).toHaveCount(0)
     expect((await guest.goto(product + productPath('/apps/numismatics')))?.status()).toBe(404)
 
     // The second member is fixture data for a separate unsaved form.
@@ -288,12 +281,8 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
     await member.getByRole('button', { name: messages.portal.saveAccess }).click()
     expect((await revoke).status()).toBe(200)
     await guest.goto(product + productPath())
-    await expect(
-      guest.getByRole('link', { name: messages.portal.numismatics, exact: true })
-    ).toHaveCount(1)
-    await expect(
-      guest.getByRole('link', { name: messages.portal.finance, exact: true })
-    ).toHaveCount(0)
+    await expect(guest).toHaveURL(product + productPath('/apps/numismatics'))
+    await expect(guest.locator(`header a[href="${productPath('/apps')}"]`)).toHaveCount(0)
     expect((await guest.goto(product + productPath('/apps/finance')))?.status()).toBe(404)
     expect((await guest.goto(product + productPath('/apps/numismatics')))?.status()).toBe(200)
     await guest.goto(staff + productPath(`/organizations/${ids.organizationId}`))
