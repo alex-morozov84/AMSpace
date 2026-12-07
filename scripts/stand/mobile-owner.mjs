@@ -98,7 +98,7 @@ function printReady(m) {
   console.log(`Log: ${join(dir, 'mobile-preview.log')}`)
 }
 
-export async function managedMobilePreview(id, options, address, settingsPolicy, lane) {
+export async function managedMobilePreview(id, options, address, settingsPolicy, lane, profile) {
   await standDirectory(id, true)
   const settings = await sourceSettings(root)
   let child
@@ -108,6 +108,10 @@ export async function managedMobilePreview(id, options, address, settingsPolicy,
     if (owner && verifiedOwner(owner, id)) {
       const m = await load(id).catch(missing)
       if (m?.mobilePreview?.token === owner.token) {
+        if (m.fixtureProfile !== profile)
+          throw new Error(
+            `Running mobile preview uses profile ${m.fixtureProfile}; use a different stand ID`
+          )
         if (
           m.settingsPolicy !== settingsPolicy ||
           m.mobilePreview.lane !== lane ||

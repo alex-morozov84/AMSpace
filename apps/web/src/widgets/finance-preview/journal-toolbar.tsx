@@ -9,7 +9,6 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/shared/
 
 import { FilterBar, type Filters } from './filters'
 import { tripLabel } from './model'
-import { useCloseRequest } from './use-close-request'
 
 type Props = Omit<ComponentProps<typeof FilterBar>, 'presentation' | 'availableCategories'> & {
   categories?: (kind: string) => string[]
@@ -134,7 +133,6 @@ function JournalFilterPanel({
   const [draft, setDraft] = useState<Filters>()
   const [mobile, setMobile] = useState(false)
   const close = () => setDraft(undefined)
-  useCloseRequest(Boolean(draft) && mobile && 'filters', close)
   const label = count ? t('activeFilters', { count }) : t('filters')
   function openChange(open: boolean, mobile: boolean) {
     setMobile(mobile)

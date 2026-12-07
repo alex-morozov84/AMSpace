@@ -22,14 +22,12 @@ import {
 } from '@/shared/ui/dialog'
 
 import type { Attachment } from './model'
-import { useCloseRequest } from './use-close-request'
 
 function FileCard({ file, remove }: { file: Attachment; remove: () => void }) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
   const [failed, setFailed] = useState(false)
   const [open, setOpen] = useState(false)
-  useCloseRequest(open && 'draft-photo', () => setOpen(false))
   const image = file.type?.startsWith('image/')
   const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name)
   const extension = /\.([a-z0-9]+)$/i.exec(file.name)?.[1]?.toUpperCase()

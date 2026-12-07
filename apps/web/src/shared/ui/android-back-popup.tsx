@@ -47,14 +47,21 @@ function RegisteredPopup<State extends { open: boolean }>({
   state,
   render,
   layer,
+  nativeClose,
 }: {
   props: HTMLAttributes<HTMLElement>
   state: State
   render?: useRender.RenderProp<State>
   layer: PopupLayer
+  nativeClose: boolean
 }) {
   const element = useRef<HTMLElement>(null)
-  useAndroidBackRegistration(layer, element, state.open, () => layer.actions.current?.close())
+  useAndroidBackRegistration(
+    layer,
+    element,
+    state.open,
+    nativeClose ? undefined : () => layer.actions.current?.close()
+  )
   return useRender({
     props: { ...props },
     ref: element,
@@ -63,11 +70,18 @@ function RegisteredPopup<State extends { open: boolean }>({
 }
 
 export function useAndroidBackPopup<State extends { open: boolean }>(
-  render: useRender.RenderProp<State> | undefined
+  render: useRender.RenderProp<State> | undefined,
+  nativeClose = false
 ): useRender.RenderProp<State> | undefined {
   const layer = useContext(PopupContext)
   if (!layer) return render
   return (props, state) => (
-    <RegisteredPopup props={props} state={state} render={render} layer={layer} />
+    <RegisteredPopup
+      props={props}
+      state={state}
+      render={render}
+      layer={layer}
+      nativeClose={nativeClose}
+    />
   )
 }

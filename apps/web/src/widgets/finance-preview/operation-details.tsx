@@ -11,7 +11,6 @@ import { Timestamp } from '@/shared/ui/timestamp'
 import { moscowInstant } from './journal-api'
 import { JournalFiles } from './journal-files'
 import { type Account, money, type Operation, type Trip } from './model'
-import { useCloseRequest } from './use-close-request'
 
 export function OperationDetails({
   row,
@@ -39,7 +38,6 @@ export function OperationDetails({
   const editAfterClose = useRef(false)
   const summaryId = useId()
   const Title = mobile ? DrawerTitle : SheetTitle
-  useCloseRequest(open && 'operation-details', close)
 
   function onOpenChangeComplete(next: boolean) {
     if (next) return

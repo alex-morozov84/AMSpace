@@ -45,10 +45,11 @@ const installPreviewCa = args.includes('--install-preview-ca')
 if (installPreviewCa && (action !== 'preview' || process.platform !== 'darwin'))
   throw new Error('--install-preview-ca requires a macOS preview')
 const mobileNames = action === 'preview' && Boolean(mobileIp)
+const previewProfile = value('--profile', 'default')
 if (args.includes('--mobile-ip') && (!mobileIp || !['preview', 'recover'].includes(action)))
   throw new Error('--mobile-ip requires preview or recover and a private IPv4 address')
 if (args.includes('--mobile-ip')) assertMobileInterface(mobileIp)
-if (mobileNames && !['user', ...financeProfiles].includes(value('--profile', 'default')))
+if (mobileNames && !['user', ...financeProfiles].includes(previewProfile))
   throw new Error(
     'Phone access requires --profile user, amspace-t004 or amspace-t004-pilot. Use a separate local preview for panels.'
   )
@@ -195,7 +196,14 @@ async function execute() {
         '--mobile-ip',
         address,
       ]
-      await managedMobilePreview(id, options, address, m.settingsPolicy, m.mobilePreview.lane)
+      await managedMobilePreview(
+        id,
+        options,
+        address,
+        m.settingsPolicy,
+        m.mobilePreview.lane,
+        m.fixtureProfile ?? 'user'
+      )
     }
     return
   }
@@ -205,7 +213,7 @@ async function execute() {
   if (args.includes('--proxy-smoke') && topology !== 'host')
     throw new Error('Proxy smoke unavailable in this fork')
   if (mobileNames && !isMobileOwner)
-    return managedMobilePreview(id, args, mobileIp, settingsPolicy, lane)
+    return managedMobilePreview(id, args, mobileIp, settingsPolicy, lane, previewProfile)
   if (action === 'down' && !args.includes('--orphan')) await stopMobileOwner(id)
   const watch =
     (action === 'preview' && value('--profile') !== 'amspace-t001') ||
@@ -231,6 +239,10 @@ async function execute() {
       if (e.code !== 'ENOENT') throw e
     })
     if (existing) {
+      if (mobileNames && existing.fixtureProfile !== previewProfile)
+        throw new Error(
+          `Mobile preview uses profile ${existing.fixtureProfile}; use a different stand ID`
+        )
       if (mobileNames && !existing.mobileNames)
         throw new Error('Mobile hostnames require a fresh stand ID')
       if (fixture) throw new Error('Organization setup fixture requires a fresh stand ID')
@@ -262,7 +274,7 @@ async function execute() {
         mocked: action === 'e2e' && lane === 'mocked',
         fixtureProfile:
           action === 'preview'
-            ? value('--profile', 'default')
+            ? previewProfile
             : watch
               ? 'amspace-t001'
               : (fixture ??
@@ -317,7 +329,7 @@ async function execute() {
         })
       }
       if (mobileIp) mobile = await startMobilePreview(m, mobileIp)
-      await preview(m, value('--profile', 'default'))
+      await preview(m, previewProfile)
       if (mobile) {
         await mobile.verify()
         const { checkMacPreviewTrust } = await import('./stand/preview-trust.mjs')

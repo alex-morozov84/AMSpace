@@ -426,8 +426,8 @@ session. Obsolete personal queries are cancelled and removed. Same-session data
 stays cached. Sessions reuse previous-page data only for the same owner/session/locale.
 With an empty cache, the personal GET follows me; there is no speed guarantee here.
 
-When the standard password form confirms sign-in or the account menu confirms
-sign-out, the portal writes a marker to browser local storage. The marker contains no user or session identifier.
+When the password form confirms sign-in, AMSpace registration confirms a session,
+or the account menu confirms sign-out, the portal writes a marker to browser local storage. The marker contains no user or session identifier.
 Open portal tabs check this marker when storage changes and when the tab becomes
 visible. A changed marker hides the previous view, retires personal queries and
 checks the current session before showing personal data again. The portal leaves

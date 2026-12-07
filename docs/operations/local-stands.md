@@ -584,8 +584,10 @@ pnpm stand preview --id finance-review --profile amspace-t004 --settings-policy 
 
 For a phone on the same Wi-Fi, add `--mobile-ip <Mac Wi-Fi IPv4>` to the
 command and use a new stand ID. Follow the [phone trust steps](#review-a-preview-from-a-phone-on-the-same-wi-fi).
-Wait for the command to print the finance URL and demo credentials. Sign in as
-the allowed participant and open that URL. The second participant gets HTTP 404.
+For Wi-Fi, open the printed **Mobile portal** URL, sign in as the printed owner,
+and select **Finance**. To verify participant access, use the accounts and finance
+URL printed by the local preview or recorded in the Wi-Fi launch log. The denied
+participant gets HTTP 404. Use a distinct stand ID for each finance profile.
 Use only invented data. Refreshing the page resets finance edits and attachments.
 The signed-in participant’s selected demo trip mode persists in the same browser.
 CSV downloads a file. Excel and PDF show their positions in the export dialog.
