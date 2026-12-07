@@ -281,7 +281,15 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
       await expect(editor).toBeHidden()
       await expect(journal).toBeVisible()
       await guest.goto(product + productPath('/apps/finance'))
+      resetBrowserProbeDomainBudget()
+      const logoutResponse = guest.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === '/api/auth/logout' &&
+          response.request().method() === 'POST'
+      )
       await signOutViaUi(guest)
+      expect((await logoutResponse).ok(), 'The server must confirm sign-out').toBe(true)
+      await expect(guest).toHaveURL(/\/login(?:\?|$)/)
       await expect(journal).toBeHidden()
       await expect(financeTab).toHaveURL(/\/login(?:\?|$)/)
       resetBrowserProbeDomainBudget()

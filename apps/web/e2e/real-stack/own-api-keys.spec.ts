@@ -48,6 +48,10 @@ for (const locale of SERVED_LOCALES) {
     expect(registration.status()).toBe(200)
     const login = await directApi('auth/login', { email, password: TEST_PASSWORD })
     const organization = prepareOrganization(login.user.id, 'Own key browser proof')
+    if (locale === DEFAULT_LOCALE) {
+      const other = prepareOrganization(login.user.id, 'Other browser proof')
+      preparePortalOwner(login.user.id, other.id)
+    }
     preparePortalOwner(login.user.id, organization.id)
     await ensureAdministrationSession(context, email)
     const path = localizedFrontendUrl(
