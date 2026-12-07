@@ -12,12 +12,10 @@ import {
 } from '@tanstack/react-query'
 
 import { useCurrentUser } from '@/entities/user'
-import { observeBrowserSessionChanged } from '@/shared/api/browser-session-notice'
 import { ClientErrorCode, ClientStateError } from '@/shared/api/error-codes'
 import { getRetryAfterMs } from '@/shared/api/errors'
 import {
   captureQuerySession,
-  currentUserKey,
   isCurrentQuerySession,
   type QueryOwner,
   queryOwner,
@@ -80,17 +78,6 @@ function useRetryWaiting(error: unknown, updatedAt: number) {
 }
 
 export function FinanceJournal() {
-  const client = useQueryClient()
-  useEffect(
-    () =>
-      observeBrowserSessionChanged(() => {
-        // Drop the visible journal immediately. The next server read decides the new owner.
-        void client.cancelQueries({ queryKey: currentUserKey, exact: true })
-        client.setQueryData(currentUserKey, { user: null })
-        void client.invalidateQueries({ queryKey: currentUserKey, exact: true })
-      }),
-    [client]
-  )
   const t = useTranslations('financePreview')
   const me = useCurrentUser()
   const retryWaiting = useRetryWaiting(me.error, me.errorUpdatedAt)

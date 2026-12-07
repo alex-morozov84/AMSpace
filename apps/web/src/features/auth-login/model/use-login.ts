@@ -5,7 +5,6 @@ import type { LoginInput, MfaBrowserSignInPending } from '@amcore/shared'
 import { useQueryClient } from '@tanstack/react-query'
 
 import { authApi } from '@/shared/api'
-import { notifyBrowserSessionChanged } from '@/shared/api/browser-session-notice'
 import { markPortalSessionChanged } from '@/shared/api/portal-session-marker'
 import { publishCurrentUser } from '@/shared/api/query-session'
 import { useFormMutation } from '@/shared/hooks'
@@ -40,7 +39,6 @@ export function useLogin(
       if (!(await publishCurrentUser(queryClient, response, () => !adapter || adapter.isCurrent())))
         return
       if (adapter) return adapter.onSuccess(response)
-      notifyBrowserSessionChanged()
       markPortalSessionChanged()
       // Honour the locale stored on the account, so a user whose preference is
       // Russian does not land on the English default after signing in.
