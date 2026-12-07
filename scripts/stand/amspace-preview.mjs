@@ -10,8 +10,8 @@ import { executeSetupCommand } from './setup-command.mjs'
 import { consumeSetupMail } from './setup-mail-consume.mjs'
 import { save } from './state.mjs'
 
-const ownerEmail = 'amspace-owner@e2e.amcore.test'
-const ownerPassword = 'SetupPassword123'
+export const ownerEmail = 'amspace-owner@e2e.amcore.test'
+export const ownerPassword = 'SetupPassword123'
 
 function assertPreview(m) {
   if (!amspaceProfiles.includes(m.fixtureProfile) || m.purpose !== 'preview' || !m.origins.staff)

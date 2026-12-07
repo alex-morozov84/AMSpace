@@ -8,6 +8,7 @@ import { productAdminOrigins } from '@/shared/lib/product-admin-config.server'
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     <OrganizationAccessFrame
+      sessionScope="admin"
       sessionsHref={productAdminPath('/settings/sessions')}
       headerEnd={<ProductAdminHeader />}
       sidebarFooter={<ProductAdminSiteLink siteOrigin={productAdminOrigins().site} />}

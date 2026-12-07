@@ -5,7 +5,7 @@ import { expect, type Page, test } from '@playwright/test'
 
 import { emailMessages } from '../../../api/src/infrastructure/email/messages'
 import { directApi } from '../real-stack/credential-containment.helpers'
-import { postBrowserCredentials } from '../real-stack/helpers'
+import { postBrowserCredentials, signOutViaUi } from '../real-stack/helpers'
 import { messages, messagesForLocale, productPath } from '../shared/product-settings'
 import { activeTarget, guardedSql } from '../support/managed-target.mjs'
 import { resetBrowserProbeDomainBudget } from '../support/mfa-domain-fixture.mjs'
@@ -243,6 +243,28 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
     ).toBeVisible()
     await expect(guest.locator(`header a[href="${productPath('/apps')}"]`)).toHaveCount(0)
     expect((await guest.goto(product + productPath('/apps/numismatics')))?.status()).toBe(404)
+
+    const financeTab = await guestContext.newPage()
+    try {
+      // Exercise the common session boundary without the legacy journal signal.
+      await financeTab.addInitScript(() => {
+        Object.defineProperty(window, 'BroadcastChannel', { value: undefined })
+      })
+      await financeTab.goto(product + productPath('/apps/finance'))
+      const journal = financeTab.getByRole('heading', {
+        name: messages.financePreview.operations,
+        exact: true,
+      })
+      await expect(journal).toBeVisible()
+      await guest.goto(product + productPath('/apps/finance'))
+      await signOutViaUi(guest)
+      await expect(journal).toBeHidden()
+      await expect(financeTab).toHaveURL(/\/login(?:\?|$)/)
+      resetBrowserProbeDomainBudget()
+      await signIn(guest, product, guestEmail)
+    } finally {
+      await financeTab.close()
+    }
 
     // The second member is fixture data for a separate unsaved form.
     guardedSql(

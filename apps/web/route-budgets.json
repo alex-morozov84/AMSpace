@@ -3,7 +3,7 @@
   "routes": {
     "app:/": 1183256,
     "app:/_not-found": "report-only",
-    "app:/account/security": 1210192,
+    "app:/account/security": 1276691,
     "app:/apps": 1183256,
     "app:/apps/[app]": 1183256,
     "app:/auth/callback": 933872,
