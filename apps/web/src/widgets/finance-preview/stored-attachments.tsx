@@ -16,7 +16,6 @@ import { toast } from '@/shared/ui/toast'
 import { attachmentQueryKey, deleteAttachment, listAttachments } from './attachments-api'
 import { financeKey } from './journal-api'
 import { StoredAttachmentCard } from './stored-attachment-card'
-import { useCloseRequest } from './use-close-request'
 
 export function StoredAttachments({
   owner,
@@ -57,9 +56,6 @@ export function StoredAttachments({
       setConfirm(undefined)
       toast.add({ type: 'success', title: t('attachmentRemoved') })
     },
-  })
-  useCloseRequest(Boolean(confirm) && 'stored-file-confirmation', () => {
-    if (!remove.isPending) setConfirm(undefined)
   })
   if (!query.data && !query.isError) return <Skeleton className="size-12" aria-hidden="true" />
   return (

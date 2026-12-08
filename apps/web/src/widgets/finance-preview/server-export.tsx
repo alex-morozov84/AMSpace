@@ -20,7 +20,6 @@ import { type Filters, periodText } from './filters'
 import { asJournalRow, listOperations } from './journal-api'
 import { type Account, type Operation, type Trip, tripLabel } from './model'
 import { asOperationFilters } from './server-filters'
-import { useCloseRequest } from './use-close-request'
 
 const formats = [
   { value: 'csv', label: 'CSV' },
@@ -54,7 +53,6 @@ async function exportRows(
 }
 
 export function ServerExport({ owner, filters, accounts, trips, totals, close }: Props) {
-  useCloseRequest('export', close)
   const t = useTranslations('financePreview')
   const locale = useLocale()
   const request = useRef<AbortController | null>(null)

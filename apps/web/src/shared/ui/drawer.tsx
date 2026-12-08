@@ -4,18 +4,34 @@ import type { ReactNode } from 'react'
 import { Drawer as DrawerPrimitive } from '@base-ui/react/drawer'
 import { XIcon } from 'lucide-react'
 
+import {
+  AndroidBackPopupRoot,
+  useAndroidBackPopup,
+  useAndroidBackPopupRoot,
+} from './android-back-popup'
 import { Button } from './button'
 
-const Drawer = DrawerPrimitive.Root
+function Drawer<Payload>({ actionsRef, ...props }: DrawerPrimitive.Root.Props<Payload>) {
+  const layer = useAndroidBackPopupRoot(actionsRef)
+  return (
+    <AndroidBackPopupRoot value={layer}>
+      <DrawerPrimitive.Root<Payload> {...props} actionsRef={layer.actions} />
+    </AndroidBackPopupRoot>
+  )
+}
 const DrawerTrigger = DrawerPrimitive.Trigger
 const DrawerTitle = DrawerPrimitive.Title
 
 function DrawerContent({ children, closeLabel }: { children: ReactNode; closeLabel: string }) {
+  const render = useAndroidBackPopup(undefined, true)
   return (
     <DrawerPrimitive.Portal>
       <DrawerPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/30 transition-opacity data-starting-style:opacity-0 data-ending-style:opacity-0" />
       <DrawerPrimitive.Viewport className="fixed inset-0 z-50 flex items-end justify-center">
-        <DrawerPrimitive.Popup className="relative w-full transform-[translateY(var(--drawer-swipe-movement-y))] rounded-t-xl border border-border bg-popover text-popover-foreground transition-transform duration-200 data-swiping:transition-none data-starting-style:transform-[translateY(100%)] data-ending-style:transform-[translateY(100%)] motion-reduce:transition-none">
+        <DrawerPrimitive.Popup
+          render={render}
+          className="relative w-full transform-[translateY(var(--drawer-swipe-movement-y))] rounded-t-xl border border-border bg-popover text-popover-foreground transition-transform duration-200 data-swiping:transition-none data-starting-style:transform-[translateY(100%)] data-ending-style:transform-[translateY(100%)] motion-reduce:transition-none"
+        >
           <div
             aria-hidden="true"
             data-slot="drawer-handle"

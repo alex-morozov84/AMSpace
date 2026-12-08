@@ -6,8 +6,23 @@ import { AlertDialog as AlertDialogPrimitive } from '@base-ui/react/alert-dialog
 import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/button'
 
-function AlertDialog({ ...props }: AlertDialogPrimitive.Root.Props) {
-  return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
+import {
+  AndroidBackPopupRoot,
+  useAndroidBackPopup,
+  useAndroidBackPopupRoot,
+} from './android-back-popup'
+
+function AlertDialog<Payload>({ actionsRef, ...props }: AlertDialogPrimitive.Root.Props<Payload>) {
+  const layer = useAndroidBackPopupRoot(actionsRef)
+  return (
+    <AndroidBackPopupRoot value={layer}>
+      <AlertDialogPrimitive.Root<Payload>
+        data-slot="alert-dialog"
+        {...props}
+        actionsRef={layer.actions}
+      />
+    </AndroidBackPopupRoot>
+  )
 }
 
 function AlertDialogTrigger({ ...props }: AlertDialogPrimitive.Trigger.Props) {
@@ -35,15 +50,18 @@ function AlertDialogContent({
   className,
   size = 'default',
   backdrop,
+  render,
   ...props
 }: AlertDialogPrimitive.Popup.Props & {
   size?: 'default' | 'sm'
   backdrop?: Pick<AlertDialogPrimitive.Backdrop.Props, 'forceRender'>
 }) {
+  const renderPopup = useAndroidBackPopup(render)
   return (
     <AlertDialogPortal>
       <AlertDialogOverlay {...backdrop} />
       <AlertDialogPrimitive.Popup
+        render={renderPopup}
         data-slot="alert-dialog-content"
         data-size={size}
         className={cn(

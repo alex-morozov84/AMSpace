@@ -5,7 +5,8 @@ import { expect, type Page, test } from '@playwright/test'
 
 import { emailMessages } from '../../../api/src/infrastructure/email/messages'
 import { directApi } from '../real-stack/credential-containment.helpers'
-import { postBrowserCredentials } from '../real-stack/helpers'
+import { postBrowserCredentials, signOutViaUi } from '../real-stack/helpers'
+import { androidClose, installAndroidCloseProbe } from '../shared/android-close-request'
 import { messages, messagesForLocale, productPath } from '../shared/product-settings'
 import { activeTarget, guardedSql } from '../support/managed-target.mjs'
 import { resetBrowserProbeDomainBudget } from '../support/mfa-domain-fixture.mjs'
@@ -243,6 +244,59 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
     ).toBeVisible()
     await expect(guest.locator(`header a[href="${productPath('/apps')}"]`)).toHaveCount(0)
     expect((await guest.goto(product + productPath('/apps/numismatics')))?.status()).toBe(404)
+
+    const financeTab = await guestContext.newPage()
+    try {
+      await installAndroidCloseProbe(financeTab)
+      // Exercise the common session boundary without the legacy journal signal.
+      await financeTab.addInitScript(() => {
+        Object.defineProperty(window, 'BroadcastChannel', { value: undefined })
+      })
+      await financeTab.goto(product + productPath('/apps/finance'))
+      const journal = financeTab.getByRole('heading', {
+        name: messages.financePreview.operations,
+        exact: true,
+      })
+      await expect(journal).toBeVisible()
+      await financeTab.getByRole('button', { name: messages.financePreview.addOperation }).click()
+      const editor = financeTab.getByRole('dialog')
+      await expect(editor).toBeVisible()
+      const amount = editor.getByLabel(messages.financePreview.amount, { exact: true })
+      await amount.fill('12.34')
+      const filename = 'draft-receipt.pdf'
+      await editor.getByLabel(messages.financePreview.chooseFiles, { exact: true }).setInputFiles({
+        name: filename,
+        mimeType: 'application/pdf',
+        buffer: Buffer.from('%PDF-1.4'),
+      })
+      const removeFile = messages.financePreview.removeFile.replace('{name}', filename)
+      await editor.getByRole('button', { name: removeFile, exact: true }).click()
+      const confirmation = financeTab.getByRole('alertdialog')
+      await expect(confirmation).toBeVisible()
+      await androidClose(financeTab)
+      await expect(confirmation).toBeHidden()
+      await expect(amount).toHaveValue('12.34')
+      await expect(editor.getByRole('button', { name: removeFile, exact: true })).toBeVisible()
+      await androidClose(financeTab)
+      await expect(editor).toBeHidden()
+      await expect(journal).toBeVisible()
+      await guest.goto(product + productPath('/apps/finance'))
+      resetBrowserProbeDomainBudget()
+      const logoutResponse = guest.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === '/api/auth/logout' &&
+          response.request().method() === 'POST'
+      )
+      await signOutViaUi(guest)
+      expect((await logoutResponse).ok(), 'The server must confirm sign-out').toBe(true)
+      await expect(guest).toHaveURL(/\/login(?:\?|$)/)
+      await expect(journal).toBeHidden()
+      await expect(financeTab).toHaveURL(/\/login(?:\?|$)/)
+      resetBrowserProbeDomainBudget()
+      await signIn(guest, product, guestEmail)
+    } finally {
+      await financeTab.close()
+    }
 
     // The second member is fixture data for a separate unsaved form.
     guardedSql(

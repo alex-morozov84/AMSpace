@@ -29,7 +29,6 @@ import {
 } from '@/shared/ui/dialog'
 import { Skeleton } from '@/shared/ui/skeleton'
 
-import { useCloseRequest } from './use-close-request'
 import { usePrivateAttachmentUrl } from './use-private-attachment-url'
 
 const AttachmentPhoto = dynamic(
@@ -128,7 +127,6 @@ export function StoredAttachmentViewer({
     }
     setOpen(next)
   }
-  useCloseRequest(open && 'attachment-preview', () => changeOpen(false))
   const details = attachmentDetails(file, locale, t)
   return (
     <Dialog open={open} onOpenChange={changeOpen}>

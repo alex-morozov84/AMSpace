@@ -12,6 +12,26 @@ versions they name. For current source-update instructions, see
 
 ## [Unreleased]
 
+## [0.13.4] - 2026-12-07
+
+### Changed
+
+- Use TypeScript 7 for the full web type check.
+- Update Storybook to 11.0.2 and refresh the Node.js 24 Alpine web image.
+
+### Fixed
+
+- Improve text contrast when a destructive menu item receives focus.
+- Update Next.js to 16.5.0 and use the upstream route fragment fix.
+- Managed Wi-Fi portal previews survive terminal closure and can recover the
+  same URL and data after an interrupted process.
+- Managed stand source copies remain readable to the migrator under `umask 077`.
+- Android Back in supported browsers closes the top open shared popup across
+  the portal, product administration, and Console. Screens using the updated
+  shared components get this behavior automatically.
+- Open portal tabs hide previous account data after the standard password form
+  confirms sign-in or the account menu confirms sign-out in another tab.
+
 ## [0.13.3] - 2026-12-04
 
 ### Updating an existing fork
@@ -3075,6 +3095,8 @@ production-readiness work and the platform foundation built so far.
 ---
 
 [unreleased]: https://github.com/alex-morozov84/AMCore/compare/v0.13.3...HEAD
+[Unreleased]: https://github.com/alex-morozov84/AMCore/compare/v0.13.4...HEAD
+[0.13.4]: https://github.com/alex-morozov84/AMCore/compare/v0.13.3...v0.13.4
 [0.13.3]: https://github.com/alex-morozov84/AMCore/compare/v0.13.2...v0.13.3
 [0.13.2]: https://github.com/alex-morozov84/AMCore/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/alex-morozov84/AMCore/compare/v0.13.0...v0.13.1
