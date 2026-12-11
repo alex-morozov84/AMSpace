@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { SlidersHorizontal } from 'lucide-react'
 
+import type { QueryOwner } from '@/shared/api/query-session'
 import { Button } from '@/shared/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover'
 
@@ -16,12 +17,16 @@ import {
   type Trip,
   tripLabel,
 } from './model'
+import { TagFilter } from './tag-filter'
+
 export type Filters = {
   period: string
   interval: Interval
   customRange?: Interval
   kind: string
   categories: string[]
+  query?: string
+  tags?: string[]
   trips: string
   account: string
 }
@@ -72,6 +77,7 @@ export function FilterBar({
   change,
   report,
   availableCategories,
+  tagOwner,
   currentMonth,
   trips,
   presentation = 'inline',
@@ -82,6 +88,7 @@ export function FilterBar({
   change: (value: Filters) => void
   report?: boolean
   availableCategories?: string[]
+  tagOwner?: QueryOwner
   currentMonth?: string
   trips?: Trip[]
   presentation?: 'inline' | 'period' | 'panel'
@@ -94,6 +101,7 @@ export function FilterBar({
     value.period !== 'today',
     value.kind,
     value.categories.length,
+    value.tags?.length,
     value.trips,
     value.account,
   ].filter(Boolean).length
@@ -221,6 +229,13 @@ export function FilterBar({
               label: name === 'needsReview' ? t('needsReview') : name,
             }))}
           />
+          {tagOwner && (
+            <TagFilter
+              owner={tagOwner}
+              values={value.tags ?? []}
+              change={(tags) => change({ ...value, tags })}
+            />
+          )}
           <FieldSelect
             label={t('trips')}
             value={value.trips}

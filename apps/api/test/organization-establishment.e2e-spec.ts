@@ -307,6 +307,136 @@ describe('Organization establishment (e2e)', () => {
     await add(guestToken).expect(404)
     await list(guestToken).expect(200, { items: [], next: null })
 
+    {
+      const tagged = {
+        ...input,
+        id: randomUUID(),
+        category: 'Cafe',
+        needsReview: false,
+        tags: [{ name: 'Family' }, { name: 'Gifts' }],
+      }
+      const saved = await add(guestToken, tagged).expect(201)
+      await add(guestToken, tagged).expect(201, saved.body)
+      const [family, gifts] = saved.body.tags as { id: string; name: string }[]
+      const legacy = await list(guestToken).expect(200)
+      expect(legacy.body.items[0].id).toBe(tagged.id)
+      expect(legacy.body.items[0]).not.toHaveProperty('tags')
+      const listWithTags = () =>
+        http()
+          .get(operations + '?includeTags=true')
+          .auth(guestToken, { type: 'bearer' })
+      expect((await listWithTags().expect(200)).body.items[0].tags).toHaveLength(2)
+      const { id: taggedId, tags: _originalTags, ...taggedFields } = tagged
+      const updateWithoutChangingTags = (query = '') =>
+        http()
+          .patch(operations + '/' + taggedId + query)
+          .auth(guestToken, { type: 'bearer' })
+          .send(taggedFields)
+          .expect(200)
+      expect((await updateWithoutChangingTags()).body).not.toHaveProperty('tags')
+      expect((await updateWithoutChangingTags('?includeTags=true')).body.tags).toEqual(
+        saved.body.tags
+      )
+      const query = '?tag=' + family!.id + '&tag=' + gifts!.id
+      const filtered = await http()
+        .get(operations + '/totals' + query)
+        .auth(guestToken, { type: 'bearer' })
+        .expect(200)
+      expect(filtered.body).toEqual({ income: '0', expense: '1234', count: 1 })
+      const report = await http()
+        .get(operations + '/monthly-report' + query)
+        .auth(guestToken, { type: 'bearer' })
+        .expect(200)
+      expect(report.body.tagBreakdown).toEqual([{ category: 'Cafe', expense: '1234' }])
+      const match = await http()
+        .get(operations + '/totals' + query + '&query=caFE')
+        .auth(guestToken, { type: 'bearer' })
+        .expect(200)
+      expect(match.body.count).toBe(1)
+      const miss = await http()
+        .get(operations + '/totals' + query + '&query=missing')
+        .auth(guestToken, { type: 'bearer' })
+        .expect(200)
+      expect(miss.body.count).toBe(0)
+      const tagPath = '/finance/tags/' + family!.id
+      await http()
+        .patch(tagPath)
+        .auth(token, { type: 'bearer' })
+        .send({ name: 'Private' })
+        .expect(404)
+      await http()
+        .patch(tagPath)
+        .auth(guestToken, { type: 'bearer' })
+        .send({ name: 'Daughter' })
+        .expect(200)
+      await http().delete(tagPath).auth(guestToken, { type: 'bearer' }).expect(204)
+      await http()
+        .patch('/finance/tags/' + gifts!.id)
+        .auth(guestToken, { type: 'bearer' })
+        .send({ name: 'Алёна' })
+        .expect(200)
+      const found = await http()
+        .get('/finance/tags?query=' + encodeURIComponent('алена'))
+        .auth(guestToken, { type: 'bearer' })
+        .expect(200)
+      expect(found.body.items).toEqual([{ id: gifts!.id, name: 'Алёна' }])
+      const queued = { ...tagged, id: randomUUID(), tags: [{ id: family!.id }, { id: gifts!.id }] }
+      const synced = await add(guestToken, queued).expect(201)
+      expect(synced.body.tags).toEqual([{ id: gifts!.id, name: 'Алёна' }])
+      const attachmentId = randomUUID()
+      const photo = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADUlEQVQI12NgYGBgAAAABQABXvMqOgAAAABJRU5ErkJggg==',
+        'base64'
+      )
+      const upload = () =>
+        http()
+          .put(operations + '/' + queued.id + '/attachments/' + attachmentId)
+          .auth(guestToken, { type: 'bearer' })
+          .attach('file', photo, { filename: 'receipt.png', contentType: 'image/png' })
+      await upload().expect(200)
+      await add(guestToken, queued).expect(201, synced.body)
+      await upload().expect(200)
+      const afterSync = await listWithTags().expect(200)
+      const syncedRows = afterSync.body.items.filter((row: { id: string }) => row.id === queued.id)
+      expect(syncedRows).toHaveLength(1)
+      expect(syncedRows[0].attachments.map(({ id }: { id: string }) => id)).toEqual([attachmentId])
+      await http()
+        .delete(operations + '/' + queued.id)
+        .auth(guestToken, { type: 'bearer' })
+        .expect(204)
+      const remaining = await listWithTags().expect(200)
+      expect(remaining.body.items[0].tags).toEqual([{ id: gifts!.id, name: 'Алёна' }])
+      const seededTags = Array.from({ length: 65 }, (_, i) => {
+        const name = 'Ёж ' + String(i).padStart(2, '0')
+        return { ownerId: guestId, name, nameKey: name.toLowerCase() }
+      })
+      await db.financeTag.createMany({ data: seededTags })
+      const seen = new Set<string>()
+      let after: string | undefined
+      for (const count of [30, 30, 5]) {
+        const args = new URLSearchParams({ query: 'еж' })
+        if (after) args.set('after', after)
+        const page = await http()
+          .get('/finance/tags?' + args)
+          .auth(guestToken, { type: 'bearer' })
+          .expect(200)
+        expect(page.body.items).toHaveLength(count)
+        for (const item of page.body.items) seen.add(item.id)
+        after = page.body.next
+      }
+      expect(after).toBeUndefined()
+      expect(seen.size).toBe(65)
+      await http()
+        .get('/finance/tags?id=' + gifts!.id)
+        .auth(guestToken, { type: 'bearer' })
+        .expect(200, { items: [{ id: gifts!.id, name: 'Алёна' }] })
+
+      await http()
+        .delete(operations + '/' + tagged.id)
+        .auth(guestToken, { type: 'bearer' })
+        .expect(204)
+    }
+
     const balances = '/finance/balances'
     const account = { id: randomUUID(), name: 'Cash', archived: false, groupId: null }
     const foreign = { id: randomUUID(), name: 'Savings', archived: false, groupId: null }
@@ -589,6 +719,167 @@ describe('Organization establishment (e2e)', () => {
       ])
     )
     await http().get(catalog).auth(token, { type: 'bearer' }).expect(200, { items: [] })
+
+    {
+      const catalogRequest = (method: 'get' | 'patch' | 'put' | 'delete', route: string) =>
+        http()
+          [method](catalog + route)
+          .auth(guestToken, { type: 'bearer' })
+      const foundCategory = await catalogRequest('get', '/entries?kind=expense&query=g').expect(200)
+      const categoryId = foundCategory.body.items[0].id as string
+      expect(foundCategory.body.items).toMatchObject([{ name: 'Groceries', favorite: true }])
+      const foundPlace = await catalogRequest(
+        'get',
+        '/entries?kind=merchant&links=linked&relatedTo=' + categoryId
+      ).expect(200)
+      const placeId = foundPlace.body.items[0].id as string
+      expect(foundPlace.body.items).toMatchObject([
+        { name: 'Market', linked: true, favorite: true },
+      ])
+      const raceTarget = await db.financeCatalogChoice.create({
+        data: { ownerId: guestId, group: 'expense', nameKey: 'merge-race', value: 'Merge-race' },
+      })
+      const renameRoute = catalog + '/rename'
+      const command = { group: 'expense', from: 'Groceries', to: raceTarget.value }
+      const preview = await http()
+        .post(renameRoute + '/preview')
+        .auth(guestToken, { type: 'bearer' })
+        .send(command)
+        .expect(200)
+      expect(preview.body).not.toHaveProperty('destinationGroup')
+      const groupId = randomUUID()
+      await catalogRequest('put', '/groups').send({ id: groupId, name: 'Shopping' }).expect(200)
+      await catalogRequest('patch', '/entries').send({ id: raceTarget.id, groupId }).expect(204)
+      await http()
+        .put(renameRoute)
+        .auth(guestToken, { type: 'bearer' })
+        .send({ ...command, expected: preview.body })
+        .expect(409)
+      await catalogRequest('patch', '/entries')
+        .send({ id: raceTarget.id, groupId: null })
+        .expect(204)
+
+      await catalogRequest('patch', '/entries').send({ id: categoryId, groupId }).expect(204)
+      const grouped = await catalogRequest('get', '/entries?kind=expense&query=shopping').expect(
+        200
+      )
+      expect(grouped.body.items).toMatchObject([{ id: categoryId, groupId }])
+      await catalogRequest('delete', '/groups?id=' + groupId).expect(204)
+      const ungrouped = await catalogRequest('get', '/entries?kind=expense&query=groceries').expect(
+        200
+      )
+      expect(ungrouped.body.items).toMatchObject([{ id: categoryId, groupId: null }])
+      const link = { categoryId, placeId, linked: true, favorite: true }
+      await catalogRequest('put', '/links')
+        .send({ ...link, linked: false, favorite: false })
+        .expect(204)
+      const linkedEntries = () =>
+        catalogRequest(
+          'get',
+          '/entries?kind=expense&links=linked&query=groceries&relatedTo=' + placeId
+        )
+      await linkedEntries().expect(200, { items: [], next: null })
+      const journalBefore = await list(guestToken).expect(200)
+      const savedExpense = journalBefore.body.items.find(
+        (row: { category?: string; merchant?: string }) =>
+          row.category === 'Groceries' && row.merchant === 'Market'
+      )
+      await http()
+        .patch(operations + '/' + savedExpense.id)
+        .auth(guestToken, { type: 'bearer' })
+        .send({
+          ...fields,
+          category: 'Groceries',
+          merchant: 'Market',
+        })
+        .expect(200)
+      await linkedEntries().expect(200, { items: [], next: null })
+      await catalogRequest('put', '/links').send(link).expect(204)
+      await catalogRequest('patch', '/entries').send({ id: placeId, archived: true }).expect(204)
+      await catalogRequest('get', '/entries?kind=merchant&query=market').expect(200, {
+        items: [],
+        next: null,
+      })
+      const archivedPlaces = await catalogRequest(
+        'get',
+        '/entries?kind=merchant&query=market&archived=true'
+      ).expect(200)
+      expect(archivedPlaces.body.items).toMatchObject([{ id: placeId, archived: true }])
+      await catalogRequest('patch', '/entries').send({ id: placeId, archived: false }).expect(204)
+      const seeded = Array.from({ length: 65 }, (_, i) => 'Ёмкость ' + String(i).padStart(2, '0'))
+      await db.financeCatalogChoice.createMany({
+        data: seeded.flatMap((value) => [
+          { ownerId: guestId, group: 'merchant' as const, nameKey: value.toLowerCase(), value },
+          { ownerId: guestId, group: 'expense' as const, nameKey: value.toLowerCase(), value },
+          {
+            ownerId: guestId,
+            group: 'merchant' as const,
+            nameKey: value.toLowerCase(),
+            value,
+            category: 'Groceries',
+            categoryKey: 'groceries',
+          },
+        ]),
+      })
+      for (const [kind, related, mode] of [
+        ['merchant', categoryId, 'linked'],
+        ['expense', placeId, 'available'],
+      ]) {
+        const ids = new Set<string>()
+        let after: string | null = null
+        for (const count of [30, 30, 5]) {
+          const params = new URLSearchParams({
+            kind: kind!,
+            relatedTo: related!,
+            links: mode!,
+            query: 'емкость',
+          })
+          if (after) params.set('after', after)
+          const page = await catalogRequest('get', '/entries?' + params).expect(200)
+          const items = page.body.items as { id: string; linked: boolean }[]
+          expect(items).toHaveLength(count)
+          expect(items.every(({ linked }) => linked === (mode === 'linked'))).toBe(true)
+          items.forEach(({ id }) => ids.add(id))
+          after = page.body.next
+        }
+        expect(ids.size).toBe(65)
+        expect(after).toBeNull()
+      }
+      const quick = await catalogRequest(
+        'get',
+        '/entries?kind=merchant&quick=true&links=linked&relatedCategory=Groceries'
+      ).expect(200)
+      expect(quick.body.items).toHaveLength(30)
+      expect(quick.body.items[0].name).toBe('Market')
+      expect(quick.body.next).toBeNull()
+      await db.financeCatalogChoice.deleteMany({
+        where: { ownerId: guestId, value: { in: seeded } },
+      })
+    }
+
+    {
+      const explicit = {
+        ...input,
+        id: randomUUID(),
+        category: 'Repair',
+        merchant: 'Hardware',
+        catalogCategory: true,
+        catalogMerchant: true,
+        needsReview: false,
+      }
+      const linkedPlace = {
+        group: 'merchant',
+        value: 'Hardware',
+        category: 'Repair',
+        favorite: false,
+      }
+      const entries = async () =>
+        (await http().get(catalog).auth(guestToken, { type: 'bearer' }).expect(200)).body.items
+      await add(guestToken, { ...explicit, attachMerchant: false }).expect(201)
+      expect(await entries()).not.toContainEqual(linkedPlace)
+      await add(guestToken, { ...explicit, id: randomUUID(), attachMerchant: true }).expect(201)
+      expect(await entries()).toContainEqual(linkedPlace)
+    }
 
     const previewRename = (credential: string, value: object) =>
       http()

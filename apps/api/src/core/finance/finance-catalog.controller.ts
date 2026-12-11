@@ -53,6 +53,10 @@ export class FinanceCatalogController {
   @RequestContextPolicy({ kind: 'personal' })
   @Header('Cache-Control', 'private, no-store')
   @ApiOperation({ summary: 'Set a personal favorite, optionally within an expense category' })
+  @ApiResponse({
+    status: 409,
+    description: 'Catalog entry is archived or the category link was removed',
+  })
   @SchemaResponse({ type: FinanceCatalogChoiceDto, status: 200 })
   favorite(
     @CurrentUser('sub') ownerId: string,

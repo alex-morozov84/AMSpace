@@ -44,13 +44,27 @@ async function renamePlan(
   const condition = Prisma.sql`"ownerId" = ${ownerId} AND lower(normalize(${field})) = ${fromKey} ${kind}`
   const [count] = await db.$queryRaw<{ count: number }[]>`
     SELECT count(*)::int AS count FROM "finance"."operations" WHERE ${condition}`
+  const destinationGroupId = target ? target.groupId : source.groupId
+  const destinationGroup = destinationGroupId
+    ? ((
+        await db.financeCategoryGroup.findUnique({
+          where: { ownerId_id: { ownerId, id: destinationGroupId } },
+          select: { name: true },
+        })
+      )?.name ?? null)
+    : null
   return {
     source,
     fromKey,
     toKey,
     field,
     condition,
-    impact: { operations: count!.count, destination: target?.value ?? to, merge: Boolean(target) },
+    impact: {
+      operations: count!.count,
+      destination: target?.value ?? to,
+      merge: Boolean(target),
+      destinationGroup: destinationGroup ?? undefined,
+    },
   }
 }
 
@@ -72,7 +86,8 @@ export async function applyCatalogRename(
   if (
     impact.operations !== input.expected.operations ||
     impact.destination !== input.expected.destination ||
-    impact.merge !== input.expected.merge
+    impact.merge !== input.expected.merge ||
+    (impact.destinationGroup ?? null) !== (input.expected.destinationGroup ?? null)
   ) {
     throw new ConflictException('Finance catalog changed')
   }
@@ -98,17 +113,28 @@ export async function applyCatalogRename(
       nameKey: entry.nameKey,
     }
     const nextKey = { ...key, categoryKey: next.categoryKey, nameKey: next.nameKey }
-    await db.financeCatalogChoice.upsert({
-      where: { ownerId_group_categoryKey_nameKey: nextKey },
-      create: next,
-      update: {
-        value: next.value,
-        category: next.category,
-        favorite: entry.favorite || undefined,
-      },
+    const changes = {
+      nameKey: next.nameKey,
+      categoryKey: next.categoryKey,
+      value: next.value,
+      category: next.category,
+    }
+    const original = { ownerId_group_categoryKey_nameKey: key }
+    if (fromKey === toKey) {
+      await db.financeCatalogChoice.update({ where: original, data: changes })
+      continue
+    }
+    const destination = { ownerId_group_categoryKey_nameKey: nextKey }
+    const target = await db.financeCatalogChoice.findUnique({ where: destination })
+    if (!target) {
+      await db.financeCatalogChoice.update({ where: original, data: changes })
+      continue
+    }
+    await db.financeCatalogChoice.update({
+      where: destination,
+      data: { favorite: !target.unlinked && !entry.unlinked && entry.favorite ? true : undefined },
     })
-    if (fromKey !== toKey)
-      await db.financeCatalogChoice.delete({ where: { ownerId_group_categoryKey_nameKey: key } })
+    await db.financeCatalogChoice.delete({ where: original })
   }
   return impact
 }

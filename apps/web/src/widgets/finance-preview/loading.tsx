@@ -114,7 +114,10 @@ export function FinanceLoading() {
     <div className="max-sm:-mx-2">
       <section className="space-y-4 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:pb-20">
         <Tabs value={panel} className="gap-4">
-          <FinanceNavigation />
+          <FinanceNavigation panel={panel} />
+          <TabsContent value="catalogPrototype" aria-busy="true">
+            <Skeleton className="mx-auto h-64 w-full max-w-3xl" />
+          </TabsContent>
           <TabsContent value="operations" className="space-y-4" aria-busy="true">
             <MetricsSkeleton />
             <Card className={journalCard}>

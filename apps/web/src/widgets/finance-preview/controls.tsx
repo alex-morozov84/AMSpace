@@ -1,9 +1,16 @@
 import { useId, useState } from 'react'
 import { useTranslations } from 'next-intl'
-import { financeCatalogChoiceSchema, financeCatalogNameKey } from '@amcore/shared'
-import { StarIcon } from 'lucide-react'
+import {
+  financeCatalogChoiceSchema,
+  financeCatalogNameKey,
+  financeCatalogSearchKey,
+} from '@amcore/shared'
+import { PencilIcon, StarIcon } from 'lucide-react'
 
+import type { QueryOwner } from '@/shared/api/query-session'
+import { useDebouncedValue } from '@/shared/lib/use-debounced-value'
 import { cn } from '@/shared/lib/utils'
+import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
 import {
@@ -17,6 +24,7 @@ import {
 import { Label } from '@/shared/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/shared/ui/select'
 
+import { useCatalogEntries } from './catalog-resource'
 import type { Choice } from './model'
 
 export type Option = { value: string; label: string }
@@ -60,22 +68,35 @@ export function FieldSelect({
 }
 
 export function MultiPicker({
+  title,
   items,
   values,
   change,
+  remote,
 }: {
+  title?: string
   items: Option[]
   values: string[]
   change: (values: string[]) => void
+  remote?: {
+    open: (open: boolean) => void
+    search: (value: string) => void
+    more?: () => void
+    busy: boolean
+    error: unknown
+  }
 }) {
   const t = useTranslations('financePreview')
-  const label = t('filterCategory')
+  const label = title ?? t('filterCategory')
   const id = useId()
   return (
     <div className="grid min-w-0 content-start gap-1.5">
       <Label htmlFor={id}>{label}</Label>
       <Combobox
         multiple
+        onOpenChange={remote?.open}
+        onInputValueChange={remote?.search}
+        filter={remote ? null : undefined}
         items={items.map((item) => item.value)}
         value={values}
         onValueChange={change}
@@ -93,6 +114,13 @@ export function MultiPicker({
               </ComboboxItem>
             )}
           </ComboboxList>
+          {remote?.busy && <p role="status">{t('tags.loading')}</p>}
+          {remote && <ApiErrorAlert error={remote.error} />}
+          {remote?.more && (
+            <Button variant="outline" disabled={remote.busy} onClick={remote.more}>
+              {t('loadMoreJournal')}
+            </Button>
+          )}
           <Button variant="outline" onClick={() => change([])}>
             {t('clear')}
           </Button>
@@ -131,9 +159,12 @@ export function ChoicePicker({
   preferred,
   favoriteLimit,
   toggleFavorite,
+  canFavorite,
   change,
+  choose,
   optional,
-  manage,
+  openCatalog,
+  serverSearch,
 }: {
   label: string
   items: string[]
@@ -141,16 +172,40 @@ export function ChoicePicker({
   favorites: string[]
   preferred?: string[]
   favoriteLimit?: number
-  toggleFavorite?: (value: string) => void
+  canFavorite?: (value: string) => boolean
+  toggleFavorite?: (value: string, favorite: boolean) => void
   change: (choice?: Choice) => void
+  choose?: (choice: Choice, linked?: boolean) => void
   optional?: boolean
-  manage?: () => void
+  openCatalog?: () => void
+  serverSearch?: {
+    owner: QueryOwner
+    kind: 'expense' | 'merchant' | 'income'
+    relatedCategory?: string
+  }
 }) {
   const t = useTranslations('financePreview')
   const id = useId()
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const search = financeCatalogNameKey(query.trim())
+  const debouncedSearch = useDebouncedValue(query.trim(), 250)
+  const resource = useCatalogEntries(
+    serverSearch?.owner,
+    {
+      kind: serverSearch?.kind ?? 'expense',
+      relatedCategory: serverSearch?.relatedCategory,
+      query: debouncedSearch,
+    },
+    Boolean(open && search && debouncedSearch)
+  )
+  const remote = serverSearch && query.trim() === debouncedSearch ? resource.data : undefined
+  const remoteEntries = remote?.pages.flatMap(({ items }) => items) ?? []
+  const isFavorite = (value: string) =>
+    remoteEntries.find(({ name }) => name === value)?.favorite ?? favorites.includes(value)
+  const fullSearch = Boolean(serverSearch && search)
+  const waiting = fullSearch && (resource.isFetching || query.trim() !== debouncedSearch)
+  const offline = fullSearch && resource.isPaused
   const ordered = [
     ...new Set([
       ...(preferred ? favorites : []),
@@ -158,7 +213,14 @@ export function ChoicePicker({
       ...(search || !preferred ? items : []),
     ]),
   ]
-  const matches = ordered.filter((item) => financeCatalogNameKey(item).includes(search))
+  const localMatches = ordered.filter((item) =>
+    financeCatalogSearchKey(item).includes(financeCatalogSearchKey(search))
+  )
+  const matches = remote
+    ? remoteEntries.map(({ name }) => name)
+    : fullSearch && !offline
+      ? []
+      : localMatches
   const resolved = resolveCatalogChoice(choice, items)
   const active =
     resolved && !resolved.mode && items.includes(resolved.value) ? resolved.value : null
@@ -177,7 +239,7 @@ export function ChoicePicker({
         value={active}
         inputValue={choice?.value ?? ''}
         openOnInputClick
-        open={open && (!search || matches.length > 0)}
+        open={open && (fullSearch || !search || matches.length > 0)}
         onOpenChange={(next) => {
           setOpen(next)
           if (!next) setQuery('')
@@ -188,7 +250,8 @@ export function ChoicePicker({
           change(value ? { value, mode: 'create' } : undefined)
         }}
         onValueChange={(value) => {
-          if (value) change({ value })
+          if (value)
+            (choose ?? change)({ value }, remoteEntries.find(({ name }) => name === value)?.linked)
         }}
       >
         <ComboboxInput
@@ -201,18 +264,42 @@ export function ChoicePicker({
           label={label}
           emptyCategory={Boolean(preferred && !search && matches.length === 0)}
           canClear={optional && Boolean(choice?.value)}
-          manage={
-            manage
+          openCatalog={
+            openCatalog
               ? () => {
                   setOpen(false)
                   setQuery('')
-                  manage()
+                  openCatalog()
                 }
               : undefined
           }
           matches={matches}
-          favorites={favorites}
+          feedback={
+            fullSearch &&
+            (resource.error ? (
+              <ApiErrorAlert error={resource.error} />
+            ) : (
+              <p className="px-2 py-1 text-sm text-muted-foreground" role="status">
+                {offline
+                  ? t('catalogPrototype.searchOffline')
+                  : waiting
+                    ? t('catalogPrototype.loading')
+                    : matches.length === 0
+                      ? t('noResults')
+                      : null}
+              </p>
+            ))
+          }
+          nextPage={
+            remote && resource.hasNextPage ? () => void resource.fetchNextPage() : undefined
+          }
+          loadingPage={resource.isFetchingNextPage}
+          isFavorite={isFavorite}
           toggleFavorite={toggleFavorite}
+          canFavorite={(value) =>
+            remoteEntries.find(({ name }) => name === value)?.linked ||
+            (canFavorite?.(value) ?? true)
+          }
           change={(next) => {
             change(next)
             setOpen(false)
@@ -252,7 +339,7 @@ export function ChoicePicker({
               )}
               variant={active === value ? 'selection' : 'outline'}
               aria-pressed={active === value}
-              onClick={() => change({ value })}
+              onClick={() => (choose ?? change)({ value })}
             >
               {value}
             </Button>
@@ -267,19 +354,27 @@ function ChoicePopup({
   label,
   emptyCategory,
   canClear,
-  manage,
+  openCatalog,
   matches,
-  favorites,
+  isFavorite,
   toggleFavorite,
+  canFavorite,
   change,
+  feedback,
+  nextPage,
+  loadingPage,
 }: {
   label: string
+  feedback?: React.ReactNode
+  nextPage?: () => void
+  loadingPage?: boolean
   emptyCategory: boolean
   canClear?: boolean
-  manage?: () => void
+  openCatalog?: () => void
   matches: string[]
-  favorites: string[]
-  toggleFavorite?: (value: string) => void
+  isFavorite: (value: string) => boolean
+  canFavorite?: (value: string) => boolean
+  toggleFavorite?: (value: string, favorite: boolean) => void
   change: (choice?: Choice) => void
 }) {
   const t = useTranslations('financePreview')
@@ -298,34 +393,48 @@ function ChoicePopup({
         </ComboboxList>
         <div className="grid">
           {toggleFavorite &&
-            matches.map((value) => (
-              <Button
-                key={value}
-                type="button"
-                size="icon"
-                variant="ghost"
-                className="size-9 max-sm:size-11"
-                aria-pressed={favorites.includes(value)}
-                aria-label={t('favorite', { name: value })}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => toggleFavorite(value)}
-              >
-                <StarIcon
-                  aria-hidden="true"
-                  fill={favorites.includes(value) ? 'currentColor' : 'none'}
-                />
-              </Button>
-            ))}
+            matches.map((value) =>
+              canFavorite && !canFavorite(value) ? (
+                <span key={value} className="size-9 max-sm:size-11" aria-hidden="true" />
+              ) : (
+                <Button
+                  key={value}
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-9 max-sm:size-11"
+                  aria-pressed={isFavorite(value)}
+                  aria-label={t('favorite', { name: value })}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => toggleFavorite(value, !isFavorite(value))}
+                >
+                  <StarIcon aria-hidden="true" fill={isFavorite(value) ? 'currentColor' : 'none'} />
+                </Button>
+              )
+            )}
         </div>
       </div>
+      {feedback}
+      {nextPage && (
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={loadingPage}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={nextPage}
+        >
+          {t('loadMoreJournal')}
+        </Button>
+      )}
       {canClear && (
         <Button type="button" variant="ghost" className="max-sm:min-h-11" onClick={() => change()}>
           {t('clear')}
         </Button>
       )}
-      {manage && (
-        <Button type="button" variant="ghost" className="max-sm:min-h-11" onClick={manage}>
-          {t('catalogManage')}
+      {openCatalog && (
+        <Button type="button" variant="outline" className="max-sm:min-h-11" onClick={openCatalog}>
+          <PencilIcon aria-hidden="true" />
+          {t('openCatalog')}
         </Button>
       )}
     </ComboboxContent>

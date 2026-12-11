@@ -1,27 +1,32 @@
-import { type ComponentProps, useState } from 'react'
+import { type ComponentProps, useId, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
-import { DownloadIcon, RotateCcwIcon, SlidersHorizontalIcon, XIcon } from 'lucide-react'
+import { DownloadIcon, HashIcon, RotateCcwIcon, SlidersHorizontalIcon, XIcon } from 'lucide-react'
 
 import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/button'
+import { DebouncedSearchField } from '@/shared/ui/debounced-search-field'
 import { Drawer, DrawerContent, DrawerTitle, DrawerTrigger } from '@/shared/ui/drawer'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/shared/ui/popover'
 
 import { FilterBar, type Filters } from './filters'
 import { tripLabel } from './model'
+import { useSelectedFinanceTags } from './tag-resource'
 
 type Props = Omit<ComponentProps<typeof FilterBar>, 'presentation' | 'availableCategories'> & {
   categories?: (kind: string) => string[]
   reset?: () => void
+  textSearch?: boolean
   download?: () => void
 }
 
-export function JournalToolbar({ categories, reset, download, ...fields }: Props) {
+export function JournalToolbar({ categories, reset, download, textSearch, ...fields }: Props) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
+  const searchId = useId()
   const { value, change, accounts, trips } = fields
+  const tags = useSelectedFinanceTags(fields.tagOwner, value.tags)
   const selectedTrip = trips?.find((trip) => trip.id === value.trips)
-  const chips = [
+  const chips: { label: string; remove: () => void; icon?: typeof HashIcon }[] = [
     ...(value.kind
       ? [
           {
@@ -34,6 +39,11 @@ export function JournalToolbar({ categories, reset, download, ...fields }: Props
       label: category === 'needsReview' ? t('needsReview') : category,
       remove: () =>
         change({ ...value, categories: value.categories.filter((item) => item !== category) }),
+    })),
+    ...(value.tags ?? []).map((id) => ({
+      icon: HashIcon,
+      label: tags.data?.find((tag) => tag.id === id)?.name ?? t('tags.label'),
+      remove: () => change({ ...value, tags: value.tags?.filter((item) => item !== id) }),
     })),
     ...(value.trips
       ? [
@@ -60,19 +70,34 @@ export function JournalToolbar({ categories, reset, download, ...fields }: Props
         ]
       : []),
   ]
-  const canReset = Boolean(reset) && (chips.length > 0 || value.period !== 'today')
+  const canReset = Boolean(reset) && (chips.length > 0 || value.query || value.period !== 'today')
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-2 sm:flex">
-      <h2 className="sr-only">{t('operations')}</h2>
+      <h2 className="sr-only">{t(fields.report ? 'reports' : 'operations')}</h2>
       <div
         className={cn('flex min-w-0 flex-1 flex-wrap items-start gap-2', canReset && 'row-span-2')}
       >
         <div className="w-full min-w-0 sm:w-auto" inert={!reset}>
           <FilterBar {...fields} presentation="period" />
         </div>
+        {textSearch && (
+          <div className="w-full min-w-0 sm:w-64 max-sm:[&_input]:min-h-11 max-sm:[&_button]:min-h-11">
+            <DebouncedSearchField
+              identity="finance-journal"
+              id={searchId}
+              label={t('searchOperations')}
+              placeholder={t('searchOperations')}
+              clearLabel={t('clear')}
+              maxLength={120}
+              page={1}
+              search={value.query ?? ''}
+              onCommit={(query) => change({ ...value, query })}
+            />
+          </div>
+        )}
         {chips.length > 0 && (
           <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:min-h-9">
-            {chips.map(({ label, remove }, index) => (
+            {chips.map(({ label, remove, icon: Icon }, index) => (
               <Button
                 key={index}
                 size="sm"
@@ -81,6 +106,7 @@ export function JournalToolbar({ categories, reset, download, ...fields }: Props
                 onClick={remove}
                 aria-label={t('removeFilter', { label })}
               >
+                {Icon && <Icon aria-hidden="true" className="size-3.5" />}
                 <span className="max-w-40 truncate">{label}</span>
                 <XIcon aria-hidden="true" />
               </Button>
@@ -108,17 +134,19 @@ export function JournalToolbar({ categories, reset, download, ...fields }: Props
           disabled={!reset}
         />
       </div>
-      <Button
-        size="icon"
-        variant="outline"
-        aria-label={t('downloadOperations')}
-        title={t('downloadOperations')}
-        disabled={!download}
-        onClick={download}
-        className="col-start-3 row-start-1 size-11 sm:size-9"
-      >
-        <DownloadIcon aria-hidden="true" />
-      </Button>
+      {!fields.report && (
+        <Button
+          size="icon"
+          variant="outline"
+          aria-label={t('downloadOperations')}
+          title={t('downloadOperations')}
+          disabled={!download}
+          onClick={download}
+          className="col-start-3 row-start-1 size-11 sm:size-9"
+        >
+          <DownloadIcon aria-hidden="true" />
+        </Button>
+      )}
     </div>
   )
 }

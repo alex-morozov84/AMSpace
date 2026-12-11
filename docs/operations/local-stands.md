@@ -638,10 +638,11 @@ return to quick entry, and save an expense. Reopen the trip to see that expense
 and its contribution to the total. Create a second trip with the same name and
 different dates to check that it has its own total.
 
-To check places, create an expense with a category and a place. Open a new
-expense and select the same category. Star the place in **Where** and check
-that it appears below the field. Change categories and search for the same
-place. The new category has its own favorites.
+To check places, choose an expense category and search for a place outside its
+quick list. Select the place, choose **Select and attach**, and save the expense.
+Open another expense with the same category. Check that the place appears in its
+quick list. Mark it as a favorite and check that it appears below the field.
+Change categories and search for the same place. Each category has its own favorites.
 
 To check offline finance entry, open **Finance** while online. Disable the
 connection, close the page, then reopen the portal on the same device. On a
@@ -650,6 +651,14 @@ sample PDF. Check that both appear in the form. Save the expense, close the
 page and reopen it offline. Restore the connection with the form closed.
 The app returns to Finance and sends the expense when the session is valid.
 Open the journal and check that it contains one expense with both original files.
+
+To check a tag deleted while an expense waits offline:
+
+1. On the phone, open the online expense form. Select an existing test tag and attach a photo.
+2. Disable the phone’s connections with the form open, then save the expense.
+3. On the computer, delete the same test tag from **Manage tags**.
+4. Reconnect the phone. Check that the journal has one expense with the original photo.
+   Check that the deleted tag is absent. If the journal reports failed sync, retry and check for duplicates.
 
 ## What an agent gives the reviewer
 

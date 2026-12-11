@@ -1,3 +1,4 @@
+import type { FinanceTag } from '@amcore/shared'
 import type { FinanceAttachmentInfo } from '@amcore/shared'
 
 import fixture from './fixture.json'
@@ -19,7 +20,10 @@ export type Operation = {
   instant?: string
   amount: number
   category?: Choice
+  tags?: FinanceTag[]
+  tagDraft?: { id?: string; name: string }[]
   merchant?: Choice
+  attachMerchant?: boolean
   description?: string
   account?: string
   trip?: string

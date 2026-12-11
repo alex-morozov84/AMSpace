@@ -261,7 +261,18 @@ const EXPECTED: Record<string, Expected> = {
   'put /finance/balances/snapshot': { status: '200', kind: 'json' },
   'post /finance/catalog/rename/preview': { status: '200', kind: 'json' },
   'put /finance/catalog/rename': { status: '200', kind: 'json' },
+  'get /finance/tags': { status: '200', kind: 'json' },
+  'patch /finance/tags/{id}': { status: '200', kind: 'json' },
+  'delete /finance/tags/{id}': { status: '204', kind: 'none' },
   'get /finance/catalog': { status: '200', kind: 'json' },
+  'get /finance/catalog/entries': { status: '200', kind: 'json' },
+  'get /finance/catalog/recent': { status: '200', kind: 'json' },
+  'get /finance/catalog/groups': { status: '200', kind: 'json' },
+  'put /finance/catalog/groups': { status: '200', kind: 'json' },
+  'delete /finance/catalog/groups': { status: '204', kind: 'none' },
+  'post /finance/catalog/entries': { status: '204', kind: 'none' },
+  'patch /finance/catalog/entries': { status: '204', kind: 'none' },
+  'put /finance/catalog/links': { status: '204', kind: 'none' },
   'put /finance/catalog/favorite': { status: '200', kind: 'json' },
   'get /finance/trips': { status: '200', kind: 'json' },
   'put /finance/trips': { status: '200', kind: 'json' },
@@ -1647,6 +1658,22 @@ describe('OpenAPI success surface (e2e)', () => {
     expect(document.paths['/auth/oauth/exchange']?.post?.security).toEqual([{ cookie: [] }])
     expect(document.paths['/auth/logout']?.post?.security).toEqual(
       expect.arrayContaining([{ cookie: [] }, {}])
+    )
+  })
+
+  it('documents the conflict response when saving an unavailable catalog favorite', () => {
+    expect(document.paths['/finance/catalog/favorite']?.put?.responses?.['409']).toBeDefined()
+  })
+
+  it('documents opt-in tags on finance operation rows', () => {
+    const operation = document.paths['/finance/operations']?.get
+    expect(operation?.parameters).toContainEqual(
+      expect.objectContaining({
+        in: 'query',
+        name: 'includeTags',
+        required: false,
+        schema: expect.objectContaining({ enum: ['true'] }),
+      })
     )
   })
 

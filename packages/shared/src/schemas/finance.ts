@@ -13,6 +13,25 @@ export const financeReceiptLinkSchema = z
     })
   )
 
+const financeTagName = z.string().trim().min(1).max(80)
+export const financeTagSchema = z.strictObject({ id: z.uuid(), name: financeTagName })
+export const financeTagsSchema = z.strictObject({
+  items: z.array(financeTagSchema),
+  next: z.uuid().optional(),
+  exact: z.boolean().optional(),
+})
+export const financeTagSearchSchema = z.strictObject({
+  query: z.string().trim().max(80).optional(),
+  after: z.uuid().optional(),
+  id: z.union([z.uuid(), z.array(z.uuid()).min(1).max(20)]).optional(),
+})
+export const financeTagSelectionSchema = z.union([
+  z.strictObject({ id: z.uuid() }),
+  z.strictObject({ name: financeTagName }),
+])
+export type FinanceTag = z.infer<typeof financeTagSchema>
+export type FinanceTagSelection = z.infer<typeof financeTagSelectionSchema>
+
 export const financeOperationInputSchema = z.strictObject({
   kind: z.enum(['expense', 'income']),
   occurredAt: z.iso.datetime({ offset: true, precision: 3 }),
@@ -26,7 +45,9 @@ export const financeOperationInputSchema = z.strictObject({
   tripId: z.uuid().nullable().optional(),
   accountId: z.uuid().nullable().optional(),
   receiptLinks: z.array(financeReceiptLinkSchema).max(10).optional(),
+  tags: z.array(financeTagSelectionSchema).max(20).optional(),
   catalogCategory: z.boolean().optional(),
+  attachMerchant: z.boolean().optional(),
   catalogMerchant: z.boolean().optional(),
 })
 export const financeOperationIdSchema = z.strictObject({ id: z.uuid() })
@@ -34,6 +55,7 @@ export const financeCreateOperationSchema = financeOperationInputSchema.extend({
   id: financeOperationIdSchema.shape.id,
 })
 export const financeOperationSchema = financeCreateOperationSchema.extend({
+  tags: z.array(financeTagSchema).optional(),
   attachments: financeAttachmentListSchema.shape.items.optional(),
 })
 
@@ -49,20 +71,27 @@ const financeFilterCategory = z.string().min(1).max(120)
 
 export const financeOperationFiltersSchema = z.strictObject({
   tripId: z.uuid().optional(),
+  query: z.string().trim().min(1).max(120).optional(),
   tripScope: z.enum(['with', 'without']).optional(),
   accountId: z.uuid().optional(),
   kind: financeOperationInputSchema.shape.kind.optional(),
   category: z
     .union([financeFilterCategory, z.array(financeFilterCategory).min(1).max(100)])
     .optional(),
+  tag: z.union([z.uuid(), z.array(z.uuid()).min(1).max(20)]).optional(),
   review: z.literal('true').optional(),
   after: financeCursorSchema.shape.occurredAt.optional(),
   through: financeCursorSchema.shape.occurredAt.optional(),
 })
 
+export const financeOperationRepresentationSchema = z.strictObject({
+  includeTags: z.literal('true').optional(),
+})
+
 export const financeOperationListQuerySchema = z
   .strictObject({
     ...financeOperationFiltersSchema.shape,
+    ...financeOperationRepresentationSchema.shape,
     before: financeCursorSchema.shape.occurredAt.optional(),
     beforeId: financeCursorSchema.shape.id.optional(),
   })

@@ -10,6 +10,7 @@ import { toast } from '@/shared/ui/toast'
 
 import { useAttachmentUrls } from './attachment-urls'
 import { BalancePanel } from './balance'
+import { CatalogPrototype } from './catalog-prototype'
 import { type Catalogs, type EditorState, OperationEditor } from './editor'
 import { FilterBar, filterRows, journalFilters, reportFilters } from './filters'
 import { JournalTable, Metrics } from './journal'
@@ -157,7 +158,10 @@ export function FinancePreview() {
         <h1 className="sr-only">{t('title')}</h1>
         {tripNotice}
         <Tabs className="gap-4" value={panel} onValueChange={setPanel}>
-          <FinanceNavigation add={() => open('expense')} />
+          <FinanceNavigation add={() => open('expense')} panel={panel} />
+          <TabsContent value="catalogPrototype" keepMounted>
+            <CatalogPrototype />
+          </TabsContent>
           <TabsContent value="operations" keepMounted className="space-y-4">
             <Metrics rows={shown} />
             <Card className={journalCard}>

@@ -5,12 +5,13 @@ import { PencilIcon } from 'lucide-react'
 import type { QueryOwner } from '@/shared/api/query-session'
 import { Button } from '@/shared/ui/button'
 import { Drawer, DrawerContent, DrawerTitle } from '@/shared/ui/drawer'
-import { Sheet, SheetContent, SheetTitle } from '@/shared/ui/sheet'
+import { Sheet, SheetContent, SheetFooter, SheetTitle } from '@/shared/ui/sheet'
 import { Timestamp } from '@/shared/ui/timestamp'
 
 import { moscowInstant } from './journal-api'
 import { JournalFiles } from './journal-files'
 import { type Account, money, type Operation, type Trip } from './model'
+import { OperationTagBadges } from './operation-tag-badges'
 
 export function OperationDetails({
   row,
@@ -22,6 +23,7 @@ export function OperationDetails({
   account,
   trip,
   attachmentOwner,
+  filterTag,
 }: {
   row?: Operation
   open: boolean
@@ -32,6 +34,7 @@ export function OperationDetails({
   account?: Account
   trip?: Trip
   attachmentOwner?: QueryOwner
+  filterTag?: (id: string) => void
 }) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
@@ -62,11 +65,24 @@ export function OperationDetails({
   const description = row?.description?.trim()
   const note = row?.note?.trim()
   const showDescription = Boolean(description && description !== title)
-  const hasDetails = Boolean(category || account || trip || showDescription || note || hasFiles)
+  const details = [
+    { label: t('category'), value: category },
+    { label: t('account'), value: account?.name },
+    { label: t('trip'), value: trip?.name },
+    { label: t('description'), value: showDescription ? description : undefined },
+    { label: t('note'), value: note },
+  ].filter(({ value }) => value)
+  function openEditor() {
+    editAfterClose.current = true
+    close()
+  }
+
+  const detailRow =
+    'grid min-h-11 grid-cols-[7rem_minmax(0,1fr)] content-center items-baseline gap-3 py-2'
   const content = row && (
-    <>
-      <header className="space-y-2 pe-12 md:pe-9">
-        <Title className="text-lg leading-tight font-semibold break-words">{title}</Title>
+    <div className="grid content-start gap-4">
+      <header className="space-y-3">
+        <Title className="pe-12 text-lg leading-tight font-semibold wrap-anywhere">{title}</Title>
         <div id={summaryId} className="space-y-1">
           <div
             className={
@@ -87,63 +103,48 @@ export function OperationDetails({
           </div>
         </div>
       </header>
-      {hasDetails && (
-        <dl className="grid grid-cols-2 gap-4 border-t pt-4 text-sm">
-          {category && (
-            <div>
-              <dt className="text-muted-foreground">{t('category')}</dt>
-              <dd className="break-words">{category}</dd>
+      {(details.length > 0 || Boolean(row.tags?.length)) && (
+        <dl className="divide-y border-t text-sm">
+          {details.map(({ label, value }) => (
+            <div key={label} className={detailRow}>
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="min-w-0 whitespace-pre-wrap wrap-anywhere">{value}</dd>
             </div>
-          )}
-          {account && (
-            <div>
-              <dt className="text-muted-foreground">{t('account')}</dt>
-              <dd className="break-words">{account.name}</dd>
-            </div>
-          )}
-          {trip && (
-            <div>
-              <dt className="text-muted-foreground">{t('trip')}</dt>
-              <dd className="break-words">{trip.name}</dd>
-            </div>
-          )}
-          {showDescription && (
-            <div className="col-span-2">
-              <dt className="text-muted-foreground">{t('description')}</dt>
-              <dd className="whitespace-pre-wrap break-words">{row.description}</dd>
-            </div>
-          )}
-          {note && (
-            <div className="col-span-2">
-              <dt className="text-muted-foreground">{t('note')}</dt>
-              <dd className="whitespace-pre-wrap break-words">{row.note}</dd>
-            </div>
-          )}
-          {Boolean(hasFiles) && (
-            <div className="col-span-2 space-y-2">
-              <dt className="text-muted-foreground">{t('files')}</dt>
-              <dd>
-                <JournalFiles row={row} attachmentOwner={attachmentOwner} />
+          ))}
+          {Boolean(row.tags?.length) && (
+            <div className={detailRow}>
+              <dt className="self-center text-muted-foreground">{t('tags.label')}</dt>
+              <dd className="min-w-0">
+                <OperationTagBadges
+                  tags={row.tags ?? []}
+                  filterTag={
+                    filterTag &&
+                    ((id) => {
+                      close()
+                      filterTag(id)
+                    })
+                  }
+                />
               </dd>
             </div>
           )}
         </dl>
       )}
-      <div className="border-t pt-4">
-        <Button
-          type="button"
-          variant="outline"
-          className="w-full max-md:min-h-12 md:w-auto"
-          onClick={() => {
-            editAfterClose.current = true
-            close()
-          }}
-        >
-          <PencilIcon aria-hidden="true" />
-          {t('editOperation')}
-        </Button>
-      </div>
-    </>
+      {Boolean(hasFiles) && (
+        <section className="space-y-2 border-t pt-4">
+          <h3 className="text-sm font-medium">{t('files')}</h3>
+          <JournalFiles row={row} attachmentOwner={attachmentOwner} />
+        </section>
+      )}
+      {mobile && (
+        <div>
+          <Button type="button" variant="outline" className="min-h-12 w-full" onClick={openEditor}>
+            <PencilIcon aria-hidden="true" />
+            {t('editWholeOperation')}
+          </Button>
+        </div>
+      )}
+    </div>
   )
 
   return mobile ? (
@@ -156,9 +157,15 @@ export function OperationDetails({
         closeLabel={t('close')}
         aria-describedby={summaryId}
         overlayClassName="bg-black/5 supports-backdrop-filter:backdrop-blur-none"
-        className="sm:max-w-md gap-5 overflow-y-auto p-6 duration-300 ease-out motion-reduce:transition-none"
+        className="sm:max-w-md gap-0 duration-300 ease-out motion-reduce:transition-none"
       >
-        {content}
+        <div className="min-h-0 flex-1 overflow-y-auto p-6">{content}</div>
+        <SheetFooter className="shrink-0 flex-row justify-end bg-popover px-6 py-4">
+          <Button type="button" onClick={openEditor}>
+            <PencilIcon aria-hidden="true" />
+            {t('editWholeOperation')}
+          </Button>
+        </SheetFooter>
       </SheetContent>
     </Sheet>
   )

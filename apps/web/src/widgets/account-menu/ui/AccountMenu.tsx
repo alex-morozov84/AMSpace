@@ -21,6 +21,8 @@ import { Skeleton } from '@/shared/ui/skeleton'
 
 import { ProfileDialog } from './ProfileDialog'
 
+const accountActionClass = 'min-h-12 gap-2 px-3 text-base sm:min-h-10 sm:text-sm'
+
 /**
  * The signed-in user's menu: avatar and name (email when there is no name) as the trigger, then
  * Profile (opens the profile dialog) and Log out. It is a ready block with no knowledge of the
@@ -64,28 +66,29 @@ export function AccountMenu({
           <span className="hidden w-36 truncate text-left text-sm sm:inline-block">{label}</span>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-56">
-          <DropdownMenuGroup>
-            <DropdownMenuLabel className="flex flex-col gap-0.5">
-              <span className="truncate text-sm font-medium text-foreground">{label}</span>
-              {user.name && <span className="truncate">{user.email}</span>}
+          <DropdownMenuGroup className="sm:hidden">
+            <DropdownMenuLabel className="px-3 py-2 text-sm [overflow-wrap:anywhere]">
+              {user.email}
             </DropdownMenuLabel>
           </DropdownMenuGroup>
-          <DropdownMenuSeparator />
+          <DropdownMenuSeparator className="sm:hidden" />
           {settingsHref ? (
             <DropdownMenuItem
               render={<RouteProgressLink href={settingsHref} />}
               nativeButton={false}
+              className={accountActionClass}
             >
               <Settings className="size-4" />
               {t('settings')}
             </DropdownMenuItem>
           ) : (
-            <DropdownMenuItem onClick={() => setProfileOpen(true)}>
+            <DropdownMenuItem className={accountActionClass} onClick={() => setProfileOpen(true)}>
               <UserRound className="size-4" />
               {t('profile')}
             </DropdownMenuItem>
           )}
           <DropdownMenuItem
+            className={accountActionClass}
             onClick={() => {
               const proceed = () => logout.mutate(data?.contextSession)
               if (requestLogout) requestLogout(proceed)

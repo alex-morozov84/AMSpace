@@ -9,7 +9,7 @@ import { redirect } from '@/i18n/navigation'
 import { requireSession } from '@/shared/api/bff/dal'
 import { AMSpaceLogo } from '@/shared/ui/amspace-logo'
 import { RouteProgressLink } from '@/shared/ui/route-progress-link'
-import { FinanceEntry } from '@/widgets/finance-preview'
+import { FinanceEntry, FinanceHeaderMenu } from '@/widgets/finance-preview'
 
 import { loadPortalAccess } from './access'
 import { PortalSettingsContent } from './settings'
@@ -23,30 +23,37 @@ function PortalFrame({
   accountMenu,
   logoLink,
   compact,
+  headerActions,
 }: {
   children: ReactNode
   accountMenu: ReactNode
   logoLink?: { href: string; label: string }
   compact?: boolean
+  headerActions?: ReactNode
 }) {
   return (
     <div className="min-h-dvh">
       <header className="border-b border-line-soft bg-card">
         <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-8">
-          {logoLink ? (
-            <RouteProgressLink
-              href={logoLink.href}
-              aria-label={`AMSpace, ${logoLink.label}`}
-              title={logoLink.label}
-              className="inline-flex items-center"
-            >
-              <AMSpaceLogo decorative />
-            </RouteProgressLink>
-          ) : (
-            <div className="inline-flex items-center">
-              <AMSpaceLogo />
-            </div>
-          )}
+          <div className="flex min-w-0 items-center gap-3">
+            {headerActions && (
+              <ClientMessages namespaces={['financePreview']}>{headerActions}</ClientMessages>
+            )}
+            {logoLink ? (
+              <RouteProgressLink
+                href={logoLink.href}
+                aria-label={`AMSpace, ${logoLink.label}`}
+                title={logoLink.label}
+                className="inline-flex items-center"
+              >
+                <AMSpaceLogo decorative />
+              </RouteProgressLink>
+            ) : (
+              <div className="inline-flex items-center">
+                <AMSpaceLogo />
+              </div>
+            )}
+          </div>
           <div className="flex items-center gap-3">
             <ClientMessages namespaces={['account', 'auth', 'nav', 'financePreview']}>
               {accountMenu}
@@ -144,6 +151,7 @@ export async function PortalApplication({
     <PortalFrame
       accountMenu={accountMenu}
       compact={parsed.data === 'finance'}
+      headerActions={parsed.data === 'finance' ? <FinanceHeaderMenu /> : undefined}
       logoLink={access.apps.length > 1 ? { href: '/apps', label: t('applicationList') } : undefined}
     >
       {parsed.data === 'finance' ? (
@@ -167,6 +175,7 @@ export async function PortalSettings({ accountMenu }: { accountMenu: ReactNode }
     getTranslations('account'),
     getTranslations('portal'),
   ])
+  const financeCatalog = await getTranslations('financePreview.catalogPrototype')
   const start =
     access.apps.length > 1 ? await readStartApplication(user.id, access.apps) : undefined
   const soleApp = access.apps.length === 1 ? access.apps[0] : undefined
@@ -174,12 +183,29 @@ export async function PortalSettings({ accountMenu }: { accountMenu: ReactNode }
     ? { href: `/apps/${soleApp}`, label: portal(soleApp) }
     : { href: '/apps', label: portal('applicationList') }
   return (
-    <PortalFrame accountMenu={accountMenu} compact logoLink={logoLink}>
+    <PortalFrame
+      accountMenu={accountMenu}
+      compact
+      logoLink={logoLink}
+      headerActions={
+        access.apps.includes('finance') ? <FinanceHeaderMenu fromProfile /> : undefined
+      }
+    >
       <h1 className="mb-6 text-3xl font-semibold tracking-tight">{t('settings')}</h1>
       <div className="grid max-w-xl gap-4">
         <ClientMessages namespaces={['account']}>
           <PortalSettingsContent />
         </ClientMessages>
+        {access.apps.includes('finance') && (
+          <section className="rounded-xl border bg-card p-5 sm:p-6">
+            <RouteProgressLink
+              href="/apps/finance?tab=catalogPrototype"
+              className="font-medium underline-offset-4 hover:underline"
+            >
+              {financeCatalog('settingsLink')}
+            </RouteProgressLink>
+          </section>
+        )}
         {start && (
           <ClientMessages namespaces={['portal']}>
             <StartApplicationSelect

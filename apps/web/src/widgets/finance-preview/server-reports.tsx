@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useTranslations } from 'next-intl'
+import { useLocale, useTranslations } from 'next-intl'
 import type { FinanceFilterOptions, FinanceOperationList, FinanceTripMonth } from '@amcore/shared'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 
@@ -8,10 +8,11 @@ import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
 
+import { exactMoney } from './exact-money'
 import { type Filters, monthInterval } from './filters'
 import { JournalTable } from './journal'
 import { asJournalRow, financeKey, listOperations, loadMonthlyReport } from './journal-api'
-import { JournalSkeleton, ReportSkeleton } from './loading'
+import { journalCard, JournalSkeleton, ReportSkeleton } from './loading'
 import type { Account, Operation, Trip } from './model'
 import { defaultReportFilters, ReportControls } from './report-controls'
 import { MonthlyReport } from './reports'
@@ -31,6 +32,8 @@ export function ServerReports({
   edit,
   options,
 }: Props & { options?: FinanceFilterOptions }) {
+  const t = useTranslations('financePreview')
+  const locale = useLocale()
   const [filters, setFilters] = useState(defaultReportFilters)
   const search = asOperationFilters(filters)
   const report = useQuery({
@@ -38,16 +41,40 @@ export function ServerReports({
     queryFn: ({ signal }) => loadMonthlyReport(owner, search, signal),
   })
   return (
-    <Card className="p-4 sm:p-6">
+    <Card className={journalCard}>
       <ReportControls
         value={filters}
         change={setFilters}
         accounts={accounts}
         trips={trips}
-        availableCategories={filterCategories(options, filters.kind)}
+        availableCategories={(kind) => filterCategories(options, kind)}
+        tagOwner={owner}
       />
       {report.isError && <ApiErrorAlert error={report.error} />}
       {report.isPending && <ReportSkeleton />}
+      {Boolean(report.data?.tagBreakdown?.length) && (
+        <section className="space-y-2 border-t pt-4">
+          <h3 className="font-semibold">{t('tags.breakdown')}</h3>
+          <p className="text-sm">
+            {t('expenses')}{' '}
+            {exactMoney(
+              report.data?.tagBreakdown?.reduce(
+                (total, row) => total + BigInt(row.expense),
+                BigInt(0)
+              ) ?? BigInt(0),
+              locale
+            )}
+          </p>
+          <dl className="divide-y">
+            {report.data?.tagBreakdown?.map(({ category, expense }) => (
+              <div key={category ?? ''} className="flex items-start justify-between gap-3 py-2">
+                <dt className="min-w-0 wrap-anywhere">{category ?? t('tags.uncategorized')}</dt>
+                <dd className="shrink-0">{exactMoney(BigInt(expense), locale)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
       {report.data && (
         <MonthlyReport
           rows={[]}
@@ -82,7 +109,14 @@ export function MonthOperations({
   edit,
   tripId,
   tripGroups,
-}: Props & { filters: Filters; month: string; tripId?: string; tripGroups?: FinanceTripMonth[] }) {
+  filterTag,
+}: Props & {
+  filters: Filters
+  month: string
+  tripId?: string
+  tripGroups?: FinanceTripMonth[]
+  filterTag?: (id: string) => void
+}) {
   const t = useTranslations('financePreview')
   const bounds = monthInterval(month)
   const from =
@@ -106,6 +140,7 @@ export function MonthOperations({
       <JournalTable
         rows={rows.data.pages.flatMap(({ items }) => items.map(asJournalRow))}
         accounts={accounts}
+        filterTag={filterTag}
         trips={trips}
         edit={edit}
         group={!tripId && Boolean(tripGroups)}

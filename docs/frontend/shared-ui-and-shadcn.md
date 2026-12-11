@@ -56,7 +56,8 @@ for why.
 
 ### Expandable details
 
-`DrawerContent` gives its close button a 44 by 44 CSS pixel touch target.
+`DrawerContent` dims the background and applies a subtle blur where the browser supports it.
+Its close button has a 44 by 44 CSS pixel touch target.
 
 For a `Sheet` tied to a visible table row, `SheetContent.overlayClassName` can
 remove backdrop blur so the highlighted row stays legible while the sheet is open.

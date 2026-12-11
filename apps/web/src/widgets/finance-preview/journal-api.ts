@@ -48,6 +48,7 @@ export function asJournalRow(row: FinanceOperation): Operation {
     trip: row.tripId ?? undefined,
     account: row.accountId ?? undefined,
     receiptLinks: row.receiptLinks,
+    tags: row.tags,
     storedFiles: row.attachments,
     files: [],
   }
@@ -73,7 +74,9 @@ function toInput(row: Operation): FinanceOperationInput {
     tripId: row.trip || null,
     accountId: row.account || null,
     receiptLinks: row.receiptLinks,
+    tags: row.tagDraft?.map(({ id, name }) => (id ? { id } : { name })),
     catalogCategory: row.category?.mode === 'create' || undefined,
+    attachMerchant: row.attachMerchant,
     catalogMerchant: row.merchant?.mode === 'create' || undefined,
   }
 }
@@ -129,13 +132,13 @@ export async function listOperations(
   filters?: FinanceOperationFilters
 ) {
   const search = operationSearch(filters)
+  search.set('includeTags', 'true')
   if (cursor) {
     search.set('before', cursor.occurredAt)
     search.set('beforeId', cursor.id)
   }
-  const query = search.size ? '?' + search.toString() : ''
   return financeOperationListSchema.parse(
-    await apiClient.get(path + query, {
+    await apiClient.get(path + '?' + search, {
       signal,
       headers: sessionHeaders(owner),
     })
@@ -149,9 +152,10 @@ export function sessionHeaders(owner: QueryOwner) {
 export async function saveOperation(owner: QueryOwner, row: Operation, editing: boolean) {
   const input = toInput(row)
   const options = { headers: sessionHeaders(owner) }
+  const includeTags = '?includeTags=true'
   const response = editing
-    ? await apiClient.patch(path + '/' + encodeURIComponent(row.id), input, options)
-    : await apiClient.post(path, { ...input, id: row.id }, options)
+    ? await apiClient.patch(path + '/' + encodeURIComponent(row.id) + includeTags, input, options)
+    : await apiClient.post(path + includeTags, { ...input, id: row.id }, options)
   return financeOperationSchema.parse(response)
 }
 

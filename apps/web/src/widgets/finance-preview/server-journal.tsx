@@ -30,6 +30,7 @@ import { useAttachmentUrls } from './attachment-urls'
 import { attachmentQueryKey, listAttachments } from './attachments-api'
 import { loadBalances } from './balances-api'
 import { useFinanceCatalog } from './catalog'
+import { CatalogPrototype } from './catalog-prototype'
 import { type EditorState, OperationEditor } from './editor'
 import { JournalTable, Metrics } from './journal'
 import {
@@ -101,6 +102,8 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
   const client = useQueryClient()
   const offline = useFinanceOffline(owner)
   const [panel, setPanel] = useFinancePanel()
+  const [catalogTab, setCatalogTab] = useState<'categories' | 'sellers'>('categories')
+  const [returnPanel, setReturnPanel] = useState<typeof panel>()
   const [editor, setEditor] = useState<EditorState>()
   const catalog = useFinanceCatalog(owner, Boolean(editor))
   const [fileError, setFileError] = useState<unknown>()
@@ -187,7 +190,9 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
       if (!result?.error)
         toast.add({ type: 'success', title: t('row' in command ? 'saved' : 'deleted') })
       void client.invalidateQueries({ queryKey: operationsKey })
+      void client.invalidateQueries({ queryKey: [...financeKey(owner), 'tags'] })
       void client.invalidateQueries({ queryKey: [...financeKey(owner), 'catalog'] })
+      void client.invalidateQueries({ queryKey: [...financeKey(owner), 'catalog-management'] })
       void client.invalidateQueries({ queryKey: tripsKey(owner) })
       void client.invalidateQueries({ queryKey: [...financeKey(owner), 'comparison'] })
     },
@@ -196,6 +201,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
   const rows = journal.data?.pages.flatMap((page) => page.items.map(asJournalRow)) ?? []
   function open(kind: Kind, operation?: Operation, trip?: string) {
     mutation.reset()
+    setReturnPanel(undefined)
     setFileError(undefined)
     setUploadedIds([])
     setEditor({
@@ -224,7 +230,27 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
         <h1 className="sr-only">{t('title')}</h1>
         {mode.notice}
         <Tabs value={panel} onValueChange={setPanel} className="gap-4">
-          <FinanceNavigation add={() => open('expense')} />
+          <FinanceNavigation add={() => open('expense')} panel={panel} />
+          <TabsContent value="catalogPrototype" className="space-y-4" keepMounted>
+            {panel === 'catalogPrototype' && (
+              <>
+                {editor && returnPanel && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-11"
+                    onClick={() => setPanel(returnPanel)}
+                  >
+                    {t('catalogBack')}
+                  </Button>
+                )}
+                <CatalogPrototype
+                  owner={owner}
+                  initialTab={editor && returnPanel ? catalogTab : undefined}
+                />
+              </>
+            )}
+          </TabsContent>
           <TabsContent value="operations" className="space-y-4">
             {totalsQuery.isError && <ApiErrorAlert error={totalsQuery.error} />}
             {totalsQuery.isPending && <MetricsSkeleton />}
@@ -237,6 +263,8 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
                 value={filters}
                 change={setFilters}
                 currentMonth={moscowMinute(new Date()).slice(0, 7)}
+                textSearch
+                tagOwner={owner}
                 categories={(kind) => filterCategories(filterOptions.data, kind)}
                 trips={trips}
                 reset={() => setFilters(currentJournalFilters())}
@@ -262,10 +290,12 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
                   group={Boolean(groups.data)}
                   tripGroups={groups.data?.trips}
                   attachmentOwner={owner}
+                  filterTag={(id) => setFilters({ ...filters, tags: [id] })}
                   tripDetail={(trip, month) => (
                     <MonthOperations
                       owner={owner}
                       filters={filters}
+                      filterTag={(id) => setFilters({ ...filters, tags: [id] })}
                       month={month}
                       accounts={accounts}
                       trips={trips}
@@ -343,10 +373,14 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
             (account) => !account.archived || account.id === editor.operation?.account
           )}
           trips={trips}
-          catalogs={catalog.catalogs}
-          favorites={catalog.favorites}
-          categoryPlaces={catalog.categoryPlaces}
-          management={catalog.management}
+          owner={owner}
+          recent={catalog.recent}
+          suspended={panel === 'catalogPrototype'}
+          openCatalog={(tab) => {
+            setCatalogTab(tab)
+            setReturnPanel(panel)
+            setPanel('catalogPrototype')
+          }}
           toggleFavorite={catalog.toggleFavorite}
           close={() => setEditor(undefined)}
           save={(row) => mutation.mutate({ row, editing: Boolean(editor.operation) })}

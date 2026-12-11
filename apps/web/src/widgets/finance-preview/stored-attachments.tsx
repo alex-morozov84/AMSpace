@@ -77,6 +77,7 @@ export function StoredAttachments({
       <ApiErrorAlert error={remove.error} />
       {confirm && (
         <ConfirmDialog
+          footerClassName="border-t-0"
           open
           backdrop={{ forceRender: true }}
           onOpenChange={(open) => {
