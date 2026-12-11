@@ -11,14 +11,16 @@ const tabs = [
   ['balance', ScaleIcon],
 ] as const
 
-export type FinancePanel = (typeof tabs)[number][0]
+export type FinancePanel = (typeof tabs)[number][0] | 'catalogPrototype'
 
 export function isFinancePanel(value: unknown): value is FinancePanel {
-  return tabs.some(([panel]) => panel === value)
+  return value === 'catalogPrototype' || tabs.some(([panel]) => panel === value)
 }
 
-export function FinanceNavigation({ add }: { add?: () => void }) {
+export function FinanceNavigation({ add, panel }: { add?: () => void; panel: FinancePanel }) {
   const t = useTranslations('financePreview')
+
+  if (panel === 'catalogPrototype') return null
 
   return (
     <>

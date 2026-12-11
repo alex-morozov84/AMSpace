@@ -1,21 +1,24 @@
 import type { ReactNode } from 'react'
 import { NextIntlClientProvider } from 'next-intl'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import ru from '../../../messages/ru.json'
 
 import { AccountsEditor, SnapshotEditor } from './balance-editor'
 import { OperationEditor } from './editor'
+import { financeKey } from './journal-api'
 import { TripsPanel } from './trips'
 
 const t = ru.financePreview
 
-function renderRussian(ui: ReactNode) {
+function renderRussian(ui: ReactNode, client = new QueryClient()) {
   vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US')
   return render(
     <NextIntlClientProvider locale="ru" messages={ru} timeZone="UTC">
-      {ui}
+      <QueryClientProvider client={client}>{ui}</QueryClientProvider>
     </NextIntlClientProvider>
   )
 }
@@ -263,6 +266,64 @@ describe('finance preview forms', () => {
     expect(screen.getByRole('button', { name: 'Кофейня' })).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Ozon' })).toBeNull()
   })
+
+  it.each([
+    [t.placeOnce, false],
+    [t.chooseAndAttachPlace, true],
+  ])(
+    'requires an attachment decision for a new category and a suggested place (%s)',
+    async (label, attach) => {
+      const owner = { userId: 'owner', contextSession: 'session' }
+      const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
+      const key = [...financeKey(owner), 'catalog-management', 'entries']
+      client.setQueryData([...key, { kind: 'expense', quick: 'true' }], {
+        pages: [{ items: [], next: null }],
+        pageParams: [null],
+      })
+      client.setQueryData([...key, { kind: 'merchant', quick: 'true' }], {
+        pages: [
+          { items: [{ id: 'existing', name: 'Ozon', linked: false, favorite: true }], next: null },
+        ],
+        pageParams: [null],
+      })
+      const save = vi.fn()
+      const user = userEvent.setup()
+      renderRussian(
+        <OperationEditor
+          state={{ kind: 'expense' }}
+          owner={owner}
+          accounts={[]}
+          trips={[]}
+          toggleFavorite={vi.fn()}
+          close={vi.fn()}
+          save={save}
+        />,
+        client
+      )
+      fireEvent.change(screen.getByRole('textbox', { name: t.amount }), { target: { value: '42' } })
+      fireEvent.change(screen.getByRole('combobox', { name: t.category }), {
+        target: { value: 'Новая категория' },
+      })
+      await user.click(screen.getByRole('combobox', { name: t.place }))
+      const option = await screen.findByRole('option', { name: 'Ozon' })
+      expect(
+        screen.queryByRole('button', { name: t.favorite.replace('{name}', 'Ozon') })
+      ).toBeNull()
+      await user.click(option)
+      expect(save).not.toHaveBeenCalled()
+      await user.click(await screen.findByRole('button', { name: label }))
+      await user.click(screen.getByRole('button', { name: t.save }))
+      await vi.waitFor(() =>
+        expect(save).toHaveBeenCalledWith(
+          expect.objectContaining({
+            category: { value: 'Новая категория', mode: 'create' },
+            merchant: { value: 'Ozon' },
+            attachMerchant: attach,
+          })
+        )
+      )
+    }
+  )
 
   it('saves typed catalog names without selecting a suggestion', async () => {
     const save = vi.fn()

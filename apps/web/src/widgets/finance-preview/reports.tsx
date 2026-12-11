@@ -1,4 +1,4 @@
-import { type ComponentProps, useState } from 'react'
+import { type ComponentProps, useEffect, useRef, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import type { FinanceMonthlyReport } from '@amcore/shared'
 
@@ -14,7 +14,7 @@ import { toast } from '@/shared/ui/toast'
 
 import { exactMoney } from './exact-money'
 import { type Filters, periodText } from './filters'
-import { JournalTable } from './journal'
+import { JournalTable, Metrics } from './journal'
 import { totals, tripLabel } from './model'
 
 type Props = Omit<ComponentProps<typeof JournalTable>, 'group'> & {
@@ -50,64 +50,114 @@ export function MonthlyReport({ rows, filters, accounts, trips, edit, aggregate,
     const exact = aggregate?.find(({ month }) => month === key)
     const income = BigInt(exact?.income ?? loaded.income)
     const expense = BigInt(exact?.expense ?? loaded.expense)
-    const amount =
-      filters.kind === 'expense' ? expense : filters.kind === 'income' ? income : income - expense
-    return { key, entries, amount }
+    return { key, entries, income, expense }
   })
-  const top = Math.max(1, ...grouped.map(({ amount }) => Math.abs(Number(amount))))
+  const series = [
+    { kind: 'income', label: t('incomes'), color: 'text-chart-2' },
+    { kind: 'expense', label: t('expenses'), color: 'text-chart-1' },
+  ] as const
+  const visibleSeries = series.filter(({ kind }) => !filters.kind || kind === filters.kind)
+  const top = Math.max(
+    1,
+    ...grouped.flatMap((month) => visibleSeries.map(({ kind }) => Number(month[kind])))
+  )
+  const chart = useRef<HTMLDivElement>(null)
+  const activeButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const viewport = chart.current
+    const button = activeButton.current
+    if (!viewport || !button) return
+    const range = viewport.getBoundingClientRect()
+    const activeRange = button.getBoundingClientRect()
+    if (activeRange.right > range.right) viewport.scrollLeft += activeRange.right - range.right
+    else if (activeRange.left < range.left) viewport.scrollLeft -= range.left - activeRange.left
+  }, [current, keys.length])
   const labels = new Intl.DateTimeFormat(locale, {
     month: 'short',
     year: keys[0]?.slice(0, 4) !== keys.at(-1)?.slice(0, 4) ? '2-digit' : undefined,
+    timeZone: 'UTC',
+  })
+  const monthHeading = new Intl.DateTimeFormat(locale, {
+    month: 'long',
+    year: 'numeric',
     timeZone: 'UTC',
   })
   const active = grouped.find((item) => item.key === current)
   const label = (key: string) => labels.format(new Date(key + '-01T00:00Z'))
   return (
     <>
-      <div className="flex gap-1 overflow-x-auto pb-1">
-        {grouped.map(({ key, amount }) => (
-          <Button
-            key={key}
-            variant={key === current ? 'selection-soft' : 'ghost'}
-            className="h-auto min-w-8 flex-1 flex-col justify-end gap-1 px-1 py-1.5 text-xs"
-            aria-pressed={key === current}
-            aria-label={label(key) + ', ' + exactMoney(amount, locale)}
-            onClick={() => setSelected(key)}
-          >
-            <svg
-              viewBox="0 0 30 100"
-              preserveAspectRatio="none"
-              className="h-24 w-full text-chart-1"
-              aria-hidden="true"
+      <div className="space-y-2">
+        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+          {visibleSeries.map(({ kind, label, color }) => (
+            <li key={kind} className="flex items-center gap-2">
+              <svg viewBox="0 0 12 12" className={'size-3 ' + color} aria-hidden="true">
+                <rect width="12" height="12" rx="2" fill="currentColor" />
+              </svg>
+              {label}
+            </li>
+          ))}
+        </ul>
+        <div ref={chart} className="flex gap-1 overflow-x-auto pb-1">
+          {grouped.map((month) => (
+            <Button
+              key={month.key}
+              ref={month.key === current ? activeButton : undefined}
+              variant={month.key === current ? 'selection-soft' : 'ghost'}
+              className="h-auto min-w-11 flex-1 flex-col justify-end gap-1 px-1 py-1.5 text-xs"
+              aria-pressed={month.key === current}
+              aria-label={[
+                monthHeading.format(new Date(month.key + '-01T00:00Z')),
+                ...visibleSeries.map(
+                  ({ kind, label }) => label + ' ' + exactMoney(month[kind], locale)
+                ),
+              ].join(', ')}
+              onClick={() => setSelected(month.key)}
             >
-              <rect
-                x="5"
-                width="20"
-                rx="2"
-                y={100 - Math.max(2, (Math.abs(Number(amount)) / top) * 100)}
-                height={Math.max(2, (Math.abs(Number(amount)) / top) * 100)}
-                fill="currentColor"
-              />
-            </svg>
-            <span>{label(key)}</span>
-          </Button>
-        ))}
+              <span
+                className="flex h-24 w-full max-w-16 items-end justify-center gap-1"
+                aria-hidden="true"
+              >
+                {visibleSeries.map(({ kind, color }) => {
+                  const height = (Number(month[kind]) / top) * 100
+                  return (
+                    <svg
+                      key={kind}
+                      viewBox="0 0 12 100"
+                      preserveAspectRatio="none"
+                      className={'size-full min-w-0 max-w-6 flex-1 ' + color}
+                    >
+                      <rect
+                        width="12"
+                        rx="2"
+                        y={100 - height}
+                        height={height}
+                        fill="currentColor"
+                      />
+                    </svg>
+                  )
+                })}
+              </span>
+              <span>{label(month.key)}</span>
+            </Button>
+          ))}
+        </div>
       </div>
       {active && (
-        <h3 className="font-semibold">
-          {[
-            ...filters.categories.map((name) => (name === 'needsReview' ? t('needsReview') : name)),
-            filters.trips === 'without'
-              ? t('withoutTrips')
-              : filters.trips === 'only'
-                ? t('onlyTrips')
-                : '',
-            label(active.key),
-            exactMoney(active.amount, locale),
-          ]
-            .filter(Boolean)
-            .join(' / ')}
-        </h3>
+        <section className="space-y-2">
+          <h3 className="font-semibold first-letter:uppercase">
+            {monthHeading.format(new Date(active.key + '-01T00:00Z'))}
+          </h3>
+          {filters.kind === 'income' || filters.kind === 'expense' ? (
+            <p className="flex items-baseline gap-2">
+              <span className="text-sm text-muted-foreground">{t('reportTotal')}</span>
+              <span className="text-lg font-semibold tabular-nums">
+                {exactMoney(active[filters.kind], locale)}
+              </span>
+            </p>
+          ) : (
+            <Metrics exact={{ income: String(active.income), expense: String(active.expense) }} />
+          )}
+        </section>
       )}
       {detail ? (
         current && detail(current)

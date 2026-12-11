@@ -25,6 +25,7 @@ import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
 import { Skeleton } from '@/shared/ui/skeleton'
+import { toast } from '@/shared/ui/toast'
 
 import { LocaleMenu } from './locale-menu'
 
@@ -50,6 +51,7 @@ function ProfileName({ name, contextSession }: { name: string; contextSession: s
         old?.user ? { ...old, user: { ...old.user, name: user.name } } : old
       )
       form.reset({ name: user.name ?? '' })
+      toast.add({ type: 'success', title: account('nameSaved') })
     },
   })
 
@@ -92,11 +94,6 @@ function ProfileName({ name, contextSession }: { name: string; contextSession: s
         </p>
       )}
       <ApiErrorAlert error={save.error} />
-      {save.isSuccess && draft.trim() === name && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {account('nameSaved')}
-        </p>
-      )}
     </form>
   )
 }

@@ -24,6 +24,7 @@ import { JournalFiles } from './journal-files'
 import { JournalColumnHeadings, journalSurface } from './loading'
 import { type Account, money, numericDate, type Operation, totals, type Trip } from './model'
 import { OperationDetails } from './operation-details'
+import { OperationTagBadges } from './operation-tag-badges'
 
 type TableProps = {
   rows: Operation[]
@@ -84,7 +85,8 @@ export function JournalTable({
   tripGroups,
   tripDetail,
   inset,
-}: TableProps & { inset?: boolean }) {
+  filterTag,
+}: TableProps & { inset?: boolean; filterTag?: (id: string) => void }) {
   const t = useTranslations('financePreview')
   const mobile = useIsMobile()
   const [details, setDetails] = useState<{ row: Operation; mobile: boolean }>()
@@ -142,6 +144,7 @@ export function JournalTable({
                 key={row.id}
                 row={row}
                 active={details?.row.id === row.id}
+                filterTag={filterTag}
                 edit={() => edit(row)}
                 showDetails={() => {
                   setDetails({ row, mobile })
@@ -163,6 +166,7 @@ export function JournalTable({
         account={accounts.find((account) => account.id === details?.row.account)}
         trip={trips.find((trip) => trip.id === details?.row.trip)}
         attachmentOwner={attachmentOwner}
+        filterTag={filterTag}
       />
     </DataTableSurface>
   )
@@ -278,10 +282,12 @@ function OperationRow({
   active,
   edit,
   showDetails,
+  filterTag,
   attachmentOwner,
 }: Pick<TableProps, 'attachmentOwner'> & {
   row: Operation
   active: boolean
+  filterTag?: (id: string) => void
   edit: () => void
   showDetails: () => void
 }) {
@@ -366,6 +372,11 @@ function OperationRow({
             </span>
           )}
         </Button>
+        {Boolean(row.tags?.length) && (
+          <div className="px-1 md:mt-1">
+            <OperationTagBadges tags={row.tags ?? []} filterTag={filterTag} />
+          </div>
+        )}
       </TableCell>
       <TableCell className="hidden max-w-48 whitespace-normal break-words md:table-cell">
         {row.category?.value || '-'}

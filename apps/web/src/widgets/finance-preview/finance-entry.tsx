@@ -13,7 +13,7 @@ function FinanceEntryLoading() {
 
   return (
     <Tabs value={panel} className="gap-4" aria-busy="true">
-      <FinanceNavigation />
+      <FinanceNavigation panel={panel} />
       <Skeleton className="h-20 w-full" />
     </Tabs>
   )

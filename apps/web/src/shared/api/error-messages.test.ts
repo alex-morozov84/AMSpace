@@ -3,6 +3,7 @@ import {
   AuthErrorCode,
   CommonErrorCode,
   FINANCE_ATTACHMENT_LIMIT_REACHED,
+  FINANCE_CATALOG_DUPLICATE_NAME,
   InfrastructureErrorCode,
   IntegrationErrorCode,
   InviteErrorCode,
@@ -46,6 +47,7 @@ const backendCodeFamilies = {
   CommonErrorCode,
   PermissionErrorCode,
   RoleDefinitionErrorCode,
+  financeCatalogCodes: [FINANCE_CATALOG_DUPLICATE_NAME],
   financeAttachmentCodes: [FINANCE_ATTACHMENT_LIMIT_REACHED],
   workReasons: WORK_REASONS.filter((code) => code !== 'RATE_LIMIT_EXCEEDED'),
 }

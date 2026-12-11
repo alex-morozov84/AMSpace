@@ -23,6 +23,7 @@ model FinanceOperation {
   accountId    String?              @db.Uuid
   account      FinanceAccount?      @relation(fields: [ownerId, accountId], references: [ownerId, id], onDelete: NoAction)
   attachments  FinanceAttachment[]
+  tags         FinanceOperationTag[]
   owner        User                 @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 
   @@id([ownerId, id])
@@ -173,17 +174,66 @@ enum FinanceCatalogGroup {
   @@schema("finance")
 }
 
+model FinanceCategoryGroup {
+  ownerId String
+  id      String                 @db.Uuid
+  name    String
+  nameKey String
+  owner   User                   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  choices FinanceCatalogChoice[]
+
+  @@id([ownerId, id])
+  @@unique([ownerId, nameKey])
+  @@map("category_groups")
+  @@schema("finance")
+}
+
 model FinanceCatalogChoice {
-  ownerId     String
-  group       FinanceCatalogGroup
-  category    String              @default("")
-  categoryKey String              @default("")
-  nameKey     String
-  value       String
-  favorite    Boolean             @default(false)
-  owner       User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  ownerId       String
+  id            String                @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  group         FinanceCatalogGroup
+  category      String                @default("")
+  categoryKey   String                @default("")
+  nameKey       String
+  value         String
+  favorite      Boolean               @default(false)
+  archived      Boolean               @default(false)
+  unlinked      Boolean               @default(false)
+  groupId       String?               @db.Uuid
+  categoryGroup FinanceCategoryGroup? @relation(fields: [ownerId, groupId], references: [ownerId, id], onDelete: NoAction)
+  owner         User                  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 
   @@id([ownerId, group, categoryKey, nameKey])
+  @@unique([ownerId, id])
+  @@index([ownerId, group, groupId])
+  @@index([ownerId, group, nameKey, categoryKey])
   @@map("catalog_choices")
+  @@schema("finance")
+}
+
+model FinanceTag {
+  ownerId String
+  id      String @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name    String
+  nameKey String
+  owner   User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  links   FinanceOperationTag[]
+
+  @@id([ownerId, id])
+  @@unique([ownerId, nameKey])
+  @@map("tags")
+  @@schema("finance")
+}
+
+model FinanceOperationTag {
+  ownerId     String
+  operationId String @db.Uuid
+  tagId       String @db.Uuid
+  operation FinanceOperation @relation(fields: [ownerId, operationId], references: [ownerId, id], onDelete: Cascade)
+  tag FinanceTag @relation(fields: [ownerId, tagId], references: [ownerId, id], onDelete: Cascade)
+
+  @@id([ownerId, operationId, tagId])
+  @@index([ownerId, tagId, operationId])
+  @@map("operation_tags")
   @@schema("finance")
 }

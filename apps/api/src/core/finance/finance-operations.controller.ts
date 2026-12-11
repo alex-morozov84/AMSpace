@@ -10,7 +10,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common'
-import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger'
+import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger'
 
 import {
   AuthType,
@@ -22,10 +22,12 @@ import {
   financeOperationInputSchema,
   financeOperationListQuerySchema,
   financeOperationListSchema,
+  financeOperationRepresentationSchema,
   financeOperationSchema,
   financeTotalsSchema,
 } from '@amcore/shared'
 
+import { ApiQuerySchema } from '../../common/schemas/api-query-schema.js'
 import { createSchemaDto } from '../../common/schemas/schema-dto.js'
 import { PRIVATE_NO_STORE_HEADERS, SchemaResponse } from '../../common/schemas/schema-response.js'
 import { Auth } from '../auth/decorators/auth.decorator.js'
@@ -47,6 +49,7 @@ class FinanceFilterOptionsDto extends createSchemaDto(financeFilterOptionsSchema
 class FinanceTotalsDto extends createSchemaDto(financeTotalsSchema) {}
 class FinanceMonthlyReportDto extends createSchemaDto(financeMonthlyReportSchema) {}
 class FinanceFiltersDto extends createSchemaDto(financeOperationFiltersSchema) {}
+class OperationRepresentationDto extends createSchemaDto(financeOperationRepresentationSchema) {}
 class OperationIdDto extends createSchemaDto(financeOperationIdSchema) {}
 
 @ApiTags('finance')
@@ -66,7 +69,20 @@ export class FinanceOperationsController {
   @RequestContextPolicy({ kind: 'personal' })
   @Header('Cache-Control', 'private, no-store')
   @ApiResponse({ status: 200, headers: PRIVATE_NO_STORE_HEADERS })
-  @ApiOperation({ summary: 'List the current account’s finance operations' })
+  @ApiOperation({
+    summary: 'List the current account’s finance operations',
+    description: 'Set includeTags=true to include assigned tags in operation rows.',
+  })
+  @ApiQuerySchema(FinanceFiltersDto.schema)
+  @ApiQuery({
+    name: 'includeTags',
+    enum: ['true'],
+    required: false,
+    description:
+      'Include assigned tags in operation rows. Omit for clients using the original response schema.',
+  })
+  @ApiQuery({ name: 'before', schema: { type: 'string', format: 'date-time' }, required: false })
+  @ApiQuery({ name: 'beforeId', schema: { type: 'string', format: 'uuid' }, required: false })
   @SchemaResponse({ type: OperationListDto, status: 200 })
   list(
     @CurrentUser('sub') ownerId: string,
@@ -88,6 +104,7 @@ export class FinanceOperationsController {
   @RequestContextPolicy({ kind: 'personal' })
   @Header('Cache-Control', 'private, no-store')
   @ApiOperation({ summary: 'Calculate exact totals for all matching personal operations' })
+  @ApiQuerySchema(FinanceFiltersDto.schema)
   @SchemaResponse({ type: FinanceTotalsDto, status: 200 })
   totals(
     @CurrentUser('sub') ownerId: string,
@@ -100,6 +117,7 @@ export class FinanceOperationsController {
   @RequestContextPolicy({ kind: 'personal' })
   @Header('Cache-Control', 'private, no-store')
   @ApiOperation({ summary: 'Aggregate matching personal operations by Moscow calendar month' })
+  @ApiQuerySchema(FinanceFiltersDto.schema)
   @SchemaResponse({ type: FinanceMonthlyReportDto, status: 200 })
   monthly(
     @CurrentUser('sub') ownerId: string,
@@ -111,33 +129,45 @@ export class FinanceOperationsController {
   @Post()
   @RequestContextPolicy({ kind: 'personal' })
   @Header('Cache-Control', 'private, no-store')
-  @ApiOperation({ summary: 'Create a finance operation with a client-generated identifier' })
+  @ApiOperation({
+    summary: 'Create a finance operation with a client-generated identifier',
+    description:
+      'Unavailable tag IDs are skipped. The response includes assigned tags when the request supplies tags or includeTags=true. An identical retry returns the saved operation.',
+  })
   @ApiResponse({
     status: 409,
     description: 'Identifier used with different operation data, or trip linked to income',
   })
   @ApiResponse({ status: 404, description: 'Operation already deleted or trip unavailable' })
+  @ApiQuerySchema(OperationRepresentationDto.schema)
   @SchemaResponse({ type: OperationDto, status: 201 })
   create(
     @CurrentUser('sub') ownerId: string,
+    @Query({ schema: OperationRepresentationDto.schema }) query: OperationRepresentationDto,
     @Body({ schema: CreateOperationDto.schema }) body: CreateOperationDto
   ): Promise<OperationDto> {
-    return this.operations.create(ownerId, body)
+    return this.operations.create(ownerId, body, query.includeTags === 'true')
   }
 
   @Patch(':id')
   @RequestContextPolicy({ kind: 'personal' })
   @Header('Cache-Control', 'private, no-store')
-  @ApiOperation({ summary: 'Update the current account’s finance operation' })
+  @ApiOperation({
+    summary: 'Update the current account’s finance operation',
+    description:
+      'Omit tags to preserve existing assignments. Set includeTags=true to return assigned tags independently of the update. Send an empty array to clear assignments. Unavailable tag IDs are skipped.',
+  })
   @ApiResponse({ status: 404, description: 'Finance operation unavailable or trip unavailable' })
   @ApiResponse({ status: 409, description: 'Trip linked to income' })
+  @ApiQuerySchema(OperationRepresentationDto.schema)
   @SchemaResponse({ type: OperationDto, status: 200 })
   update(
     @CurrentUser('sub') ownerId: string,
     @Param({ schema: OperationIdDto.schema }) params: OperationIdDto,
+    @Query({ schema: OperationRepresentationDto.schema }) query: OperationRepresentationDto,
     @Body({ schema: UpdateOperationDto.schema }) body: UpdateOperationDto
   ): Promise<OperationDto> {
-    return this.operations.update(ownerId, params.id, body)
+    return this.operations.update(ownerId, params.id, body, query.includeTags === 'true')
   }
 
   @Delete(':id')

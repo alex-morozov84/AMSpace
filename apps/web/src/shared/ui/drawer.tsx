@@ -26,7 +26,11 @@ function DrawerContent({ children, closeLabel }: { children: ReactNode; closeLab
   const render = useAndroidBackPopup(undefined, true)
   return (
     <DrawerPrimitive.Portal>
-      <DrawerPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/30 transition-opacity data-starting-style:opacity-0 data-ending-style:opacity-0" />
+      <DrawerPrimitive.Backdrop
+        forceRender
+        data-slot="drawer-backdrop"
+        className="fixed inset-0 z-50 bg-black/30 transition-opacity supports-backdrop-filter:backdrop-blur-xs data-starting-style:opacity-0 data-ending-style:opacity-0"
+      />
       <DrawerPrimitive.Viewport className="fixed inset-0 z-50 flex items-end justify-center">
         <DrawerPrimitive.Popup
           render={render}
