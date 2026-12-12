@@ -5,11 +5,16 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { apiClient } from '@/shared/api'
+import { currentUserKey } from '@/shared/api/query-session'
+
 import ru from '../../../messages/ru.json'
 
 import { AccountsEditor, SnapshotEditor } from './balance-editor'
+import { CatalogPrototype } from './catalog-prototype'
 import { OperationEditor } from './editor'
 import { financeKey } from './journal-api'
+import { filterCategories } from './server-filters'
 import { TripsPanel } from './trips'
 
 const t = ru.financePreview
@@ -26,6 +31,157 @@ function renderRussian(ui: ReactNode, client = new QueryClient()) {
 afterEach(() => vi.restoreAllMocks())
 
 describe('finance preview forms', () => {
+  it('only enables catalog save for a real change and protects an edited draft', async () => {
+    const user = userEvent.setup()
+    const c = t.catalogPrototype
+    renderRussian(<CatalogPrototype />)
+    const button = (name: string) => screen.getByRole('button', { name })
+    await user.click(button(c.groceries))
+    const input = screen.getByRole('textbox', { name: c.name })
+    expect(button(c.save)).toBeDisabled()
+    fireEvent.change(input, { target: { value: c.groceries + ' ' } })
+    expect(button(c.save)).toBeDisabled()
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    await user.click(button(c.choosePlaces))
+    const grocery = screen.getByRole('checkbox', { name: c.sellerGrocery })
+    expect(grocery).toBeChecked()
+    await user.click(grocery)
+    expect(button(c.save)).toBeEnabled()
+    expect(
+      screen.queryByRole('button', { name: c.favoritePlace.replace('{place}', c.sellerGrocery) })
+    ).not.toBeInTheDocument()
+    await user.click(grocery)
+    expect(button(c.save)).toBeDisabled()
+    const star = button(c.favoritePlace.replace('{place}', c.sellerGrocery))
+    await user.click(star)
+    expect(star).toHaveAttribute('aria-pressed', 'true')
+    expect(grocery).toBeChecked()
+    expect(button(c.save)).toBeEnabled()
+    await user.click(star)
+    expect(button(c.save)).toBeDisabled()
+    fireEvent.change(input, { target: { value: c.cafe } })
+    await user.click(button(c.cancel))
+    await user.click(button(c.continueEditing))
+    expect(input).toHaveValue(c.cafe)
+    expect(button(c.save)).toBeEnabled()
+  })
+
+  it('toggles an income favorite without opening the editor and rolls back a failed save', async () => {
+    const owner = { userId: 'owner', contextSession: 'session' }
+    const id = crypto.randomUUID()
+    const name = 'Зарплата'
+    const patch = vi.spyOn(apiClient, 'patch').mockRejectedValue(new Error('offline'))
+    vi.spyOn(apiClient, 'get').mockImplementation(async (path) => {
+      if (path.includes('/groups')) return { items: [] }
+      const category = { id, name, linked: false, favorite: false, archived: false, groupId: null }
+      return { items: path.includes('kind=income') ? [category] : [], next: null }
+    })
+    renderRussian(<CatalogPrototype owner={owner} initialTab="income" />)
+    const star = await screen.findByRole('button', { name: t.favorite.replace('{name}', name) })
+    await userEvent.click(star)
+    await screen.findByRole('alert')
+    expect(patch).toHaveBeenCalledWith(
+      '/finance/catalog/entries',
+      { id, favorite: true },
+      expect.anything()
+    )
+    expect(star).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('saves optional contacts separately and clears them without renaming a source', async () => {
+    const owner = { userId: 'owner', contextSession: 'session' }
+    const client = new QueryClient()
+    client.setQueryData(currentUserKey, {
+      user: { id: owner.userId },
+      contextSession: owner.contextSession,
+    })
+    const item = { id: crypto.randomUUID(), name: 'Studio', favorite: false, archived: false }
+    const fields = {
+      contact: null,
+      email: 'test@example.test',
+      telegram: null,
+      phone: null,
+      note: null,
+    }
+    vi.spyOn(apiClient, 'get').mockImplementation(async (path) => {
+      if (path.endsWith(item.id)) return { ...item, ...fields, merchant: null, operations: 1 }
+      if (path.includes('/sources')) return { items: [item], exact: false }
+      return path.includes('/groups') ? { items: [] } : { items: [], next: null }
+    })
+    const patch = vi.spyOn(apiClient, 'patch').mockResolvedValue(item)
+    const user = userEvent.setup()
+    renderRussian(<CatalogPrototype owner={owner} initialTab="sources" />, client)
+    await user.click(await screen.findByRole('button', { name: item.name }))
+    const email = await screen.findByLabelText(t.sources.email)
+    const save = screen.getByRole('button', { name: t.catalogPrototype.save })
+    expect(save).toBeDisabled()
+    await user.clear(email)
+    await user.click(save)
+    await screen.findByRole('button', { name: item.name })
+    expect(patch).toHaveBeenCalledWith(
+      '/finance/sources/' + item.id,
+      expect.objectContaining({ email: null, expectedOperations: 1, name: item.name }),
+      expect.anything()
+    )
+  })
+
+  it('saves payees and stars independently of an unsaved category rename', async () => {
+    const owner = { userId: 'owner', contextSession: 'session' }
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
+    client.setQueryData(currentUserKey, {
+      user: { id: owner.userId },
+      contextSession: owner.contextSession,
+    })
+    const c = t.catalogPrototype
+    const category = {
+      id: crypto.randomUUID(),
+      name: c.cafe,
+      linked: false,
+      favorite: false,
+      archived: false,
+      groupId: null,
+    }
+    const payee = { ...category, id: crypto.randomUUID(), name: c.sellerGrocery }
+    const patch = vi.spyOn(apiClient, 'patch').mockResolvedValue(undefined)
+    vi.spyOn(apiClient, 'get').mockImplementation(async (path) => {
+      if (path.includes('/groups')) return { items: [] }
+      const search = new URLSearchParams(path.split('?')[1])
+      const linked = patch.mock.calls.length > 0
+      const items =
+        search.get('kind') === 'expense'
+          ? [category]
+          : search.has('links') && !linked
+            ? []
+            : [{ ...payee, linked, favorite: linked }]
+      return { items, next: null }
+    })
+    const user = userEvent.setup()
+    const button = (name: string) => screen.getByRole('button', { name })
+    renderRussian(<CatalogPrototype owner={owner} />, client)
+    await user.click(await screen.findByRole('button', { name: c.cafe }))
+    const input = screen.getByRole('textbox', { name: c.name })
+    fireEvent.change(input, { target: { value: c.groceries } })
+    await user.click(button(c.choosePlaces))
+    await user.click(await screen.findByRole('checkbox', { name: payee.name }))
+    const star = c.favoritePlace.replace('{place}', payee.name)
+    await user.click(button(star))
+    await user.click(button(c.savePlaces))
+    await screen.findByRole('button', { name: c.choosePlaces })
+    expect(patch).toHaveBeenCalledExactlyOnceWith(
+      '/finance/catalog/entries',
+      { id: category.id, changes: [{ id: payee.id, linked: true, favorite: true }] },
+      expect.anything()
+    )
+    expect(await screen.findByRole('button', { name: star })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    expect(input).toHaveValue(c.groceries)
+    fireEvent.change(input, { target: { value: c.cafe } })
+    expect(button(c.save)).toBeDisabled()
+  })
+
   it.each(['1.234,56', '-100'])('keeps the rejected amount %s intact', async (value) => {
     const save = vi.fn()
     renderRussian(
@@ -206,6 +362,48 @@ describe('finance preview forms', () => {
         })
       )
     )
+  })
+
+  it('keeps legacy income details when changing only its category', async () => {
+    const save = vi.fn()
+    const old = {
+      id: crypto.randomUUID(),
+      kind: 'income' as const,
+      amount: 100000,
+      at: '2025-08-13T10:00',
+      instant: '2025-08-13T07:00:00.000Z',
+      category: { value: 'Проект Север' },
+      merchant: { value: 'Legacy' },
+      description: 'Работа',
+      note: 'Смета',
+      files: [],
+    }
+    renderRussian(
+      <OperationEditor
+        state={{ kind: 'income', operation: old }}
+        accounts={[]}
+        trips={[]}
+        catalogs={{ expense: [], income: ['Фриланс'], merchant: [] }}
+        favorites={{ expense: [], income: ['Фриланс'], merchant: [] }}
+        toggleFavorite={vi.fn()}
+        close={vi.fn()}
+        save={save}
+      />
+    )
+    expect(screen.getByLabelText(t.category)).toHaveValue('Проект Север')
+    expect(screen.queryByLabelText(t.place)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Фриланс' }))
+    fireEvent.click(screen.getByRole('button', { name: t.save }))
+    await vi.waitFor(() =>
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({ ...old, category: { value: 'Фриланс' } })
+      )
+    )
+  })
+  it('offers one shared label for matching categories in an unfiltered journal', () => {
+    const options = { income: ['Прочее', 'Зарплата'], expense: ['Прочее', 'Кафе'], review: [] }
+    expect(filterCategories(options, '')).toEqual(['Прочее', 'Кафе', 'Зарплата'])
+    expect(filterCategories(options, 'income')).toEqual(options.income)
   })
 
   it('counts stored files when adding photos to a server operation', () => {

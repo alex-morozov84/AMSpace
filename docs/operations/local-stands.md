@@ -609,8 +609,8 @@ pnpm stand preview --id finance-samples --profile amspace-finance-samples --sett
 
 Sign in as the **allowed finance participant** printed by the preview.
 The first setup saves six expenses and one income through the finance API.
-Open Categories to see three groups, six expense categories and five payment
-places. Open **Кафе** and check that **Кафе «Маяк»** is linked and starred.
+Open Categories to see three groups, six expense categories and five payees.
+Open **Кафе** and check that **Кафе «Маяк»** is linked and starred.
 The income «Подработка» is available in the income editor. Reload the page
 to check persistence. After successful setup, restarting the same stand
 keeps your edits and does not recreate deleted samples. To start over, use
@@ -653,11 +653,17 @@ return to quick entry, and save an expense. Reopen the trip to see that expense
 and its contribution to the total. Create a second trip with the same name and
 different dates to check that it has its own total.
 
-To check places, choose an expense category and search for a place outside its
-quick list. Select the place, choose **Select and attach**, and save the expense.
-Open another expense with the same category. Check that the place appears in its
+To check income categories, open **Income** in the category catalog. Create a
+group and a starred category. From a new income entry, open **Category**, edit
+the categories, then return to the entry. Verify the amount and selected name.
+Check that a same-named expense group remains separate and that payees are
+only available for expenses.
+
+To check payees, choose an expense category and search for a payee outside its
+quick list. Select the payee, choose **Select and attach**, and save the expense.
+Open another expense with the same category. Check that the payee appears in its
 quick list. Mark it as a favorite and check that it appears below the field.
-Change categories and search for the same place. Each category has its own favorites.
+Change categories and search for the same payee. Each category has its own favorites.
 
 To check offline finance entry, open **Finance** while online. Disable the
 connection, close the page, then reopen the portal on the same device. On a

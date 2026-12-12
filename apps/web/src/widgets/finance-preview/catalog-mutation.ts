@@ -3,7 +3,6 @@ import { type FinanceCatalogRenameImpact, financeCatalogRenameImpactSchema } fro
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
 import { apiClient } from '@/shared/api'
-import { getErrorStatus } from '@/shared/api/errors'
 import {
   captureQuerySession,
   isCurrentQuerySession,
@@ -20,31 +19,61 @@ export type Entry = {
   group?: string
   links?: CategoryLinks
   archived?: boolean
+  favorite?: boolean
 }
 export type Kind = 'group' | 'category' | 'seller'
-export type Draft = Entry & { kind: Kind; original?: Entry }
+export type CatalogTab = 'categories' | 'income' | 'sellers' | 'sources'
+export type RenameListener = (
+  kind: 'income' | 'expense' | 'merchant',
+  from: string,
+  to: string
+) => void
+export type Draft = Entry & {
+  income?: boolean
+  kind: Kind
+  original?: Entry
+  initialGroup?: string
+}
 
 export function useCatalogMutation(
   owner: QueryOwner | undefined,
-  impact: FinanceCatalogRenameImpact | undefined,
   onImpact: (impact: FinanceCatalogRenameImpact | undefined) => void,
-  onSaved: () => void
+  onSaved: () => void,
+  onLinksSaved: () => void,
+  onRename?: RenameListener
 ) {
   const t = useTranslations('financePreview.catalogPrototype')
   const client = useQueryClient()
   return useMutation({
-    mutationFn: async ({ draft, removing }: { draft: Draft; removing?: boolean }) => {
+    mutationFn: async ({
+      draft,
+      removing,
+      linksOnly,
+      expected,
+    }: {
+      draft: Draft
+      removing?: boolean
+      linksOnly?: boolean
+      expected?: FinanceCatalogRenameImpact
+    }) => {
       if (!owner) throw new Error('Missing finance session')
       const headers = sessionHeaders(owner)
       const options = { headers }
       const root = '/finance/catalog'
+      const categoryKind = draft.income ? 'income' : 'expense'
       if (draft.kind === 'group') {
-        if (removing) await apiClient.delete(root + '/groups?id=' + draft.id, options)
-        else await apiClient.put(root + '/groups', { id: draft.id, name: draft.name }, options)
+        if (removing)
+          await apiClient.delete(root + '/groups?id=' + draft.id + '&kind=' + categoryKind, options)
+        else
+          await apiClient.put(
+            root + '/groups',
+            { id: draft.id, name: draft.name, kind: categoryKind },
+            options
+          )
         return true
       }
-      const kind = draft.kind === 'category' ? 'expense' : 'merchant'
-      const groupId = kind === 'expense' ? draft.group || null : undefined
+      const kind = draft.kind === 'category' ? categoryKind : 'merchant'
+      const groupId = kind !== 'merchant' ? draft.group || null : undefined
       if (removing) {
         await apiClient.patch(
           root + '/entries',
@@ -61,25 +90,35 @@ export function useCatalogMutation(
       if (!draft.original) {
         await apiClient.post(
           root + '/entries',
-          { kind, name: draft.name, groupId, changes },
+          { kind, name: draft.name, groupId, changes, favorite: draft.favorite },
           options
         )
+        return true
+      }
+      if (linksOnly) {
+        await apiClient.patch(root + '/entries', { id: draft.id, changes }, options)
         return true
       }
       const rename =
         draft.name.trim() !== draft.original.name
           ? { group: kind, from: draft.original.name, to: draft.name }
           : undefined
-      if (rename && !impact)
-        return financeCatalogRenameImpactSchema.parse(
+      let impact = expected
+      if (rename && !impact) {
+        const session = captureQuerySession(client)
+        impact = financeCatalogRenameImpactSchema.parse(
           await apiClient.post(root + '/rename/preview', rename, options)
         )
+        if (impact.merge || impact.operations > 0 || !isCurrentQuerySession(client, session))
+          return impact
+      }
       await apiClient.patch(
         root + '/entries',
         {
           id: draft.id,
           groupId: groupId === (draft.original.group || null) ? undefined : groupId,
           changes,
+          favorite: draft.favorite !== draft.original.favorite ? draft.favorite : undefined,
           rename: rename && impact ? { ...rename, expected: impact } : undefined,
         },
         options
@@ -87,17 +126,42 @@ export function useCatalogMutation(
       return true
     },
     onMutate: () => captureQuerySession(client),
-    onError: (error, _input, captured) => {
-      if (impact && getErrorStatus(error) === 409 && isCurrentQuerySession(client, captured))
-        onImpact(undefined)
-    },
-    onSuccess: (result, { draft, removing }, captured) => {
+    onSuccess: (result, { draft, removing, linksOnly, expected }, captured) => {
       if (!owner || !isCurrentQuerySession(client, captured)) return
       if (result !== true) {
         onImpact(result)
         return
       }
+      if (linksOnly) {
+        void client.invalidateQueries({ queryKey: financeKey(owner), refetchType: 'none' })
+        void client.resetQueries({
+          queryKey: [
+            ...financeKey(owner),
+            'catalog-management',
+            'entries',
+            { relatedTo: draft.id },
+          ],
+        })
+        onLinksSaved()
+        toast.add({
+          type: 'success',
+          title: t(draft.kind === 'category' ? 'placesSaved' : 'categoriesSaved'),
+        })
+        return
+      }
       void client.invalidateQueries({ queryKey: financeKey(owner) })
+      if (
+        !removing &&
+        draft.original &&
+        draft.kind !== 'group' &&
+        draft.name.trim() !== draft.original.name
+      ) {
+        onRename?.(
+          draft.kind === 'seller' ? 'merchant' : draft.income ? 'income' : 'expense',
+          draft.original.name,
+          expected?.destination ?? draft.name.trim()
+        )
+      }
       onSaved()
       toast.add({
         type: 'success',

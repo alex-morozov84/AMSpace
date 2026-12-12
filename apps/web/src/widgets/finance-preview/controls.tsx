@@ -200,6 +200,7 @@ export function resolveCatalogChoice(
 }
 
 export function ChoicePicker({
+  payee = false,
   label,
   items,
   choice,
@@ -214,6 +215,7 @@ export function ChoicePicker({
   openCatalog,
   serverSearch,
 }: {
+  payee?: boolean
   label: string
   items: string[]
   choice?: Choice
@@ -304,13 +306,14 @@ export function ChoicePicker({
       >
         <ComboboxInput
           id={id}
-          placeholder={t('catalogInputPlaceholder')}
+          placeholder={t(payee ? 'payeePlaceholder' : 'catalogInputPlaceholder')}
           maxLength={financeCatalogChoiceSchema.shape.value.maxLength ?? undefined}
           aria-describedby={hint ? id + '-hint' : undefined}
         />
         <ChoicePopup
           label={label}
-          emptyCategory={Boolean(preferred && !search && matches.length === 0)}
+          catalogLabel={t(payee ? 'editPayees' : 'openCatalog')}
+          emptyCategory={Boolean(payee && preferred && !search && matches.length === 0)}
           canClear={optional && Boolean(choice?.value)}
           openCatalog={
             openCatalog
@@ -400,6 +403,7 @@ export function ChoicePicker({
 
 function ChoicePopup({
   label,
+  catalogLabel,
   emptyCategory,
   canClear,
   openCatalog,
@@ -413,6 +417,7 @@ function ChoicePopup({
   loadingPage,
 }: {
   label: string
+  catalogLabel: string
   feedback?: React.ReactNode
   nextPage?: () => void
   loadingPage?: boolean
@@ -482,7 +487,7 @@ function ChoicePopup({
       {openCatalog && (
         <Button type="button" variant="outline" className="max-sm:min-h-11" onClick={openCatalog}>
           <PencilIcon aria-hidden="true" />
-          {t('openCatalog')}
+          {catalogLabel}
         </Button>
       )}
     </ComboboxContent>

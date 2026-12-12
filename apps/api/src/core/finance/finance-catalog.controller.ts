@@ -42,7 +42,7 @@ export class FinanceCatalogController {
   @RequestContextPolicy({ kind: 'personal' })
   @Header('Cache-Control', 'private, no-store')
   @ApiOperation({
-    summary: 'List personal categories, projects and places with category associations',
+    summary: 'List personal expense and income categories and payees with category associations',
   })
   @SchemaResponse({ type: FinanceCatalogDto, status: 200 })
   list(@CurrentUser('sub') ownerId: string): Promise<FinanceCatalogDto> {

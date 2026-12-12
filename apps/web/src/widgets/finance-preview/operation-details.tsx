@@ -66,6 +66,7 @@ export function OperationDetails({
   const note = row?.note?.trim()
   const showDescription = Boolean(description && description !== title)
   const details = [
+    { label: t('sources.from'), value: row?.source?.name },
     { label: t('category'), value: category },
     { label: t('account'), value: account?.name },
     { label: t('trip'), value: trip?.name },

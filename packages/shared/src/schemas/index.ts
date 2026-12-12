@@ -470,6 +470,7 @@ export * from './finance-attachments'
 export * from './finance-balances'
 export * from './finance-catalog'
 export * from './finance-report'
+export * from './finance-sources'
 export * from './finance-trips'
 export * from './integrations'
 export {

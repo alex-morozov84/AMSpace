@@ -9,6 +9,7 @@ import {
   type FinanceCatalogSearch,
   type FinanceCatalogSearchPage,
   type FinanceCategoryGroup,
+  type FinanceCategoryGroupInput,
 } from '@amcore/shared'
 
 import {
@@ -32,10 +33,12 @@ const key = financeCatalogNameKey
 async function requireGroup(
   db: Prisma.TransactionClient,
   ownerId: string,
-  id: string
+  id: string,
+  kind: FinanceCatalogChoice['group']
 ): Promise<GroupRow> {
   const group = await db.financeCategoryGroup.findUnique({ where: { ownerId_id: { ownerId, id } } })
-  if (!group) throw new NotFoundException('Finance category group')
+  if (!group || group.kind !== kind || kind === 'merchant')
+    throw new NotFoundException('Finance category group')
   return group
 }
 
@@ -45,7 +48,7 @@ async function requireEntry(
   id: string
 ): Promise<FinanceCatalogChoice> {
   const entry = await db.financeCatalogChoice.findUnique({ where: { ownerId_id: { ownerId, id } } })
-  if (!entry || entry.group === 'income' || entry.categoryKey) {
+  if (!entry || entry.categoryKey) {
     throw new NotFoundException('Finance catalog entry')
   }
   return entry
@@ -63,21 +66,31 @@ export class FinanceCatalogManagementService {
     return this.session.forOwner(ownerId, (db) => recentFinanceCatalog(db, ownerId))
   }
 
-  groups(ownerId: string): Promise<{ items: FinanceCategoryGroup[] }> {
+  groups(
+    ownerId: string,
+    kind: 'income' | 'expense' = 'expense'
+  ): Promise<{ items: FinanceCategoryGroup[] }> {
     return this.session.forOwner(ownerId, async (db) => ({
       items: await db.financeCategoryGroup.findMany({
-        where: { ownerId },
+        where: { ownerId, kind },
         orderBy: { nameKey: 'asc' },
         select: { id: true, name: true },
       }),
     }))
   }
 
-  setGroup(ownerId: string, { id, name }: FinanceCategoryGroup): Promise<FinanceCategoryGroup> {
+  setGroup(
+    ownerId: string,
+    { id, name, kind = 'expense' }: FinanceCategoryGroupInput
+  ): Promise<FinanceCategoryGroup> {
     return this.write(ownerId, async (db) => {
+      const current = await db.financeCategoryGroup.findUnique({
+        where: { ownerId_id: { ownerId, id } },
+      })
+      if (current && current.kind !== kind) throw new NotFoundException('Finance category group')
       const nameKey = key(name)
       const existing = await db.financeCategoryGroup.findUnique({
-        where: { ownerId_nameKey: { ownerId, nameKey } },
+        where: { ownerId_kind_nameKey: { ownerId, kind, nameKey } },
       })
       if (existing && existing.id !== id)
         throw new AppException(
@@ -87,18 +100,18 @@ export class FinanceCatalogManagementService {
         )
       return db.financeCategoryGroup.upsert({
         where: { ownerId_id: { ownerId, id } },
-        create: { ownerId, id, name, nameKey },
+        create: { ownerId, id, kind, name, nameKey },
         update: { name, nameKey },
         select: { id: true, name: true },
       })
     })
   }
 
-  removeGroup(ownerId: string, id: string): Promise<void> {
+  removeGroup(ownerId: string, id: string, kind: 'income' | 'expense' = 'expense'): Promise<void> {
     return this.write(ownerId, async (db) => {
-      await requireGroup(db, ownerId, id)
+      await requireGroup(db, ownerId, id, kind)
       await db.financeCatalogChoice.updateMany({
-        where: { ownerId, groupId: id },
+        where: { ownerId, group: kind, groupId: id },
         data: { groupId: null },
       })
       await db.financeCategoryGroup.delete({ where: { ownerId_id: { ownerId, id } } })
@@ -107,11 +120,12 @@ export class FinanceCatalogManagementService {
 
   createEntry(ownerId: string, input: FinanceCatalogEntryInput): Promise<void> {
     return this.write(ownerId, async (db) => {
-      if (input.groupId) await requireGroup(db, ownerId, input.groupId)
+      if (input.groupId) await requireGroup(db, ownerId, input.groupId, input.kind)
       const [entry] = await db.financeCatalogChoice.createManyAndReturn({
         data: {
           ownerId,
           group: input.kind,
+          favorite: input.favorite,
           nameKey: key(input.name),
           value: input.name,
           groupId: input.groupId,
@@ -146,16 +160,13 @@ export class FinanceCatalogManagementService {
           },
         })
       }
-      if (input.groupId) {
-        if (entry.group !== 'expense')
-          throw new BadRequestException('Only categories can join groups')
-        await requireGroup(db, ownerId, input.groupId)
-      }
+      if (input.groupId) await requireGroup(db, ownerId, input.groupId, entry.group)
       const updated = await db.financeCatalogChoice.update({
         where: { ownerId_id: { ownerId, id: entry.id } },
         data: {
           groupId: input.rename?.expected.merge ? undefined : input.groupId,
           archived: input.archived,
+          favorite: input.rename?.expected.merge ? undefined : input.favorite,
         },
       })
       await this.applyLinks(db, updated, input.changes)

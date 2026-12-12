@@ -16,6 +16,7 @@ export function operationFilter(
           {
             OR: [
               { merchant: contains },
+              { source: { name: contains } },
               { description: contains },
               { note: contains },
               { category: contains },

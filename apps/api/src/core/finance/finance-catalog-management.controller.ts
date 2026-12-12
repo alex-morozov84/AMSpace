@@ -16,11 +16,13 @@ import {
   AuthType,
   financeCatalogEntryEditSchema,
   financeCatalogEntryInputSchema,
-  financeCatalogIdSchema,
   financeCatalogLinkInputSchema,
   financeCatalogRecentSchema,
   financeCatalogSearchPageSchema,
   financeCatalogSearchSchema,
+  financeCategoryGroupDeleteSchema,
+  financeCategoryGroupInputSchema,
+  financeCategoryGroupQuerySchema,
   financeCategoryGroupSchema,
   financeCategoryGroupsSchema,
 } from '@amcore/shared'
@@ -42,13 +44,16 @@ class SearchDto extends createSchemaDto(financeCatalogSearchSchema) {}
 class SearchPageDto extends createSchemaDto(financeCatalogSearchPageSchema) {}
 class GroupsDto extends createSchemaDto(financeCategoryGroupsSchema) {}
 class GroupDto extends createSchemaDto(financeCategoryGroupSchema) {}
-class IdDto extends createSchemaDto(financeCatalogIdSchema) {}
+class GroupDeleteDto extends createSchemaDto(financeCategoryGroupDeleteSchema) {}
+class GroupQueryDto extends createSchemaDto(financeCategoryGroupQuerySchema) {}
+class GroupInputDto extends createSchemaDto(financeCategoryGroupInputSchema) {}
 class EntryInputDto extends createSchemaDto(financeCatalogEntryInputSchema) {}
 class EntryEditDto extends createSchemaDto(financeCatalogEntryEditSchema) {}
 class LinkDto extends createSchemaDto(financeCatalogLinkInputSchema) {}
 
 @ApiTags('finance')
 @ApiBearerAuth()
+@ApiResponse({ status: 400, description: 'Invalid catalog input or association' })
 @ApiResponse({ status: 401, description: 'Personal bearer required' })
 @ApiResponse({ status: 403, description: 'Finance application access is required' })
 @ApiResponse({ status: 404, description: 'Personal catalog entry or group not found' })
@@ -84,20 +89,24 @@ export class FinanceCatalogManagementController {
   @Get('groups')
   @RequestContextPolicy({ kind: 'personal' })
   @Header('Cache-Control', 'private, no-store')
-  @ApiOperation({ summary: 'List personal category groups' })
+  @ApiOperation({ summary: 'List personal category groups by kind (defaults to expense)' })
+  @ApiQuerySchema(GroupQueryDto.schema)
   @SchemaResponse({ type: GroupsDto, status: 200 })
-  groups(@CurrentUser('sub') ownerId: string): Promise<GroupsDto> {
-    return this.catalog.groups(ownerId)
+  groups(
+    @CurrentUser('sub') ownerId: string,
+    @Query({ schema: GroupQueryDto.schema }) input: GroupQueryDto
+  ): Promise<GroupsDto> {
+    return this.catalog.groups(ownerId, input.kind)
   }
 
   @Put('groups')
   @RequestContextPolicy({ kind: 'personal' })
   @Header('Cache-Control', 'private, no-store')
-  @ApiOperation({ summary: 'Create or update a personal category group' })
+  @ApiOperation({ summary: 'Create or update a personal category group (defaults to expense)' })
   @SchemaResponse({ type: GroupDto, status: 200 })
   setGroup(
     @CurrentUser('sub') ownerId: string,
-    @Body({ schema: GroupDto.schema }) input: GroupDto
+    @Body({ schema: GroupInputDto.schema }) input: GroupInputDto
   ): Promise<GroupDto> {
     return this.catalog.setGroup(ownerId, input)
   }
@@ -105,14 +114,17 @@ export class FinanceCatalogManagementController {
   @Delete('groups')
   @RequestContextPolicy({ kind: 'personal' })
   @Header('Cache-Control', 'private, no-store')
-  @ApiOperation({ summary: 'Delete a group and detach its categories' })
+  @ApiOperation({
+    summary: 'Delete a group by kind (defaults to expense) and detach its categories',
+  })
+  @ApiQuerySchema(GroupDeleteDto.schema)
   @HttpCode(204)
   @ApiResponse({ status: 204, description: 'Catalog updated' })
   removeGroup(
     @CurrentUser('sub') ownerId: string,
-    @Query({ schema: IdDto.schema }) input: IdDto
+    @Query({ schema: GroupDeleteDto.schema }) input: GroupDeleteDto
   ): Promise<void> {
-    return this.catalog.removeGroup(ownerId, input.id)
+    return this.catalog.removeGroup(ownerId, input.id, input.kind)
   }
 
   @Post('entries')
@@ -131,7 +143,7 @@ export class FinanceCatalogManagementController {
   @Patch('entries')
   @RequestContextPolicy({ kind: 'personal' })
   @Header('Cache-Control', 'private, no-store')
-  @ApiOperation({ summary: 'Archive, restore or move a personal catalog entry' })
+  @ApiOperation({ summary: 'Edit, favorite, archive, restore or move a personal catalog entry' })
   @HttpCode(204)
   @ApiResponse({ status: 204, description: 'Catalog updated' })
   editEntry(

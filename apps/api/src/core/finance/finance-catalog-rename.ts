@@ -15,6 +15,7 @@ export async function lockFinanceCatalog(
   await db.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${'finance-catalog:' + ownerId}, 0))`
 }
 
+import { linkedSourceConflict } from './finance-sources.js'
 type RenamePlan = {
   source: Prisma.FinanceCatalogChoiceGetPayload<object>
   fromKey: string
@@ -39,6 +40,9 @@ async function renamePlan(
   const source = matches.find((entry) => entry.nameKey === fromKey)
   if (!source) throw new NotFoundException('Finance catalog entry')
   const target = matches.find((entry) => entry.nameKey === toKey && entry !== source)
+  if (target?.sourceId && source.sourceId) linkedSourceConflict()
+  if (target?.archived && !source.archived)
+    throw new ConflictException('Restore the archived destination first')
   const field = group === 'merchant' ? Prisma.sql`"merchant"` : Prisma.sql`"category"`
   const kind = group === 'merchant' ? Prisma.empty : Prisma.sql`AND "kind"::text = ${group}`
   const condition = Prisma.sql`"ownerId" = ${ownerId} AND lower(normalize(${field})) = ${fromKey} ${kind}`
@@ -130,9 +134,15 @@ export async function applyCatalogRename(
       await db.financeCatalogChoice.update({ where: original, data: changes })
       continue
     }
+    if (entry.sourceId)
+      await db.financeCatalogChoice.update({ where: original, data: { sourceId: null } })
     await db.financeCatalogChoice.update({
       where: destination,
-      data: { favorite: !target.unlinked && !entry.unlinked && entry.favorite ? true : undefined },
+
+      data: {
+        sourceId: entry.sourceId ?? undefined,
+        favorite: !target.unlinked && !entry.unlinked && entry.favorite ? true : undefined,
+      },
     })
     await db.financeCatalogChoice.delete({ where: original })
   }

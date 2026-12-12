@@ -26,6 +26,10 @@ model FinanceOperation {
   tags         FinanceOperationTag[]
   owner        User                 @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 
+  sourceId String? @db.Uuid
+  source FinanceSource? @relation(fields: [ownerId, sourceId], references: [ownerId, id], onDelete: NoAction)
+
+  @@index([ownerId, sourceId])
   @@id([ownerId, id])
   @@index([ownerId, occurredAt(sort: Desc), id(sort: Desc)])
   @@index([ownerId, tripId, occurredAt(sort: Desc), id(sort: Desc)])
@@ -175,6 +179,7 @@ enum FinanceCatalogGroup {
 }
 
 model FinanceCategoryGroup {
+  kind    FinanceCatalogGroup    @default(expense)
   ownerId String
   id      String                 @db.Uuid
   name    String
@@ -183,7 +188,8 @@ model FinanceCategoryGroup {
   choices FinanceCatalogChoice[]
 
   @@id([ownerId, id])
-  @@unique([ownerId, nameKey])
+  @@unique([ownerId, kind, nameKey])
+  @@unique([ownerId, kind, id])
   @@map("category_groups")
   @@schema("finance")
 }
@@ -200,9 +206,13 @@ model FinanceCatalogChoice {
   archived      Boolean               @default(false)
   unlinked      Boolean               @default(false)
   groupId       String?               @db.Uuid
-  categoryGroup FinanceCategoryGroup? @relation(fields: [ownerId, groupId], references: [ownerId, id], onDelete: NoAction)
+  categoryGroup FinanceCategoryGroup? @relation(fields: [ownerId, group, groupId], references: [ownerId, kind, id], onDelete: NoAction)
   owner         User                  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 
+  sourceId String? @db.Uuid
+  source FinanceSource? @relation(fields: [ownerId, sourceId], references: [ownerId, id], onDelete: NoAction)
+
+  @@unique([ownerId, sourceId])
   @@id([ownerId, group, categoryKey, nameKey])
   @@unique([ownerId, id])
   @@index([ownerId, group, groupId])
@@ -235,5 +245,27 @@ model FinanceOperationTag {
   @@id([ownerId, operationId, tagId])
   @@index([ownerId, tagId, operationId])
   @@map("operation_tags")
+  @@schema("finance")
+}
+
+model FinanceSource {
+  ownerId String
+  id String @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name String
+  nameKey String
+  favorite Boolean @default(false)
+  archived Boolean @default(false)
+  contact String?
+  phone String?
+  telegram String?
+  email String?
+  note String?
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  operations FinanceOperation[]
+  merchant FinanceCatalogChoice?
+
+  @@id([ownerId, id])
+  @@unique([ownerId, nameKey])
+  @@map("sources")
   @@schema("finance")
 }

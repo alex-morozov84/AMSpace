@@ -1,7 +1,14 @@
 import { useId, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { FINANCE_CATALOG_DUPLICATE_NAME, type FinanceCatalogRenameImpact } from '@amcore/shared'
-import { ArchiveIcon, ArrowLeftIcon, ChevronRightIcon, FolderIcon, PlusIcon } from 'lucide-react'
+import {
+  ArchiveIcon,
+  ArrowLeftIcon,
+  ChevronRightIcon,
+  FolderPlusIcon,
+  PlusIcon,
+  StarIcon,
+} from 'lucide-react'
 
 import { getErrorCode } from '@/shared/api/errors'
 import type { QueryOwner } from '@/shared/api/query-session'
@@ -14,20 +21,36 @@ import { SearchField } from '@/shared/ui/search-field'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs'
 import { toast } from '@/shared/ui/toast'
 
+import { hasCatalogChanges } from './catalog-draft'
 import { CatalogEntryEditor } from './catalog-entry-editor'
+import { CatalogGroup } from './catalog-group'
 import { catalogGrid, CatalogListSkeleton } from './catalog-loading'
-import { type Draft, type Entry, type Kind, useCatalogMutation } from './catalog-mutation'
-import { useCatalogEntries, useCatalogGroups } from './catalog-resource'
-
+import {
+  type CatalogTab,
+  type Draft,
+  type Entry,
+  type Kind,
+  type RenameListener,
+  useCatalogMutation,
+} from './catalog-mutation'
+import { useCatalogEntries, useCatalogFavorite, useCatalogGroups } from './catalog-resource'
+import { SourceList } from './source-list'
 export function CatalogPrototype({
   owner,
+  onBack,
+  onRename,
   initialTab = 'categories',
 }: {
+  onBack?: () => void
   owner?: QueryOwner
-  initialTab?: 'categories' | 'sellers'
+  initialTab?: CatalogTab
+  onRename?: RenameListener
 }) {
   const t = useTranslations('financePreview.catalogPrototype')
   const finance = useTranslations('financePreview')
+  const [tab, setTab] = useState<CatalogTab>(initialTab)
+  const income = tab === 'income'
+  const categoryKind = income ? 'income' : 'expense'
   const [activeCategorySearch, setActiveCategorySearch] = useState('')
   const [activePlaceSearch, setActivePlaceSearch] = useState('')
   const [archiveCategorySearch, setArchiveCategorySearch] = useState('')
@@ -51,6 +74,8 @@ export function CatalogPrototype({
     { id: 'auto-shop', name: t('sellerMaintenance') },
   ])
   const [draft, setDraft] = useState<Draft>()
+  const [discardOpen, setDiscardOpen] = useState(false)
+  const dirty = Boolean(draft && hasCatalogChanges(draft))
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [archived, setArchived] = useState(false)
   const [impact, setImpact] = useState<FinanceCatalogRenameImpact>()
@@ -59,26 +84,18 @@ export function CatalogPrototype({
   const setCategorySearch = archived ? setArchiveCategorySearch : setActiveCategorySearch
   const setPlaceSearch = archived ? setArchivePlaceSearch : setActivePlaceSearch
   const archive = archived ? ('true' as const) : undefined
-  const categoryResource = useCatalogEntries(owner, {
-    kind: 'expense',
+  const catalogOwner = tab === 'sources' ? undefined : owner
+  const categoryResource = useCatalogEntries(catalogOwner, {
+    kind: categoryKind,
     query: categorySearch,
     archived: archive,
   })
-  const placeResource = useCatalogEntries(owner, {
+  const placeResource = useCatalogEntries(catalogOwner, {
     kind: 'merchant',
     query: placeSearch,
     archived: archive,
   })
-  const archivedCategories = useCatalogEntries(
-    owner,
-    { kind: 'expense', archived: 'true' },
-    !archived
-  )
-  const archivedPlaces = useCatalogEntries(owner, { kind: 'merchant', archived: 'true' }, !archived)
-  const hasArchive = Boolean(
-    archivedCategories.data?.pages[0]?.items.length || archivedPlaces.data?.pages[0]?.items.length
-  )
-  const groupResource = useCatalogGroups(owner)
+  const groupResource = useCatalogGroups(catalogOwner, categoryKind)
   const groups = owner ? (groupResource.data ?? []) : demoGroups
   const categories = owner
     ? (categoryResource.data?.pages.flatMap(({ items }) =>
@@ -88,18 +105,29 @@ export function CatalogPrototype({
   const sellers: Entry[] = owner
     ? (placeResource.data?.pages.flatMap(({ items }) => items) ?? [])
     : demoSellers
-  const mutation = useCatalogMutation(owner, impact, setImpact, () => {
-    setDraft(undefined)
-    setDeleteOpen(false)
-    setImpact(undefined)
-  })
+  const [linksVersion, setLinksVersion] = useState(0)
+  const mutation = useCatalogMutation(
+    owner,
+    setImpact,
+    () => {
+      setDraft(undefined)
+      setDeleteOpen(false)
+      setImpact(undefined)
+    },
+    () => {
+      setDraft((current) => current && { ...current, links: {} })
+      setLinksVersion((version) => version + 1)
+    },
+    onRename
+  )
+  const favorite = useCatalogFavorite(owner)
   const busy = mutation.isPending
   const duplicateName = getErrorCode(mutation.error) === FINANCE_CATALOG_DUPLICATE_NAME
   function selectDraft(entry?: Draft) {
     if (busy) return
     mutation.reset()
     setImpact(undefined)
-    setDraft(entry)
+    setDraft(entry && { ...entry, income })
   }
   const waitingForGroups = groupResource.isPending && !groupResource.isPaused
   const loadingCategories = Boolean(
@@ -178,13 +206,13 @@ export function CatalogPrototype({
     toast.add({ type: 'success', title: t('entryDeleted', { name: savedEntry.name }) })
   }
 
-  function add(kind: Kind, group = '') {
+  function add(kind: Kind, group = '', name = '') {
     setArchived(false)
-    selectDraft({ kind, id: crypto.randomUUID(), name: '', group })
+    selectDraft({ kind, id: crypto.randomUUID(), name, group, initialGroup: group })
   }
 
   function save() {
-    if (!draft?.name.trim()) return
+    if (!draft?.name.trim() || !dirty || busy || draft.archived) return
     if (owner) {
       mutation.mutate({ draft })
       return
@@ -211,35 +239,51 @@ export function CatalogPrototype({
   }
 
   function row(entry: Entry, kind: Kind) {
+    const showStar = income && kind === 'category'
+    const pending = showStar && favorite.isPending && favorite.variables.id === entry.id
+    const pressed = pending ? favorite.variables.favorite : Boolean(entry.favorite)
+    const label = finance('favorite', { name: entry.name })
     return (
-      <li key={entry.id}>
+      <li key={entry.id} className="flex items-center">
+        {showStar && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="ms-0.5 size-11"
+            aria-label={label}
+            title={label}
+            aria-pressed={pressed}
+            focusableWhenDisabled={!archived}
+            disabled={archived || favorite.isPending}
+            onClick={() => favorite.mutate({ id: entry.id, favorite: !pressed })}
+          >
+            <StarIcon
+              aria-hidden="true"
+              className={pressed ? 'fill-current text-primary' : 'text-muted-foreground'}
+            />
+          </Button>
+        )}
         <Button
-          variant={draft?.id === entry.id ? 'selection' : 'ghost'}
-          aria-current={draft?.id === entry.id || undefined}
-          className="h-auto min-h-11 w-full justify-between rounded-none px-4 py-2 text-start whitespace-normal"
-          onClick={() =>
-            selectDraft({
-              ...entry,
-              original: entry,
-              kind,
-              links: owner
-                ? {}
-                : kind === 'category'
-                  ? Object.fromEntries(sellers.map((place) => [place.id, place.links?.[entry.id]]))
-                  : entry.links,
-            })
+          variant="ghost"
+          disabled={pending}
+          className={
+            'h-auto min-h-12 min-w-0 flex-1 justify-between rounded-none py-2 pe-4 text-start font-normal whitespace-normal ' +
+            (showStar ? 'ps-0.5' : 'ps-4')
           }
+          onClick={() => {
+            const links = owner
+              ? undefined
+              : kind === 'category'
+                ? Object.fromEntries(sellers.map((place) => [place.id, place.links?.[entry.id]]))
+                : entry.links
+            selectDraft({ ...entry, original: { ...entry, links }, kind, links: links ?? {} })
+          }}
         >
           <span className="grid min-w-0 gap-1 wrap-anywhere">
             <span>{entry.name}</span>
             {kind === 'seller' && (
-              <span
-                className={
-                  draft?.id === entry.id
-                    ? 'empty:hidden text-xs text-selection-foreground'
-                    : 'empty:hidden text-xs text-muted-foreground'
-                }
-              >
+              <span className="empty:hidden text-xs text-muted-foreground">
                 {categories
                   .filter((category) => entry.links?.[category.id])
                   .map((category) => category.name)
@@ -247,7 +291,7 @@ export function CatalogPrototype({
               </span>
             )}
           </span>
-          <ChevronRightIcon aria-hidden="true" />
+          <ChevronRightIcon aria-hidden="true" className="text-muted-foreground" />
         </Button>
       </li>
     )
@@ -260,131 +304,227 @@ export function CatalogPrototype({
     >
       <ApiErrorAlert error={groupResource.error} />
       <div className={catalogGrid}>
-        <Tabs defaultValue={initialTab} className={draft ? 'hidden gap-4 md:flex' : 'gap-4'}>
-          <TabsList aria-label={t('title')}>
-            <TabsTrigger value="categories">{t('categories')}</TabsTrigger>
-            <TabsTrigger value="sellers">{t('sellers')}</TabsTrigger>
-          </TabsList>
-          <TabsContent value="categories" className="space-y-3">
-            {owner ? (
-              <DebouncedSearchField
-                identity={archived ? 'archived-category' : 'category'}
-                page={1}
-                maxLength={120}
-                id={id + '-categories'}
-                search={categorySearch}
-                onCommit={setCategorySearch}
-                label={t('searchCategories')}
-                placeholder={t('searchCategories')}
-                clearLabel={finance('clear')}
-              />
-            ) : (
-              <SearchField
-                id={id + '-categories'}
-                name="category-search"
-                value={categorySearch}
-                onValueChange={setCategorySearch}
-                onClear={() => setCategorySearch('')}
-                label={t('searchCategories')}
-                placeholder={t('searchCategories')}
-                clearLabel={finance('clear')}
-              />
+        {onBack && (
+          <Button type="button" variant="ghost" className="-ms-3 mb-2 min-h-11" onClick={onBack}>
+            <ArrowLeftIcon aria-hidden="true" className="rtl:rotate-180" />
+            {finance('catalogBack')}
+          </Button>
+        )}
+        <Tabs
+          value={tab}
+          onValueChange={(next) => {
+            if (
+              next !== 'categories' &&
+              next !== 'income' &&
+              next !== 'sellers' &&
+              next !== 'sources'
+            )
+              return
+            if (next !== 'sellers' && next !== tab) {
+              setActiveCategorySearch('')
+              setArchiveCategorySearch('')
+            }
+            setTab(next)
+          }}
+          className="gap-4"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <TabsList
+              aria-label={t('title')}
+              className="min-w-0 flex-1 sm:max-w-2xl max-sm:grid max-sm:grid-cols-2 max-sm:gap-0 max-sm:[&_button]:text-xs"
+            >
+              <TabsTrigger value="categories" className="max-sm:flex-auto max-sm:px-1 sm:px-5">
+                {owner ? finance('expenses') : t('categories')}
+              </TabsTrigger>
+              {owner && (
+                <TabsTrigger value="income" className="max-sm:flex-auto max-sm:px-1 sm:px-5">
+                  {finance('incomes')}
+                </TabsTrigger>
+              )}
+              <TabsTrigger value="sellers" className="max-sm:flex-auto max-sm:px-1 sm:px-5">
+                {t('sellers')}
+              </TabsTrigger>
+              {owner && (
+                <TabsTrigger value="sources" className="max-sm:px-1 sm:px-5">
+                  {finance('sources.tab')}
+                </TabsTrigger>
+              )}
+            </TabsList>
+            {owner && (
+              <Button
+                variant={archived ? 'selection' : 'outline'}
+                size="lg"
+                aria-pressed={archived}
+                aria-label={t(archived ? 'showActive' : 'openArchive')}
+                title={t(archived ? 'showActive' : 'openArchive')}
+                className="max-sm:size-11"
+                onClick={() => setArchived(!archived)}
+              >
+                {archived ? (
+                  <ArrowLeftIcon aria-hidden="true" />
+                ) : (
+                  <ArchiveIcon aria-hidden="true" />
+                )}
+                <span className="max-sm:hidden">{t(archived ? 'showActive' : 'archive')}</span>
+              </Button>
             )}
-            {!archived && (
-              <div className="flex flex-wrap gap-2">
-                <Button onClick={() => add('category')}>
-                  <PlusIcon aria-hidden="true" />
-                  {t('addCategory')}
-                </Button>
-                <Button variant="outline" onClick={() => add('group')}>
-                  {t('addGroup')}
-                </Button>
+          </div>
+          {owner && (
+            <TabsContent value="sources" className="space-y-3">
+              {tab === 'sources' && (
+                <SourceList key={String(archived)} owner={owner} archived={archived} />
+              )}
+            </TabsContent>
+          )}
+          {archived && tab !== 'sources' && (
+            <h2 className="text-lg font-semibold">{t('archive')}</h2>
+          )}
+          <TabsContent
+            key={categoryKind}
+            value={income ? 'income' : 'categories'}
+            className="space-y-3"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="min-w-0 flex-1 max-md:basis-full">
+                {owner ? (
+                  <DebouncedSearchField
+                    identity={archived ? 'archived-category' : 'category'}
+                    page={1}
+                    maxLength={120}
+                    id={id + '-categories'}
+                    search={categorySearch}
+                    onCommit={setCategorySearch}
+                    label={t('searchCategories')}
+                    placeholder={t('searchCategories')}
+                    clearLabel={finance('clear')}
+                  />
+                ) : (
+                  <SearchField
+                    id={id + '-categories'}
+                    name="category-search"
+                    value={categorySearch}
+                    onValueChange={setCategorySearch}
+                    onClear={() => setCategorySearch('')}
+                    label={t('searchCategories')}
+                    placeholder={t('searchCategories')}
+                    clearLabel={finance('clear')}
+                  />
+                )}
               </div>
-            )}
+              {!archived && (
+                <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>button]:flex-1">
+                  <Button
+                    size="lg"
+                    aria-label={t('addGroup')}
+                    variant="outline"
+                    onClick={() => add('group')}
+                  >
+                    <FolderPlusIcon aria-hidden="true" />
+                    <span className="max-sm:hidden">{t('addGroup')}</span>
+                    <span className="sm:hidden">{t('group')}</span>
+                  </Button>
+                  <Button size="lg" aria-label={t('addCategory')} onClick={() => add('category')}>
+                    <PlusIcon aria-hidden="true" />
+                    <span className="max-sm:hidden">{t('addCategory')}</span>
+                    <span className="sm:hidden">{t('category')}</span>
+                  </Button>
+                </div>
+              )}
+            </div>
             {!loadingCategories &&
               !groupResource.error &&
               categoryGroups.length === 0 &&
               (!owner || categoryResource.isSuccess) && (
-                <p role="status" className="text-sm text-muted-foreground">
-                  {finance('noResults')}
-                </p>
-              )}
-            {categoryGroups.map((group) => (
-              <Card key={group.id} className="gap-0 overflow-hidden py-0">
-                <div className="flex min-h-12 items-center justify-between gap-2 border-b bg-muted/40 px-4 py-2">
-                  <h3 className="flex min-w-0 items-center gap-2 text-sm font-semibold wrap-anywhere">
-                    {group.id && <FolderIcon className="size-4 shrink-0" aria-hidden="true" />}
-                    {group.name}
-                  </h3>
-                  {group.id && !archived && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => selectDraft({ ...group, original: group, kind: 'group' })}
-                    >
-                      {t('edit')}
-                    </Button>
+                <Card role="status" className="p-8 text-center text-sm text-muted-foreground">
+                  {categorySearch
+                    ? finance('noResults')
+                    : archived
+                      ? t('emptyArchive')
+                      : income
+                        ? t('emptyIncome')
+                        : t('emptyCategories')}
+                  {income && !archived && !categorySearch && (
+                    <div className="flex flex-wrap justify-center gap-2">
+                      {(['salary', 'freelance'] as const).map((key) => (
+                        <Button
+                          key={key}
+                          type="button"
+                          variant="outline"
+                          onClick={() => add('category', '', t(key))}
+                        >
+                          <PlusIcon aria-hidden="true" />
+                          {t(key)}
+                        </Button>
+                      ))}
+                    </div>
                   )}
-                </div>
-                <ul className="divide-y">{group.entries.map((entry) => row(entry, 'category'))}</ul>
-                {!archived && (
-                  <Button
-                    variant="ghost"
-                    className="min-h-11 self-start px-4 text-muted-foreground"
-                    onClick={() => add('category', group.id)}
-                  >
-                    <PlusIcon aria-hidden="true" />
-                    {t('addCategory')}
-                  </Button>
-                )}
-              </Card>
+                </Card>
+              )}
+            {income && <ApiErrorAlert error={favorite.error} />}
+            {categoryGroups.map((group) => (
+              <CatalogGroup
+                key={JSON.stringify([group.id, categorySearch, archived])}
+                name={group.name}
+                add={archived ? undefined : () => add('category', group.id)}
+                edit={
+                  !archived && group.id
+                    ? () => selectDraft({ ...group, original: group, kind: 'group' })
+                    : undefined
+                }
+              >
+                {group.entries.map((entry) => row(entry, 'category'))}
+              </CatalogGroup>
             ))}
-            {loadingCategories ? (
-              <CatalogListSkeleton archived={archived} />
-            ) : (
-              page(categoryResource)
-            )}
+            {loadingCategories ? <CatalogListSkeleton income={income} /> : page(categoryResource)}
           </TabsContent>
           <TabsContent value="sellers" className="space-y-3">
-            {owner ? (
-              <DebouncedSearchField
-                identity={archived ? 'archived-place' : 'place'}
-                page={1}
-                maxLength={120}
-                id={id + '-places'}
-                search={placeSearch}
-                onCommit={setPlaceSearch}
-                label={t('searchPlaces')}
-                placeholder={t('searchPlaces')}
-                clearLabel={finance('clear')}
-              />
-            ) : (
-              <SearchField
-                id={id + '-places'}
-                name="place-search"
-                value={placeSearch}
-                onValueChange={setPlaceSearch}
-                onClear={() => setPlaceSearch('')}
-                label={t('searchPlaces')}
-                placeholder={t('searchPlaces')}
-                clearLabel={finance('clear')}
-              />
-            )}
-            {!archived && (
-              <Button onClick={() => add('seller')}>
-                <PlusIcon aria-hidden="true" />
-                {t('addSeller')}
-              </Button>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="min-w-0 flex-1 max-md:basis-full">
+                {owner ? (
+                  <DebouncedSearchField
+                    identity={archived ? 'archived-place' : 'place'}
+                    page={1}
+                    maxLength={120}
+                    id={id + '-places'}
+                    search={placeSearch}
+                    onCommit={setPlaceSearch}
+                    label={t('searchPlaces')}
+                    placeholder={t('searchPlaces')}
+                    clearLabel={finance('clear')}
+                  />
+                ) : (
+                  <SearchField
+                    id={id + '-places'}
+                    name="place-search"
+                    value={placeSearch}
+                    onValueChange={setPlaceSearch}
+                    onClear={() => setPlaceSearch('')}
+                    label={t('searchPlaces')}
+                    placeholder={t('searchPlaces')}
+                    clearLabel={finance('clear')}
+                  />
+                )}
+              </div>
+              {!archived && (
+                <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>button]:flex-1">
+                  <Button size="lg" onClick={() => add('seller')}>
+                    <PlusIcon aria-hidden="true" />
+                    {t('addSeller')}
+                  </Button>
+                </div>
+              )}
+            </div>
             {visiblePlaces.length ? (
               <Card className="overflow-hidden py-0">
                 <ul className="divide-y">{visiblePlaces.map((entry) => row(entry, 'seller'))}</ul>
               </Card>
             ) : (
               (!owner || placeResource.isSuccess) && (
-                <p role="status" className="text-sm text-muted-foreground">
-                  {finance('noResults')}
-                </p>
+                <Card role="status" className="p-8 text-center text-sm text-muted-foreground">
+                  {placeSearch
+                    ? finance('noResults')
+                    : t(archived ? 'emptyArchive' : 'emptyPlaces')}
+                </Card>
               )
             )}
             {owner && placeResource.isLoading ? (
@@ -393,23 +533,8 @@ export function CatalogPrototype({
               page(placeResource)
             )}
           </TabsContent>
-          {owner && (archived || hasArchive) && (
-            <Button
-              type="button"
-              variant="outline"
-              className="min-h-11 self-start"
-              disabled={busy}
-              onClick={() => {
-                selectDraft()
-                setArchived(!archived)
-              }}
-            >
-              {archived ? <ArrowLeftIcon aria-hidden="true" /> : <ArchiveIcon aria-hidden="true" />}
-              {t(archived ? 'showActive' : 'openArchive')}
-            </Button>
-          )}
         </Tabs>
-        {draft ? (
+        {draft && (
           <CatalogEntryEditor
             draft={draft}
             id={id}
@@ -419,7 +544,6 @@ export function CatalogPrototype({
             busy={busy}
             persisted={Boolean(savedEntry)}
             duplicateName={duplicateName}
-            impact={impact}
             error={mutation.error}
             updateDraft={setDraft}
             changeName={(name) => {
@@ -427,16 +551,56 @@ export function CatalogPrototype({
               setImpact(undefined)
               setDraft({ ...draft, name })
             }}
+            linksVersion={linksVersion}
+            saveLinks={
+              owner && draft.original
+                ? () => mutation.mutate({ draft, linksOnly: true })
+                : undefined
+            }
             save={save}
-            close={() => selectDraft()}
+            dirty={dirty}
+            close={() => (dirty ? setDiscardOpen(true) : selectDraft())}
             archiveOrDelete={() => (draft.archived ? deleteEntry() : setDeleteOpen(true))}
           />
-        ) : (
-          <Card className="hidden p-5 md:grid">
-            <p className="text-sm text-muted-foreground">{t('chooseEntry')}</p>
-          </Card>
         )}
       </div>
+      {impact && draft?.original && (
+        <ConfirmDialog
+          open
+          scrollable
+          onOpenChange={(open) => {
+            if (!open) setImpact(undefined)
+          }}
+          title={t(impact.merge ? 'mergeTitle' : 'renameTitle')}
+          description={
+            <span className="wrap-anywhere">
+              {t(impact.merge ? 'mergeEffect' : 'renameEffect', {
+                from: draft.original.name,
+                to: impact.destination,
+              })}
+              {impact.operations > 0 &&
+                ' ' + t('affectedOperations', { operations: impact.operations })}
+              {impact.merge &&
+                draft.kind === 'category' &&
+                ' ' + t('mergeGroup', { group: impact.destinationGroup ?? t('noGroup') })}
+            </span>
+          }
+          confirmLabel={impact.merge ? finance('catalogMerge') : finance('rename')}
+          cancelLabel={t('cancel')}
+          variant={impact.merge ? 'destructive' : 'default'}
+          onConfirm={() => mutation.mutate({ draft, expected: impact })}
+        />
+      )}
+      <ConfirmDialog
+        open={discardOpen}
+        onOpenChange={setDiscardOpen}
+        title={t('discardTitle')}
+        description={t('discardHint')}
+        confirmLabel={t('discard')}
+        cancelLabel={t('continueEditing')}
+        variant="destructive"
+        onConfirm={() => selectDraft()}
+      />
       {draft && savedEntry && (
         <ConfirmDialog
           footerClassName="border-t-0"

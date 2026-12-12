@@ -22,6 +22,7 @@ export type Operation = {
   category?: Choice
   tags?: FinanceTag[]
   tagDraft?: { id?: string; name: string }[]
+  source?: { id?: string; name: string }
   merchant?: Choice
   attachMerchant?: boolean
   description?: string

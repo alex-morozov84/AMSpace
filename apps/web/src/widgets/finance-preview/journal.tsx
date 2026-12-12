@@ -338,6 +338,9 @@ function OperationRow({
           </span>
           <span className="min-w-0 break-words">
             {title}
+            {row.source && (
+              <small className="block text-muted-foreground wrap-anywhere">{row.source.name}</small>
+            )}
             {row.category?.value && (
               <small className="block text-muted-foreground md:hidden">{row.category.value}</small>
             )}
