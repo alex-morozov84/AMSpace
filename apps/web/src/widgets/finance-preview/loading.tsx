@@ -29,7 +29,7 @@ export function JournalColumnHeadings() {
 
   return (
     <TableHeader>
-      <TableRow>
+      <TableRow className="bg-muted hover:bg-muted [&>th]:font-semibold">
         <TableHead className="hidden md:table-cell">{t('date')}</TableHead>
         <TableHead>{t('operation')}</TableHead>
         <TableHead className="hidden md:table-cell">{t('category')}</TableHead>
