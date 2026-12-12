@@ -16,27 +16,12 @@ import { exactMoney } from './exact-money'
 import { type Filters, periodText } from './filters'
 import { JournalTable, Metrics } from './journal'
 import { totals, tripLabel } from './model'
+import { barGroup, monthKeys, monthSlot, ReportLegend, useReportSeries } from './report-chart'
 
 type Props = Omit<ComponentProps<typeof JournalTable>, 'group'> & {
   filters: Filters
   aggregate?: FinanceMonthlyReport['months']
   detail?: (month: string) => React.ReactNode
-}
-function monthKeys(
-  { from, to }: Filters['interval'],
-  rows: Props['rows'],
-  aggregate?: Props['aggregate']
-) {
-  const available = aggregate?.map(({ month }) => month) ?? rows.map((row) => row.at.slice(0, 7))
-  if (!from || !to) return [...new Set(available)].sort()
-  const cursor = new Date(from.slice(0, 7) + '-01T00:00Z')
-  const keys: string[] = []
-  while (cursor.toISOString().slice(0, 7) <= to.slice(0, 7)) {
-    keys.push(cursor.toISOString().slice(0, 7))
-    if (keys.length === 120) return [...new Set(available)].sort()
-    cursor.setUTCMonth(cursor.getUTCMonth() + 1)
-  }
-  return keys
 }
 export function MonthlyReport({ rows, filters, accounts, trips, edit, aggregate, detail }: Props) {
   const t = useTranslations('financePreview')
@@ -52,11 +37,7 @@ export function MonthlyReport({ rows, filters, accounts, trips, edit, aggregate,
     const expense = BigInt(exact?.expense ?? loaded.expense)
     return { key, entries, income, expense }
   })
-  const series = [
-    { kind: 'income', label: t('incomes'), color: 'text-chart-2' },
-    { kind: 'expense', label: t('expenses'), color: 'text-chart-1' },
-  ] as const
-  const visibleSeries = series.filter(({ kind }) => !filters.kind || kind === filters.kind)
+  const visibleSeries = useReportSeries(filters.kind)
   const top = Math.max(
     1,
     ...grouped.flatMap((month) => visibleSeries.map(({ kind }) => Number(month[kind])))
@@ -87,23 +68,14 @@ export function MonthlyReport({ rows, filters, accounts, trips, edit, aggregate,
   return (
     <>
       <div className="space-y-2">
-        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-          {visibleSeries.map(({ kind, label, color }) => (
-            <li key={kind} className="flex items-center gap-2">
-              <svg viewBox="0 0 12 12" className={'size-3 ' + color} aria-hidden="true">
-                <rect width="12" height="12" rx="2" fill="currentColor" />
-              </svg>
-              {label}
-            </li>
-          ))}
-        </ul>
+        <ReportLegend series={visibleSeries} />
         <div ref={chart} className="flex gap-1 overflow-x-auto pb-1">
           {grouped.map((month) => (
             <Button
               key={month.key}
               ref={month.key === current ? activeButton : undefined}
               variant={month.key === current ? 'selection-soft' : 'ghost'}
-              className="h-auto min-w-11 flex-1 flex-col justify-end gap-1 px-1 py-1.5 text-xs"
+              className={monthSlot}
               aria-pressed={month.key === current}
               aria-label={[
                 monthHeading.format(new Date(month.key + '-01T00:00Z')),
@@ -113,10 +85,7 @@ export function MonthlyReport({ rows, filters, accounts, trips, edit, aggregate,
               ].join(', ')}
               onClick={() => setSelected(month.key)}
             >
-              <span
-                className="flex h-24 w-full max-w-16 items-end justify-center gap-1"
-                aria-hidden="true"
-              >
+              <span className={barGroup} aria-hidden="true">
                 {visibleSeries.map(({ kind, color }) => {
                   const height = (Number(month[kind]) / top) * 100
                   return (

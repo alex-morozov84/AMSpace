@@ -42,6 +42,7 @@ export function asJournalRow(row: FinanceOperation): Operation {
     category: row.category
       ? { value: row.category, mode: row.needsReview ? 'review' : undefined }
       : undefined,
+    source: row.source,
     merchant: row.merchant ? { value: row.merchant } : undefined,
     description: row.description ?? undefined,
     note: row.note ?? undefined,
@@ -68,6 +69,14 @@ function toInput(row: Operation): FinanceOperationInput {
     currency: 'RUB',
     category: row.category?.value ?? null,
     needsReview: !row.category || row.category.mode === 'review' || row.merchant?.mode === 'review',
+    source:
+      row.kind === 'income'
+        ? row.source
+          ? row.source.id
+            ? { id: row.source.id }
+            : { name: row.source.name }
+          : null
+        : undefined,
     merchant: row.merchant?.value ?? null,
     description: row.description || null,
     note: row.note || null,
@@ -133,6 +142,7 @@ export async function listOperations(
 ) {
   const search = operationSearch(filters)
   search.set('includeTags', 'true')
+  search.set('includeSource', 'true')
   if (cursor) {
     search.set('before', cursor.occurredAt)
     search.set('beforeId', cursor.id)
@@ -152,7 +162,7 @@ export function sessionHeaders(owner: QueryOwner) {
 export async function saveOperation(owner: QueryOwner, row: Operation, editing: boolean) {
   const input = toInput(row)
   const options = { headers: sessionHeaders(owner) }
-  const includeTags = '?includeTags=true'
+  const includeTags = '?includeTags=true&includeSource=true'
   const response = editing
     ? await apiClient.patch(path + '/' + encodeURIComponent(row.id) + includeTags, input, options)
     : await apiClient.post(path + includeTags, { ...input, id: row.id }, options)

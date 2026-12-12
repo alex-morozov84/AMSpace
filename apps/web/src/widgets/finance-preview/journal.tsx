@@ -15,16 +15,35 @@ import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
 import { DataTableSurface } from '@/shared/ui/data-table-surface'
 import { Empty, EmptyHeader, EmptyTitle } from '@/shared/ui/empty'
-import { Table, TableBody, TableCell, TableRow } from '@/shared/ui/table'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/ui/table'
 import { Timestamp } from '@/shared/ui/timestamp'
 
 import { exactMoney } from './exact-money'
 import { moscowInstant, moscowMinute } from './journal-api'
 import { JournalFiles } from './journal-files'
-import { JournalColumnHeadings, journalSurface } from './loading'
+import { journalSurface } from './loading'
 import { type Account, money, numericDate, type Operation, totals, type Trip } from './model'
 import { OperationDetails } from './operation-details'
 import { OperationTagBadges } from './operation-tag-badges'
+
+function JournalColumnHeadings() {
+  const t = useTranslations('financePreview')
+
+  return (
+    <TableHeader>
+      <TableRow className="bg-muted hover:bg-muted [&>th]:font-semibold">
+        <TableHead className="hidden md:table-cell">{t('date')}</TableHead>
+        <TableHead>{t('operation')}</TableHead>
+        <TableHead className="hidden md:table-cell">{t('category')}</TableHead>
+        <TableHead className="hidden md:table-cell">{t('files')}</TableHead>
+        <TableHead className="text-end">{t('sum')}</TableHead>
+        <TableHead className="hidden w-12 md:table-cell">
+          <span className="sr-only">{t('editOperation')}</span>
+        </TableHead>
+      </TableRow>
+    </TableHeader>
+  )
+}
 
 type TableProps = {
   rows: Operation[]
@@ -338,6 +357,9 @@ function OperationRow({
           </span>
           <span className="min-w-0 break-words">
             {title}
+            {row.source && (
+              <small className="block text-muted-foreground wrap-anywhere">{row.source.name}</small>
+            )}
             {row.category?.value && (
               <small className="block text-muted-foreground md:hidden">{row.category.value}</small>
             )}

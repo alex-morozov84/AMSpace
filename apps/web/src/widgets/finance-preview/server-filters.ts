@@ -37,7 +37,7 @@ export function filterCategories(
   const categories =
     kind === 'income' || kind === 'expense'
       ? options[kind]
-      : [...options.expense, ...options.income]
+      : [...new Set([...options.expense, ...options.income])]
   return options.review.some((entry) => !kind || entry === kind)
     ? [...categories, 'needsReview']
     : categories

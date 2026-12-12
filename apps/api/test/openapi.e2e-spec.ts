@@ -261,6 +261,10 @@ const EXPECTED: Record<string, Expected> = {
   'put /finance/balances/snapshot': { status: '200', kind: 'json' },
   'post /finance/catalog/rename/preview': { status: '200', kind: 'json' },
   'put /finance/catalog/rename': { status: '200', kind: 'json' },
+  'get /finance/sources': { status: '200', kind: 'json' },
+  'post /finance/sources': { status: '201', kind: 'json' },
+  'get /finance/sources/{id}': { status: '200', kind: 'json' },
+  'patch /finance/sources/{id}': { status: '200', kind: 'json' },
   'get /finance/tags': { status: '200', kind: 'json' },
   'patch /finance/tags/{id}': { status: '200', kind: 'json' },
   'delete /finance/tags/{id}': { status: '204', kind: 'none' },
@@ -1661,8 +1665,39 @@ describe('OpenAPI success surface (e2e)', () => {
     )
   })
 
+  it('documents source identifiers and catalog merge conflicts', () => {
+    const route = document.paths['/finance/sources/{id}']
+    for (const operation of [route?.get, route?.patch]) {
+      expect(operation?.parameters).toContainEqual(
+        expect.objectContaining({
+          in: 'path',
+          name: 'id',
+          required: true,
+          schema: expect.objectContaining({ format: 'uuid' }),
+        })
+      )
+    }
+    expect(
+      document.paths['/finance/catalog/rename/preview']?.post?.responses?.['409']
+    ).toBeDefined()
+  })
+
   it('documents the conflict response when saving an unavailable catalog favorite', () => {
     expect(document.paths['/finance/catalog/favorite']?.put?.responses?.['409']).toBeDefined()
+  })
+
+  it('documents the optional category group kind without changing the default for old clients', () => {
+    const groups = document.paths['/finance/catalog/groups']
+    for (const operation of [groups?.get, groups?.delete]) {
+      expect(operation?.parameters).toContainEqual(
+        expect.objectContaining({
+          in: 'query',
+          name: 'kind',
+          required: false,
+          schema: expect.objectContaining({ enum: ['expense', 'income'] }),
+        })
+      )
+    }
   })
 
   it('documents opt-in tags on finance operation rows', () => {

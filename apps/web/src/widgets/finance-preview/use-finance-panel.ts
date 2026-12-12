@@ -1,6 +1,6 @@
 import { useSearchParams } from 'next/navigation'
 
-import { type FinancePanel, isFinancePanel } from './navigation'
+import { type FinancePanel, isFinancePanel } from './panels'
 
 import 'client-only'
 

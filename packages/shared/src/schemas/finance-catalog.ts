@@ -41,7 +41,7 @@ export type FinanceCatalogRename = z.infer<typeof financeCatalogRenameSchema>
 export type FinanceCatalogRenameCommand = z.infer<typeof financeCatalogRenameCommandSchema>
 export type FinanceCatalogRenameImpact = z.infer<typeof financeCatalogRenameImpactSchema>
 
-export const financeCatalogEntryKindSchema = z.enum(['expense', 'merchant'])
+export const financeCatalogEntryKindSchema = financeCatalogChoiceSchema.shape.group
 export const financeCatalogEntrySchema = z.strictObject({
   id: z.uuid(),
   name: catalogValue,
@@ -78,10 +78,16 @@ export const financeCatalogSearchPageSchema = z.strictObject({
   next: z.uuid().nullable(),
 })
 export const financeCatalogIdSchema = z.strictObject({ id: z.uuid() })
-export const financeCategoryGroupInputSchema = z.strictObject({
-  id: z.uuid(),
-  name: catalogValue,
+export const financeCategoryGroupQuerySchema = z.strictObject({
+  kind: z.enum(['expense', 'income']).optional(),
 })
+export const financeCategoryGroupInputSchema = financeCategoryGroupSchema.extend(
+  financeCategoryGroupQuerySchema.shape
+)
+export const financeCategoryGroupDeleteSchema = financeCatalogIdSchema.extend(
+  financeCategoryGroupQuerySchema.shape
+)
+export type FinanceCategoryGroupInput = z.infer<typeof financeCategoryGroupInputSchema>
 const catalogLinkChangeSchema = z
   .strictObject({
     id: z.uuid(),
@@ -93,14 +99,19 @@ const catalogLinkChangeSchema = z
 export const financeCatalogEntryInputSchema = z
   .strictObject({
     kind: financeCatalogEntryKindSchema,
+    favorite: z.boolean().optional(),
     changes: z.array(catalogLinkChangeSchema).optional(),
     name: catalogValue,
     groupId: z.uuid().nullable().optional(),
   })
-  .refine(({ kind, groupId }) => kind === 'expense' || !groupId)
+  .refine(
+    ({ kind, groupId, changes }) =>
+      (kind !== 'merchant' || !groupId) && (kind !== 'income' || !changes?.length)
+  )
 export const financeCatalogEntryEditSchema = z.strictObject({
   id: z.uuid(),
   groupId: z.uuid().nullable().optional(),
+  favorite: z.boolean().optional(),
   archived: z.boolean().optional(),
   changes: z.array(catalogLinkChangeSchema).optional(),
   rename: financeCatalogRenameCommandSchema.optional(),

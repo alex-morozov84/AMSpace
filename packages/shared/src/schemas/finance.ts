@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { financeAttachmentListSchema } from './finance-attachments'
+import { financeSourceChoiceSchema, financeSourceRefSchema } from './finance-sources'
 
 export const financeReceiptLinkSchema = z
   .string()
@@ -39,6 +40,7 @@ export const financeOperationInputSchema = z.strictObject({
   currency: z.literal('RUB'),
   category: z.string().trim().min(1).max(120).nullable(),
   needsReview: z.boolean(),
+  source: financeSourceChoiceSchema.nullable().optional(),
   merchant: z.string().trim().min(1).max(120).nullable(),
   description: z.string().trim().max(500).nullable(),
   note: z.string().trim().max(2000).nullable(),
@@ -56,6 +58,7 @@ export const financeCreateOperationSchema = financeOperationInputSchema.extend({
 })
 export const financeOperationSchema = financeCreateOperationSchema.extend({
   tags: z.array(financeTagSchema).optional(),
+  source: financeSourceRefSchema.optional(),
   attachments: financeAttachmentListSchema.shape.items.optional(),
 })
 
@@ -85,6 +88,7 @@ export const financeOperationFiltersSchema = z.strictObject({
 })
 
 export const financeOperationRepresentationSchema = z.strictObject({
+  includeSource: z.literal('true').optional(),
   includeTags: z.literal('true').optional(),
 })
 

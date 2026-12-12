@@ -30,6 +30,7 @@ import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
 
 import { Attachments } from './attachments'
+import type { CatalogTab, RenameListener } from './catalog-mutation'
 import { useCatalogEntries } from './catalog-resource'
 import { ChoicePicker, FieldSelect, resolveCatalogChoice } from './controls'
 import { DateField } from './date-fields'
@@ -44,8 +45,8 @@ import {
   tripLabel,
 } from './model'
 import { OperationKind } from './operation-kind'
-import { ProjectRename } from './project-rename'
 import { ReceiptLinksEditor } from './receipt-links'
+import { SourcePicker } from './source-picker'
 import { type DraftTag, TagPicker } from './tag-picker'
 
 function amountInCents(value: string) {
@@ -108,7 +109,7 @@ export function OperationEditor({
   catalogs?: Catalogs
   favorites?: Catalogs
   categoryPlaces?: CategoryPlaces
-  openCatalog?: (tab: 'categories' | 'sellers') => void
+  openCatalog?: (tab: CatalogTab, renamed: RenameListener) => void
   suspended?: boolean
   toggleFavorite: (
     group: FavoriteGroup,
@@ -168,8 +169,25 @@ export function OperationEditor({
         items: placeEntries.map(({ name }) => name),
         favorites: placeEntries.filter(({ favorite }) => favorite).map(({ name }) => name),
       }
+  const [chosenSource, setSource] = useState(operation?.source)
+  // After a partial upload the operation already owns the newly created source.
+  const source =
+    chosenSource &&
+    !chosenSource.id &&
+    operation?.source?.id &&
+    financeCatalogNameKey(chosenSource.name) === financeCatalogNameKey(operation.source.name)
+      ? operation.source
+      : chosenSource
   const [merchant, setMerchant] = useState<Choice | undefined>(operation?.merchant)
   const resolvedMerchant = resolveCatalogChoice(merchant, catalogs?.merchant ?? places?.items ?? [])
+  const renamed: RenameListener = (group, from, to) => {
+    const update = (item?: Choice) =>
+      item && financeCatalogNameKey(item.value) === financeCatalogNameKey(from)
+        ? { ...item, value: to }
+        : item
+    if (group === 'merchant') setMerchant(update)
+    else setCategories((current) => ({ ...current, [group]: update(current[group]) }))
+  }
   const [placeDecision, setPlaceDecision] = useState<{ key: string; attach: boolean }>()
   const [placePrompt, setPlacePrompt] = useState<{
     category: string
@@ -242,6 +260,9 @@ export function OperationEditor({
     !operation ||
     isDirty ||
     kind !== operation.kind ||
+    (kind === 'income' &&
+      (source?.id !== operation.source?.id ||
+        (!source?.id && source?.name !== operation.source?.name))) ||
     !sameChoice(resolvedCategory, operation.category) ||
     !sameChoice(resolvedMerchant, operation.merchant) ||
     account !== (operation.account ?? '') ||
@@ -314,7 +335,13 @@ export function OperationEditor({
               instant: moment === operation?.at ? operation.instant : undefined,
               amount: amountInCents(values.amount),
               category: resolvedCategory,
-              merchant: kind === 'expense' ? resolvedMerchant : undefined,
+              source: kind === 'income' ? source : undefined,
+              merchant:
+                kind === 'expense'
+                  ? resolvedMerchant
+                  : operation?.kind === 'income'
+                    ? operation.merchant
+                    : undefined,
               attachMerchant:
                 placeDecision?.key === placeKey(resolvedMerchant) ? placeDecision.attach : false,
               description: values.description.trim(),
@@ -358,7 +385,7 @@ export function OperationEditor({
             </div>
             <ChoicePicker
               key={kind}
-              label={t(kind === 'income' ? 'project' : 'category')}
+              label={t('category')}
               items={categoryItems}
               preferred={
                 kind === 'expense'
@@ -369,23 +396,25 @@ export function OperationEditor({
               choice={category}
               favorites={categoryFavorites}
               openCatalog={
-                openCatalog && kind === 'expense' ? () => openCatalog('categories') : undefined
+                openCatalog
+                  ? () => openCatalog(kind === 'income' ? 'income' : 'categories', renamed)
+                  : undefined
               }
               toggleFavorite={(value, favorite) => toggleFavorite(kind, value, undefined, favorite)}
               change={(choice) => setCategories((prior) => ({ ...prior, [kind]: choice }))}
               optional
             />
-            {owner && kind === 'income' && resolvedCategory && !resolvedCategory.mode && (
-              <ProjectRename
+            {owner && kind === 'income' && (
+              <SourcePicker
                 owner={owner}
-                from={resolvedCategory.value}
-                renamed={(destination) =>
-                  setCategories((prior) => ({ ...prior, income: { value: destination } }))
-                }
+                value={source}
+                change={setSource}
+                manage={openCatalog ? () => openCatalog('sources', renamed) : undefined}
               />
             )}
             {kind === 'expense' ? (
               <ChoicePicker
+                payee
                 label={t('place')}
                 items={catalogs?.merchant ?? places?.items ?? []}
                 serverSearch={
@@ -399,7 +428,7 @@ export function OperationEditor({
                 }
                 favorites={places?.favorites ?? []}
                 favoriteLimit={3}
-                openCatalog={openCatalog ? () => openCatalog('sellers') : undefined}
+                openCatalog={openCatalog ? () => openCatalog('sellers', renamed) : undefined}
                 toggleFavorite={
                   scope
                     ? (value, favorite) => toggleFavorite('merchant', value, scope, favorite)
@@ -425,7 +454,7 @@ export function OperationEditor({
                 </Button>
               </div>
             )}
-            <Disclosure label={t('details')} contentClassName="grid gap-3">
+            <Disclosure animated label={t('details')} contentClassName="grid gap-3">
               <div className="grid grid-cols-2 gap-2">
                 <DateField
                   label={t('date')}

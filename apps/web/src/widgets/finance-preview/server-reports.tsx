@@ -12,8 +12,9 @@ import { exactMoney } from './exact-money'
 import { type Filters, monthInterval } from './filters'
 import { JournalTable } from './journal'
 import { asJournalRow, financeKey, listOperations, loadMonthlyReport } from './journal-api'
-import { journalCard, JournalSkeleton, ReportSkeleton } from './loading'
+import { JournalSkeleton, ReportSkeleton } from './loading'
 import type { Account, Operation, Trip } from './model'
+import { journalCard } from './operations-layout'
 import { defaultReportFilters, ReportControls } from './report-controls'
 import { MonthlyReport } from './reports'
 import { asOperationFilters, filterCategories } from './server-filters'
@@ -41,7 +42,7 @@ export function ServerReports({
     queryFn: ({ signal }) => loadMonthlyReport(owner, search, signal),
   })
   return (
-    <Card className={journalCard}>
+    <Card className={journalCard} aria-busy={report.isPending}>
       <ReportControls
         value={filters}
         change={setFilters}
@@ -51,7 +52,7 @@ export function ServerReports({
         tagOwner={owner}
       />
       {report.isError && <ApiErrorAlert error={report.error} />}
-      {report.isPending && <ReportSkeleton />}
+      {report.isPending && <ReportSkeleton filters={filters} />}
       {Boolean(report.data?.tagBreakdown?.length) && (
         <section className="space-y-2 border-t pt-4">
           <h3 className="font-semibold">{t('tags.breakdown')}</h3>

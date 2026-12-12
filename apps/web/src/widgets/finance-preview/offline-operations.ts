@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { FINANCE_SOURCE_CONFLICT } from '@amcore/shared'
 import { useQueryClient } from '@tanstack/react-query'
 
+import { getErrorCode } from '@/shared/api/errors'
 import {
   captureQuerySession,
   isCurrentQuerySession,
@@ -18,6 +20,7 @@ type QueuedFile = { id: string; file: File }
 type QueuedOperation = Omit<Operation, 'files'> & {
   files: QueuedFile[]
   operationSaved?: boolean
+  sourceConflict?: boolean
 }
 
 export async function persistOfflineOperation(
@@ -63,6 +66,7 @@ async function sendOperation(
 export function useFinanceOffline({ contextSession, userId }: QueryOwner) {
   const client = useQueryClient()
   const send = useRef<() => void>(() => undefined)
+  const [conflict, setConflict] = useState<QueuedOperation>()
   const [failed, setFailed] = useState(false)
   const [sending, setSending] = useState(false)
 
@@ -80,19 +84,34 @@ export function useFinanceOffline({ contextSession, userId }: QueryOwner) {
       try {
         const waiting = await financeOfflineRequest<QueuedOperation[]>('list', { ownerId: userId })
         if (!current()) return
+        let blocked = waiting.find((row) => row.sourceConflict)
+        setConflict(blocked)
         if (!navigator.onLine || !waiting.length) return
         setSending(true)
         setFailed(false)
         let failures = 0
         for (const operation of waiting) {
           if (!current()) return
+          if (operation.sourceConflict) continue
           try {
             if (!(await sendOperation(owner, operation, current))) failures += 1
-          } catch {
+          } catch (error) {
+            if (
+              current() &&
+              !operation.operationSaved &&
+              operation.source &&
+              getErrorCode(error) === FINANCE_SOURCE_CONFLICT
+            ) {
+              const flagged = { ...operation, sourceConflict: true }
+              await financeOfflineRequest('replace', { ownerId: userId, operation: flagged })
+              blocked ??= flagged
+              continue
+            }
             failures += 1
           }
         }
         if (!current()) return
+        setConflict(blocked)
         setFailed(failures > 0)
         void client.invalidateQueries({ queryKey: financeKey(owner) })
       } catch {
@@ -125,5 +144,19 @@ export function useFinanceOffline({ contextSession, userId }: QueryOwner) {
     }
   }, [client, contextSession, userId])
 
-  return { failed, sending, retry: () => send.current() }
+  async function resolve(id: string, source: Operation['source']) {
+    const session = captureQuerySession(client)
+    const rows = await financeOfflineRequest<QueuedOperation[]>('list', { ownerId: userId })
+    const row = rows.find((item) => item.id === id && item.sourceConflict && !item.operationSaved)
+    if (!row || !isCurrentQuerySession(client, session))
+      throw new Error('Pending operation unavailable')
+    await financeOfflineRequest('replace', {
+      ownerId: userId,
+      operation: { ...row, source, sourceConflict: false },
+    })
+    if (!isCurrentQuerySession(client, session)) return
+    setConflict(undefined)
+    send.current()
+  }
+  return { conflict, resolve, failed, sending, retry: () => send.current() }
 }

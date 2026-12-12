@@ -22,7 +22,6 @@ import {
 } from '@/shared/api/query-session'
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
-import { Card } from '@/shared/ui/card'
 import { Tabs, TabsContent } from '@/shared/ui/tabs'
 import { toast } from '@/shared/ui/toast'
 
@@ -30,6 +29,7 @@ import { useAttachmentUrls } from './attachment-urls'
 import { attachmentQueryKey, listAttachments } from './attachments-api'
 import { loadBalances } from './balances-api'
 import { useFinanceCatalog } from './catalog'
+import type { CatalogTab, RenameListener } from './catalog-mutation'
 import { CatalogPrototype } from './catalog-prototype'
 import { type EditorState, OperationEditor } from './editor'
 import { JournalTable, Metrics } from './journal'
@@ -44,16 +44,18 @@ import {
   moscowMinute,
 } from './journal-api'
 import { JournalToolbar } from './journal-toolbar'
-import { FinanceLoading, journalCard, JournalSkeleton, MetricsSkeleton } from './loading'
+import { FinanceLoading, JournalSkeleton, MetricsSkeleton } from './loading'
 import type { Kind, Operation } from './model'
 import { FinanceNavigation } from './navigation'
 import { useFinanceOffline } from './offline-operations'
+import { OperationsLayout } from './operations-layout'
 import { OfflineSaveError, saveJournalEntry } from './save-journal-entry'
 import { ServerBalance } from './server-balance'
 import { ServerExport } from './server-export'
 import { asOperationFilters, currentJournalFilters, filterCategories } from './server-filters'
 import { MonthOperations, ServerReports } from './server-reports'
 import { ServerTrips, tripsKey, useServerTripMode, useServerTrips } from './server-trips'
+import { SourceRecovery } from './source-recovery'
 import { StoredAttachments } from './stored-attachments'
 import { useFinancePanel } from './use-finance-panel'
 
@@ -102,7 +104,9 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
   const client = useQueryClient()
   const offline = useFinanceOffline(owner)
   const [panel, setPanel] = useFinancePanel()
-  const [catalogTab, setCatalogTab] = useState<'categories' | 'sellers'>('categories')
+  const loadJournal = panel !== 'catalogPrototype'
+  const [catalogTab, setCatalogTab] = useState<CatalogTab>('categories')
+  const [renameListener, setRenameListener] = useState<RenameListener>()
   const [returnPanel, setReturnPanel] = useState<typeof panel>()
   const [editor, setEditor] = useState<EditorState>()
   const catalog = useFinanceCatalog(owner, Boolean(editor))
@@ -122,18 +126,22 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
   const operationsKey = [...financeKey(owner), 'operations'] as const
   const key = [...operationsKey, 'rows', search] as const
   const totalsQuery = useQuery({
+    enabled: loadJournal,
     queryKey: [...operationsKey, 'totals', search],
     queryFn: ({ signal }) => loadOperationTotals(owner, search, signal),
   })
   const groups = useQuery({
+    enabled: loadJournal,
     queryKey: [...operationsKey, 'monthly', search],
     queryFn: ({ signal }) => loadMonthlyReport(owner, search, signal),
   })
   const filterOptions = useQuery({
+    enabled: loadJournal,
     queryKey: [...operationsKey, 'filter-options'],
     queryFn: ({ signal }) => loadFilterOptions(owner, signal),
   })
   const journal = useInfiniteQuery({
+    enabled: loadJournal,
     queryKey: key,
     initialPageParam: null as FinanceOperationList['next'],
     queryFn: ({ pageParam, signal }) => listOperations(owner, pageParam, signal, search),
@@ -141,11 +149,12 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
   })
   const journalRetryWaiting = useRetryWaiting(journal.error, journal.errorUpdatedAt)
   const balanceResource = useQuery({
+    enabled: loadJournal,
     queryKey: [...financeKey(owner), 'balances'],
     queryFn: ({ signal }) => loadBalances(owner, signal),
   })
   const accounts = balanceResource.data?.accounts ?? []
-  const tripResource = useServerTrips(owner)
+  const tripResource = useServerTrips(owner, loadJournal)
   const trips = tripResource.query.data?.items ?? []
   const mode = useServerTripMode(trips)
   const mutation = useMutation({
@@ -190,6 +199,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
       if (!result?.error)
         toast.add({ type: 'success', title: t('row' in command ? 'saved' : 'deleted') })
       void client.invalidateQueries({ queryKey: operationsKey })
+      void client.invalidateQueries({ queryKey: [...financeKey(owner), 'sources'] })
       void client.invalidateQueries({ queryKey: [...financeKey(owner), 'tags'] })
       void client.invalidateQueries({ queryKey: [...financeKey(owner), 'catalog'] })
       void client.invalidateQueries({ queryKey: [...financeKey(owner), 'catalog-management'] })
@@ -213,6 +223,15 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
   }
   return (
     <div className="space-y-4 max-sm:-mx-2">
+      {offline.conflict && (
+        <SourceRecovery
+          key={offline.conflict.id}
+          owner={owner}
+          operation={offline.conflict}
+          resolve={offline.resolve}
+          disabled={offline.sending}
+        />
+      )}
       {offline.failed && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
           <p role="status">{t('offlineSyncError')}</p>
@@ -233,43 +252,41 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
           <FinanceNavigation add={() => open('expense')} panel={panel} />
           <TabsContent value="catalogPrototype" className="space-y-4" keepMounted>
             {panel === 'catalogPrototype' && (
-              <>
-                {editor && returnPanel && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="min-h-11"
-                    onClick={() => setPanel(returnPanel)}
-                  >
-                    {t('catalogBack')}
-                  </Button>
-                )}
-                <CatalogPrototype
-                  owner={owner}
-                  initialTab={editor && returnPanel ? catalogTab : undefined}
-                />
-              </>
+              <CatalogPrototype
+                owner={owner}
+                onBack={editor && returnPanel ? () => setPanel(returnPanel) : undefined}
+                onRename={editor && returnPanel ? renameListener : undefined}
+                initialTab={editor && returnPanel ? catalogTab : undefined}
+              />
             )}
           </TabsContent>
-          <TabsContent value="operations" className="space-y-4">
-            {totalsQuery.isError && <ApiErrorAlert error={totalsQuery.error} />}
-            {totalsQuery.isPending && <MetricsSkeleton />}
-            {totalsQuery.data && <Metrics exact={totalsQuery.data} />}
-            <Card className={journalCard}>
+          <TabsContent value="operations">
+            <OperationsLayout
+              add={() => open('expense')}
+              metrics={
+                <>
+                  {totalsQuery.isError && <ApiErrorAlert error={totalsQuery.error} />}
+                  {totalsQuery.isPending && <MetricsSkeleton />}
+                  {totalsQuery.data && <Metrics exact={totalsQuery.data} />}
+                </>
+              }
+              toolbar={
+                <JournalToolbar
+                  rows={rows}
+                  accounts={accounts}
+                  value={filters}
+                  change={setFilters}
+                  currentMonth={moscowMinute(new Date()).slice(0, 7)}
+                  textSearch
+                  tagOwner={owner}
+                  categories={(kind) => filterCategories(filterOptions.data, kind)}
+                  trips={trips}
+                  reset={() => setFilters(currentJournalFilters())}
+                  download={totalsQuery.data ? () => setExporting(true) : undefined}
+                />
+              }
+            >
               {filterOptions.isError && <ApiErrorAlert error={filterOptions.error} />}
-              <JournalToolbar
-                rows={rows}
-                accounts={accounts}
-                value={filters}
-                change={setFilters}
-                currentMonth={moscowMinute(new Date()).slice(0, 7)}
-                textSearch
-                tagOwner={owner}
-                categories={(kind) => filterCategories(filterOptions.data, kind)}
-                trips={trips}
-                reset={() => setFilters(currentJournalFilters())}
-                download={totalsQuery.data ? () => setExporting(true) : undefined}
-              />
               {journal.isPending && <JournalSkeleton />}
               {journal.isError && <ApiErrorAlert error={journal.error} />}
               {journal.isError && (
@@ -315,7 +332,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
                   {t('loadMoreJournal')}
                 </Button>
               )}
-            </Card>
+            </OperationsLayout>
           </TabsContent>
           <TabsContent value="trips">
             <ServerTrips
@@ -376,7 +393,8 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
           owner={owner}
           recent={catalog.recent}
           suspended={panel === 'catalogPrototype'}
-          openCatalog={(tab) => {
+          openCatalog={(tab, renamed) => {
+            setRenameListener(() => renamed)
             setCatalogTab(tab)
             setReturnPanel(panel)
             setPanel('catalogPrototype')

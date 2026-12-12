@@ -1,4 +1,4 @@
-import { financeProfiles } from './amspace-profiles.mjs'
+import { financeProfiles, financeSamplesProfile } from './amspace-profiles.mjs'
 import { consumeSetupMail } from './setup-mail-consume.mjs'
 import { save } from './state.mjs'
 
@@ -59,13 +59,31 @@ export async function prepareFinanceParticipants({
       if (m.financeParticipants?.includes(email))
         await signIn(guest, m.origins.product, m.localePrefix, copy.auth, email)
       else await invite({ m, owner, guest, copy, extractLink, password, participant })
-      const response = await guest.goto(route)
+      const samples =
+        allowed && m.fixtureProfile === financeSamplesProfile && !m.financeSamplesReady
+      const [response, journal] = await Promise.all([
+        guest.goto(route),
+        samples &&
+          guest.waitForResponse(
+            (result) =>
+              result.url().split('?')[0] === m.origins.product + '/api/finance/operations' &&
+              result.request().method() === 'GET',
+            { timeout: 120_000 }
+          ),
+      ])
       if (response?.status() !== (allowed ? 200 : 404))
         throw new Error('Unexpected finance route access')
       if (allowed)
         await guest.getByRole('heading', { name: copy.financePreview.title, exact: true }).waitFor()
       m.financeParticipants = [...new Set([...(m.financeParticipants ?? []), email])]
+      if (samples) m.financeSamplesAt ??= new Date().toISOString()
       await save(m)
+      if (samples) {
+        const { prepareFinanceSamples } = await import('./amspace-finance-samples.mjs')
+        await prepareFinanceSamples(guest, journal, m.origins.product, m.financeSamplesAt)
+        m.financeSamplesReady = true
+        await save(m)
+      }
     } finally {
       await context.close()
     }

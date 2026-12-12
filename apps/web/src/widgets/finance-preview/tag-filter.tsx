@@ -19,14 +19,13 @@ export function TagFilter({
   const t = useTranslations('financePreview.tags')
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const search = useDebouncedValue(query.trim().slice(0, 80), 250)
+  const term = query.trim().slice(0, 80)
+  const search = useDebouncedValue(term, 250)
   const results = useFinanceTags(owner, search, open)
   const selected = useSelectedFinanceTags(owner, values)
-  const tags = new Map(
-    [...(selected.data ?? []), ...(results.data?.pages.flatMap(({ items }) => items) ?? [])].map(
-      ({ id, name }) => [id, name]
-    )
-  )
+  const matches = results.data?.pages.flatMap(({ items }) => items) ?? []
+  const pending = term !== search
+  const tags = new Map([...(selected.data ?? []), ...matches].map(({ id, name }) => [id, name]))
   return (
     <MultiPicker
       title={t('label')}
@@ -34,13 +33,14 @@ export function TagFilter({
       change={(next) => change(next.slice(0, 20))}
       items={[...tags].map(([value, label]) => ({ value, label }))}
       remote={{
+        options: pending ? [] : matches.map(({ id }) => id),
         open: (next) => {
           setOpen(next)
           if (!next) setQuery('')
         },
         search: setQuery,
         more: results.hasNextPage ? () => void results.fetchNextPage() : undefined,
-        busy: results.isFetching,
+        busy: pending || results.isFetching,
         error: results.error,
       }}
     />
