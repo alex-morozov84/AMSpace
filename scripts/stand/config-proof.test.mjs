@@ -515,7 +515,7 @@ test('mobile preview renders stable HTTPS origins without publishing Docker port
   }
 })
 
-for (const fixtureProfile of ['amspace-t004', 'amspace-t004-pilot']) {
+for (const fixtureProfile of ['amspace-t004', 'amspace-t004-pilot', 'amspace-finance-samples']) {
   test(`AMSpace finance preview keeps source settings for ${fixtureProfile}`, async () => {
     const id = `finance-config-${randomUUID()}`
     try {

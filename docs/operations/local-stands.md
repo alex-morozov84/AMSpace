@@ -601,6 +601,21 @@ Reload the page to verify that the same tab stays selected during loading.
 The pilot profile and interface preview use
 different databases. Use made-up data on both stands.
 
+For a populated database, use a fresh stand ID with the sample profile:
+
+```sh
+pnpm stand preview --id finance-samples --profile amspace-finance-samples --settings-policy preserve
+```
+
+Sign in as the **allowed finance participant** printed by the preview.
+The first setup saves six expenses and one income through the finance API.
+Open Categories to see three groups, six expense categories and five payment
+places. Open **Кафе** and check that **Кафе «Маяк»** is linked and starred.
+The income «Подработка» is available in the income editor. Reload the page
+to check persistence. After successful setup, restarting the same stand
+keeps your edits and does not recreate deleted samples. To start over, use
+another ID. Samples use the date of the first setup.
+
 In **Operations**, choose the period above the table. The month picker offers
 years from 2020 through next year. Use the filter icon to set the remaining
 conditions, then select **Apply**. On a phone, drag the panel handle down to
