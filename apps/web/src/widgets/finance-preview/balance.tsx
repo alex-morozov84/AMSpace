@@ -76,6 +76,7 @@ export function BalancePanel({
           {[...sorted].reverse().map((point) => (
             <div key={point.id} className="flex items-start gap-1 rounded-lg border p-1">
               <Disclosure
+                animated
                 className="min-w-0 flex-1 p-2"
                 label={
                   <span className="flex flex-1 flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
@@ -294,7 +295,7 @@ function Compare({
             {t('incomes')} {money(income, locale)} / {t('expenses')} {money(expense, locale)}
           </p>
           {changed && <p className="text-sm text-warning">{t('changedAccounts')}</p>}
-          <Disclosure label={t('between') + ' / ' + selectedRows.length}>
+          <Disclosure animated label={t('between') + ' / ' + selectedRows.length}>
             <JournalTable rows={selectedRows} accounts={accounts} trips={trips} edit={edit} group />
           </Disclosure>
         </>

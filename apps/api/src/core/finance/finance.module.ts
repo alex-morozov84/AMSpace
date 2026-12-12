@@ -10,11 +10,15 @@ import { FinanceBalancesController } from './finance-balances.controller.js'
 import { FinanceBalancesService } from './finance-balances.service.js'
 import { FinanceCatalogController } from './finance-catalog.controller.js'
 import { FinanceCatalogService } from './finance-catalog.service.js'
+import { FinanceCatalogManagementController } from './finance-catalog-management.controller.js'
+import { FinanceCatalogManagementService } from './finance-catalog-management.service.js'
 import { FinanceComparisonService } from './finance-comparison.service.js'
 import { FinanceOperationsController } from './finance-operations.controller.js'
 import { FinanceOperationsService } from './finance-operations.service.js'
 import { FinanceReportsService } from './finance-reports.service.js'
 import { FinanceSessionService } from './finance-session.service.js'
+import { FinanceSourcesController } from './finance-sources.controller.js'
+import { FinanceTagsController } from './finance-tags.controller.js'
 import { FinanceTripsController } from './finance-trips.controller.js'
 import { FinanceTripsService } from './finance-trips.service.js'
 
@@ -24,8 +28,11 @@ import { FinanceTripsService } from './finance-trips.service.js'
     FinanceOperationsController,
     FinanceBalancesController,
     FinanceTripsController,
+    FinanceTagsController,
+    FinanceSourcesController,
     FinanceAttachmentsController,
     FinanceCatalogController,
+    FinanceCatalogManagementController,
   ],
   providers: [
     FinanceOperationsService,
@@ -35,6 +42,7 @@ import { FinanceTripsService } from './finance-trips.service.js'
     FinanceTripsService,
     FinanceAttachmentsService,
     FinanceCatalogService,
+    FinanceCatalogManagementService,
     FinanceReportsService,
   ],
 })

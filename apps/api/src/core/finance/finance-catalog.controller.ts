@@ -42,7 +42,7 @@ export class FinanceCatalogController {
   @RequestContextPolicy({ kind: 'personal' })
   @Header('Cache-Control', 'private, no-store')
   @ApiOperation({
-    summary: 'List personal categories, projects and places with category associations',
+    summary: 'List personal expense and income categories and payees with category associations',
   })
   @SchemaResponse({ type: FinanceCatalogDto, status: 200 })
   list(@CurrentUser('sub') ownerId: string): Promise<FinanceCatalogDto> {
@@ -53,6 +53,10 @@ export class FinanceCatalogController {
   @RequestContextPolicy({ kind: 'personal' })
   @Header('Cache-Control', 'private, no-store')
   @ApiOperation({ summary: 'Set a personal favorite, optionally within an expense category' })
+  @ApiResponse({
+    status: 409,
+    description: 'Catalog entry is archived or the category link was removed',
+  })
   @SchemaResponse({ type: FinanceCatalogChoiceDto, status: 200 })
   favorite(
     @CurrentUser('sub') ownerId: string,
@@ -66,6 +70,7 @@ export class FinanceCatalogController {
   @Header('Cache-Control', 'private, no-store')
   @ApiOperation({ summary: 'Preview a personal catalog rename or merge' })
   @ApiResponse({ status: 404, description: 'Catalog entry not found' })
+  @ApiResponse({ status: 409, description: 'Archived target or incompatible income source links' })
   @SchemaResponse({ type: RenameImpactDto, status: 200 })
   inspectRename(
     @CurrentUser('sub') ownerId: string,

@@ -56,7 +56,8 @@ for why.
 
 ### Expandable details
 
-`DrawerContent` gives its close button a 44 by 44 CSS pixel touch target.
+`DrawerContent` dims the background and applies a subtle blur where the browser supports it.
+Its close button has a 44 by 44 CSS pixel touch target.
 
 For a `Sheet` tied to a visible table row, `SheetContent.overlayClassName` can
 remove backdrop blur so the highlighted row stays legible while the sheet is open.
@@ -69,13 +70,20 @@ new dependency. Use `contentClassName` when a real composition needs different
 spacing. Domain wrappers supply their content and layout without copying summary
 markup.
 
+Pass `animated` to transition the height on both open and close. Browsers that
+support `::details-content`, intrinsic size transitions and discrete transitions
+animate for 200 ms. Other browsers keep native toggling. Reduced motion disables
+both the height transition and the chevron animation.
+
 ### Searchable selection and timestamps
 
 Use `combobox.tsx` for a searchable selection popup. It wraps the installed Base UI
 Combobox primitives with shared tokens and keyboard behavior. Compose `Combobox`,
 `ComboboxTrigger`, `ComboboxContent`, `ComboboxInput`, `ComboboxList` and
 `ComboboxItem`; supply localized labels and controlled selection/search values.
-For server-filtered options, pass `filter={null}`. Keep fetching, debounce,
+To announce an empty search, supply `items` and keep `ComboboxEmpty` mounted
+beside `ComboboxList`. Pass a localized message as its child only after the
+search succeeds. For server-filtered options, pass `filter={null}`. Keep fetching, debounce,
 pagination, permissions and option identity in the owning feature or entity.
 
 Use `Timestamp` from `@/shared/ui/timestamp` for the common numeric date and smaller

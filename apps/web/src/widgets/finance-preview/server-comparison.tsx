@@ -8,6 +8,7 @@ import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
 import { Disclosure } from '@/shared/ui/disclosure'
+import { Skeleton } from '@/shared/ui/skeleton'
 
 import { loadComparison } from './balances-api'
 import { FieldSelect } from './controls'
@@ -135,11 +136,17 @@ function ComparisonResult({
       </p>
       {result.accountsChanged && <p className="text-sm text-warning">{t('changedAccounts')}</p>}
       <Disclosure
+        animated
         label={t('between') + ' / ' + result.operationCount}
         onToggle={(event) => setExpanded(event.currentTarget.open)}
       >
         {operations.isError && <ApiErrorAlert error={operations.error} />}
-        {expanded && operations.isPending && <JournalSkeleton />}
+        {operations.isPending &&
+          (result.operationCount ? (
+            <JournalSkeleton count={result.operationCount} />
+          ) : (
+            <Skeleton className="h-[4.25rem] w-full" />
+          ))}
         {!operations.isError && operations.data && (
           <JournalTable
             rows={operations.data.pages.flatMap(({ items }) => items.map(asJournalRow))}

@@ -252,7 +252,7 @@ export function SnapshotEditor({
             </p>
           )}
           <ApiErrorAlert error={apiError} />
-          <DialogFooter>
+          <DialogFooter className="border-t-0">
             <Button type="submit" disabled={!canSave || isSubmitting} className="max-sm:h-12">
               {t('save')}
             </Button>
@@ -434,7 +434,7 @@ export function AccountsEditor({
             />
           )}
           <ApiErrorAlert error={apiError} />
-          <DialogFooter>
+          <DialogFooter className="border-t-0">
             <Button type="submit" disabled={busy || unchanged} className="max-sm:h-12">
               {t(editing ? 'save' : 'addAccount')}
             </Button>

@@ -226,7 +226,7 @@ function TripEditor({
             </p>
           )}
           {failure !== undefined && <ApiErrorAlert error={failure} />}
-          <DialogFooter>
+          <DialogFooter className="border-t-0">
             <Button className="max-sm:h-12" type="submit" disabled={isSubmitting}>
               {t('save')}
             </Button>

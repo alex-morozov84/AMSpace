@@ -601,6 +601,21 @@ Reload the page to verify that the same tab stays selected during loading.
 The pilot profile and interface preview use
 different databases. Use made-up data on both stands.
 
+For a populated database, use a fresh stand ID with the sample profile:
+
+```sh
+pnpm stand preview --id finance-samples --profile amspace-finance-samples --settings-policy preserve
+```
+
+Sign in as the **allowed finance participant** printed by the preview.
+The first setup saves six expenses and one income through the finance API.
+Open Categories to see three groups, six expense categories and five payees.
+Open **Кафе** and check that **Кафе «Маяк»** is linked and starred.
+The income «Подработка» is available in the income editor. Reload the page
+to check persistence. After successful setup, restarting the same stand
+keeps your edits and does not recreate deleted samples. To start over, use
+another ID. Samples use the date of the first setup.
+
 In **Operations**, choose the period above the table. The month picker offers
 years from 2020 through next year. Use the filter icon to set the remaining
 conditions, then select **Apply**. On a phone, drag the panel handle down to
@@ -638,10 +653,17 @@ return to quick entry, and save an expense. Reopen the trip to see that expense
 and its contribution to the total. Create a second trip with the same name and
 different dates to check that it has its own total.
 
-To check places, create an expense with a category and a place. Open a new
-expense and select the same category. Star the place in **Where** and check
-that it appears below the field. Change categories and search for the same
-place. The new category has its own favorites.
+To check income categories, open **Income** in the category catalog. Create a
+group and a starred category. From a new income entry, open **Category**, edit
+the categories, then return to the entry. Verify the amount and selected name.
+Check that a same-named expense group remains separate and that payees are
+only available for expenses.
+
+To check payees, choose an expense category and search for a payee outside its
+quick list. Select the payee, choose **Select and attach**, and save the expense.
+Open another expense with the same category. Check that the payee appears in its
+quick list. Mark it as a favorite and check that it appears below the field.
+Change categories and search for the same payee. Each category has its own favorites.
 
 To check offline finance entry, open **Finance** while online. Disable the
 connection, close the page, then reopen the portal on the same device. On a
@@ -650,6 +672,14 @@ sample PDF. Check that both appear in the form. Save the expense, close the
 page and reopen it offline. Restore the connection with the form closed.
 The app returns to Finance and sends the expense when the session is valid.
 Open the journal and check that it contains one expense with both original files.
+
+To check a tag deleted while an expense waits offline:
+
+1. On the phone, open the online expense form. Select an existing test tag and attach a photo.
+2. Disable the phone’s connections with the form open, then save the expense.
+3. On the computer, delete the same test tag from **Manage tags**.
+4. Reconnect the phone. Check that the journal has one expense with the original photo.
+   Check that the deleted tag is absent. If the journal reports failed sync, retry and check for duplicates.
 
 ## What an agent gives the reviewer
 

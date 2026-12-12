@@ -1,7 +1,8 @@
-import { useTranslations } from 'next-intl'
+import type { QueryOwner } from '@/shared/api/query-session'
 
-import { FilterBar, type Filters } from './filters'
+import type { Filters } from './filters'
 import { moscowMinute } from './journal-api'
+import { JournalToolbar } from './journal-toolbar'
 import type { Account, Trip } from './model'
 import { currentJournalFilters, type filterCategories } from './server-filters'
 
@@ -11,7 +12,6 @@ export function defaultReportFilters(): Filters {
     ...currentJournalFilters(),
     period: year,
     interval: { from: year + '-01-01', to: year + '-12-31' },
-    kind: 'expense',
   }
 }
 
@@ -21,29 +21,27 @@ export function ReportControls({
   accounts = [],
   trips = [],
   availableCategories,
+  tagOwner,
 }: {
   value: Filters
   change?: (filters: Filters) => void
   accounts?: Account[]
   trips?: Trip[]
-  availableCategories?: ReturnType<typeof filterCategories>
+  tagOwner?: QueryOwner
+  availableCategories?: (kind: string) => ReturnType<typeof filterCategories>
 }) {
-  const t = useTranslations('financePreview')
   return (
-    <>
-      <h2 className="text-lg font-semibold">{t('monthly')}</h2>
-      <fieldset disabled={!change} inert={!change} className="min-w-0">
-        <FilterBar
-          rows={[]}
-          accounts={accounts}
-          value={value}
-          change={change ?? (() => undefined)}
-          currentMonth={moscowMinute(new Date()).slice(0, 7)}
-          availableCategories={availableCategories}
-          trips={trips}
-          report
-        />
-      </fieldset>
-    </>
+    <JournalToolbar
+      rows={[]}
+      accounts={accounts}
+      value={value}
+      change={change ?? (() => undefined)}
+      reset={change ? () => change(defaultReportFilters()) : undefined}
+      currentMonth={moscowMinute(new Date()).slice(0, 7)}
+      categories={availableCategories}
+      tagOwner={tagOwner}
+      trips={trips}
+      report
+    />
   )
 }

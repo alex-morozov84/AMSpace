@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl'
 import type { PortalApp } from '@amcore/shared'
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
+import { toast } from '@/shared/ui/toast'
 
 export function StartApplicationSelect({
   value,
@@ -37,6 +38,7 @@ export function StartApplicationSelect({
               setFailed(false)
               const saved = await saveAction(next).catch(() => false)
               setFailed(!saved)
+              if (saved) toast.add({ type: 'success', title: t('startApplicationSaved') })
             })
           }}
         >

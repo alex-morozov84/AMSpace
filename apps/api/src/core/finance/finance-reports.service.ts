@@ -79,7 +79,22 @@ export class FinanceReportsService {
           trips.set(key, trip)
         }
       }
+      const tagBreakdown = filters.tag
+        ? await db.financeOperation.groupBy({
+            by: ['category'],
+            where: {
+              ...operationFilter(ownerId, filters),
+              kind: filters.kind === 'income' ? { in: [] } : 'expense',
+            },
+            _sum: { amountMinor: true },
+            orderBy: { _sum: { amountMinor: 'desc' } },
+          })
+        : undefined
       return {
+        tagBreakdown: tagBreakdown?.map(({ category, _sum }) => ({
+          category,
+          expense: String(_sum.amountMinor ?? 0n),
+        })),
         trips: Array.from(trips.values(), (trip) => ({ ...trip, expense: String(trip.expense) })),
         months: Array.from(months, ([month, { income, expense, count }]) => ({
           month,

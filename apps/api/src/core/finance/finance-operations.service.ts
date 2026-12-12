@@ -7,6 +7,7 @@ import type {
   FinanceOperationInput,
   FinanceOperationList,
   FinanceOperationListQuery,
+  FinanceTag,
 } from '@amcore/shared'
 
 import { ConflictException, NotFoundException } from '../../common/exceptions/index.js'
@@ -17,10 +18,16 @@ import { registerOperationChoices } from './finance-catalog.service.js'
 import { lockFinanceCatalog } from './finance-catalog-rename.js'
 import { operationFilter } from './finance-operation-filter.js'
 import { FinanceSessionService } from './finance-session.service.js'
-
+import { resolveIncomeSource, sourceRef } from './finance-sources.js'
+import { operationTags, replaceOperationTags } from './finance-tags.js'
 const pageSize = 100
 function toOperation(
-  row: OperationRow & { attachments?: Parameters<typeof asAttachment>[0][] }
+  row: Omit<OperationRow, 'sourceId'> & {
+    source?: { id: string; name: string } | null
+    attachments?: Parameters<typeof asAttachment>[0][]
+    tags?: { tag: FinanceTag }[]
+  },
+  includeTags: boolean
 ): FinanceOperation {
   return {
     id: row.id,
@@ -31,16 +38,20 @@ function toOperation(
     category: row.category,
     needsReview: row.needsReview,
     merchant: row.merchant,
+    source: row.source ? { id: row.source.id, name: row.source.name } : undefined,
     description: row.description,
     note: row.note,
     tripId: row.tripId,
     accountId: row.accountId ?? undefined,
     receiptLinks: row.receiptLinks.length ? row.receiptLinks : undefined,
+    tags: includeTags && row.tags?.length ? row.tags.map(({ tag }) => tag) : undefined,
     attachments: row.attachments?.length ? row.attachments.map(asAttachment) : undefined,
   }
 }
 
-function toColumns(input: FinanceOperationInput): Omit<OperationRow, 'ownerId' | 'id'> {
+function toColumns(
+  input: FinanceOperationInput
+): Omit<OperationRow, 'ownerId' | 'id' | 'sourceId'> {
   return {
     kind: input.kind,
     occurredAt: new Date(input.occurredAt),
@@ -108,6 +119,8 @@ export class FinanceOperationsService {
           ],
         },
         include: {
+          source: query.includeSource ? sourceRef : false,
+          tags: operationTags,
           attachments: {
             where: { state: 'ready' },
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -118,7 +131,7 @@ export class FinanceOperationsService {
       })
       const last = rows.length > pageSize ? rows[pageSize - 1] : undefined
       return {
-        items: rows.slice(0, pageSize).map(toOperation),
+        items: rows.slice(0, pageSize).map((row) => toOperation(row, query.includeTags === 'true')),
         next: last ? { occurredAt: last.occurredAt.toISOString(), id: last.id } : null,
       }
     })
@@ -126,8 +139,11 @@ export class FinanceOperationsService {
 
   create(
     ownerId: string,
-    { id, ...input }: FinanceOperationInput & { id: string }
+    { id, ...input }: FinanceOperationInput & { id: string },
+    includeTags = false,
+    includeSource = false
   ): Promise<FinanceOperation> {
+    const withTags = includeTags || input.tags !== undefined
     const data = toColumns(input)
     const requestHash = createHash('sha256')
       .update(
@@ -139,6 +155,9 @@ export class FinanceOperationsService {
           catalogCategory: input.catalogCategory || undefined,
           catalogMerchant: input.catalogMerchant || undefined,
           amountMinor: input.amountMinor,
+          attachMerchant: input.attachMerchant,
+          source: input.source ?? undefined,
+          tags: input.tags?.length ? input.tags : undefined,
         })
       )
       .digest('hex')
@@ -153,18 +172,41 @@ export class FinanceOperationsService {
         await checkTrip(db, ownerId, input)
         await checkAccount(db, ownerId, input.accountId)
         await registerOperationChoices(db, ownerId, input)
-        return toOperation(await db.financeOperation.create({ data: { ...data, ownerId, id } }))
+        const sourceId = await resolveIncomeSource(db, ownerId, input)
+        await db.financeOperation.create({
+          data: { ...data, ownerId, id, sourceId: sourceId ?? undefined },
+          select: { id: true },
+        })
+        await replaceOperationTags(db, ownerId, id, input.tags)
+        return toOperation(
+          await db.financeOperation.findUniqueOrThrow({
+            where: key,
+            omit: { sourceId: true },
+            include: { source: includeSource ? sourceRef : false, tags: operationTags },
+          }),
+          withTags
+        )
       }
       const receipt = await db.financeOperationReceipt.findUniqueOrThrow({ where: key })
       if (receipt.requestHash !== requestHash)
         throw new ConflictException('Operation identifier already used')
-      const row = await db.financeOperation.findUnique({ where: key })
+      const row = await db.financeOperation.findUnique({
+        where: key,
+        omit: { sourceId: true },
+        include: { source: includeSource ? sourceRef : false, tags: operationTags },
+      })
       if (!row) throw new NotFoundException('Finance operation')
-      return toOperation(row)
+      return toOperation(row, withTags)
     })
   }
 
-  update(ownerId: string, id: string, input: FinanceOperationInput): Promise<FinanceOperation> {
+  update(
+    ownerId: string,
+    id: string,
+    input: FinanceOperationInput,
+    includeTags = false,
+    includeSource = false
+  ): Promise<FinanceOperation> {
     return this.session.forOwner(ownerId, async (db) => {
       await lockFinanceCatalog(db, ownerId)
       await checkTrip(db, ownerId, input)
@@ -173,6 +215,7 @@ export class FinanceOperationsService {
         where: { ownerId, id },
         data: {
           ...toColumns(input),
+          sourceId: await resolveIncomeSource(db, ownerId, input, id),
           tripId: input.kind === 'income' ? null : input.tripId,
           receiptLinks: input.receiptLinks,
           accountId: input.accountId,
@@ -180,7 +223,15 @@ export class FinanceOperationsService {
       })
       if (!row) throw new NotFoundException('Finance operation')
       await registerOperationChoices(db, ownerId, input)
-      return toOperation(row)
+      await replaceOperationTags(db, ownerId, id, input.tags)
+      return toOperation(
+        await db.financeOperation.findUniqueOrThrow({
+          where: { ownerId_id: { ownerId, id } },
+          omit: { sourceId: true },
+          include: { source: includeSource ? sourceRef : false, tags: operationTags },
+        }),
+        includeTags || input.tags !== undefined
+      )
     })
   }
 

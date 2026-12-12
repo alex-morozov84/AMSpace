@@ -12,6 +12,7 @@ import { UploadCloudIcon } from 'lucide-react'
 import { z } from 'zod'
 
 import { getErrorCode } from '@/shared/api/errors'
+import type { QueryOwner } from '@/shared/api/query-session'
 import { useLocalizedForm } from '@/shared/hooks/use-localized-form'
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
@@ -27,10 +28,10 @@ import {
 import { Disclosure } from '@/shared/ui/disclosure'
 import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
-import { toast } from '@/shared/ui/toast'
 
 import { Attachments } from './attachments'
-import { type CatalogManagement, CatalogManager } from './catalog-manager'
+import type { CatalogTab, RenameListener } from './catalog-mutation'
+import { useCatalogEntries } from './catalog-resource'
 import { ChoicePicker, FieldSelect, resolveCatalogChoice } from './controls'
 import { DateField } from './date-fields'
 import {
@@ -45,6 +46,8 @@ import {
 } from './model'
 import { OperationKind } from './operation-kind'
 import { ReceiptLinksEditor } from './receipt-links'
+import { SourcePicker } from './source-picker'
+import { type DraftTag, TagPicker } from './tag-picker'
 
 function amountInCents(value: string) {
   const match = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(value.trim())
@@ -77,9 +80,12 @@ export function OperationEditor({
   accounts,
   trips,
   catalogs,
+  owner,
+  recent,
   favorites,
   categoryPlaces,
-  management,
+  openCatalog,
+  suspended = false,
   toggleFavorite,
   close,
   save,
@@ -98,11 +104,19 @@ export function OperationEditor({
   state: EditorState
   accounts: Account[]
   trips: Trip[]
-  catalogs: Catalogs
-  favorites: Catalogs
+  owner?: QueryOwner
+  recent?: { expense: string[]; merchant: string[] }
+  catalogs?: Catalogs
+  favorites?: Catalogs
   categoryPlaces?: CategoryPlaces
-  management?: CatalogManagement
-  toggleFavorite: (group: FavoriteGroup, value: string, category?: string) => void
+  openCatalog?: (tab: CatalogTab, renamed: RenameListener) => void
+  suspended?: boolean
+  toggleFavorite: (
+    group: FavoriteGroup,
+    value: string,
+    category?: string,
+    favorite?: boolean
+  ) => void
   close: () => void
   save: (operation: Operation) => void
   remove?: (id: string) => void
@@ -122,18 +136,106 @@ export function OperationEditor({
   const id = useId()
   const amountInput = useRef<HTMLInputElement>(null)
   const { operation } = state
-  const [manage, setManage] = useState<FavoriteGroup>()
   const [kind, setKind] = useState(state.kind)
   const [at] = useState(() => operation?.at ?? initialAt ?? currentMoment())
   const [categories, setCategories] = useState<Partial<Record<Kind, Choice | undefined>>>({
     [state.kind]: operation?.category,
   })
   const category = categories[kind]
-  const resolvedCategory = resolveCatalogChoice(category, catalogs[kind])
+  const categoryResource = useCatalogEntries(owner, { kind, quick: 'true' })
+  const categoryEntries = categoryResource.data?.pages[0]?.items ?? []
+  const categoryItems = catalogs?.[kind] ?? categoryEntries.map(({ name }) => name)
+  const categoryFavorites =
+    favorites?.[kind] ?? categoryEntries.filter(({ favorite }) => favorite).map(({ name }) => name)
+  const resolvedCategory = resolveCatalogChoice(category, categoryItems)
   const scope = resolvedCategory?.mode !== 'review' ? resolvedCategory?.value : undefined
-  const places = scope ? categoryPlaces?.get(financeCatalogNameKey(scope)) : undefined
+  const savedCategory = resolvedCategory?.mode ? undefined : scope
+  const quickPlaces = useCatalogEntries(
+    owner,
+    {
+      kind: 'merchant',
+      quick: 'true',
+      relatedCategory: savedCategory,
+      links: savedCategory ? 'linked' : undefined,
+    },
+    kind === 'expense'
+  )
+  const placeEntries = quickPlaces.data?.pages[0]?.items ?? []
+  const places = categoryPlaces
+    ? scope
+      ? categoryPlaces.get(financeCatalogNameKey(scope))
+      : undefined
+    : {
+        items: placeEntries.map(({ name }) => name),
+        favorites: placeEntries.filter(({ favorite }) => favorite).map(({ name }) => name),
+      }
+  const [chosenSource, setSource] = useState(operation?.source)
+  // After a partial upload the operation already owns the newly created source.
+  const source =
+    chosenSource &&
+    !chosenSource.id &&
+    operation?.source?.id &&
+    financeCatalogNameKey(chosenSource.name) === financeCatalogNameKey(operation.source.name)
+      ? operation.source
+      : chosenSource
   const [merchant, setMerchant] = useState<Choice | undefined>(operation?.merchant)
-  const resolvedMerchant = resolveCatalogChoice(merchant, catalogs.merchant)
+  const resolvedMerchant = resolveCatalogChoice(merchant, catalogs?.merchant ?? places?.items ?? [])
+  const renamed: RenameListener = (group, from, to) => {
+    const update = (item?: Choice) =>
+      item && financeCatalogNameKey(item.value) === financeCatalogNameKey(from)
+        ? { ...item, value: to }
+        : item
+    if (group === 'merchant') setMerchant(update)
+    else setCategories((current) => ({ ...current, [group]: update(current[group]) }))
+  }
+  const [placeDecision, setPlaceDecision] = useState<{ key: string; attach: boolean }>()
+  const [placePrompt, setPlacePrompt] = useState<{
+    category: string
+    merchant: string
+    decide: (attach: boolean) => void
+  }>()
+  function placeKey(place?: Choice) {
+    return JSON.stringify([
+      financeCatalogNameKey(scope ?? ''),
+      financeCatalogNameKey(place?.value ?? ''),
+    ])
+  }
+  function isLinkedPlace(value: string) {
+    if (!savedCategory) return false
+    const key = financeCatalogNameKey(value)
+    return categoryPlaces
+      ? (places?.items.some((name) => financeCatalogNameKey(name) === key) ?? false)
+      : placeEntries.some(({ name, linked }) => linked && financeCatalogNameKey(name) === key)
+  }
+  function needsPlaceDecision(place?: Choice) {
+    return Boolean(
+      owner &&
+      kind === 'expense' &&
+      scope &&
+      place?.value &&
+      place.mode !== 'review' &&
+      placeDecision?.key !== placeKey(place) &&
+      !isLinkedPlace(place.value) &&
+      !(sameChoice(place, operation?.merchant) && sameChoice(resolvedCategory, operation?.category))
+    )
+  }
+  function choosePlace(place: Choice, linked?: boolean) {
+    const linkedToCategory = Boolean(savedCategory && linked)
+    if (linkedToCategory) setPlaceDecision({ key: placeKey(place), attach: false })
+    if (!scope || linkedToCategory || !needsPlaceDecision(place)) {
+      setMerchant(place)
+      return
+    }
+    setPlacePrompt({
+      category: scope,
+      merchant: place.value,
+      decide: (attach) => {
+        setMerchant(place)
+        setPlaceDecision({ key: placeKey(place), attach })
+      },
+    })
+  }
+  const [tags, setTags] = useState<DraftTag[]>(operation?.tags ?? [])
   const [receiptLinks, setReceiptLinks] = useState(operation?.receiptLinks ?? [])
   const [linkDraft, setLinkDraft] = useState('')
   const [fileIssue, setFileIssue] = useState<'tooManyAttachments' | 'attachmentTooLarge'>()
@@ -153,14 +255,20 @@ export function OperationEditor({
     },
   })
   const { errors, isDirty } = useFormState({ control: form.control })
+  const tagsChanged = JSON.stringify(tags) !== JSON.stringify(operation?.tags ?? [])
   const canSave =
     !operation ||
     isDirty ||
     kind !== operation.kind ||
+    (kind === 'income' &&
+      (source?.id !== operation.source?.id ||
+        (!source?.id && source?.name !== operation.source?.name))) ||
     !sameChoice(resolvedCategory, operation.category) ||
     !sameChoice(resolvedMerchant, operation.merchant) ||
     account !== (operation.account ?? '') ||
     trip !== (operation.trip ?? state.trip ?? '') ||
+    (placeDecision?.attach && placeDecision.key === placeKey(resolvedMerchant)) ||
+    tagsChanged ||
     receiptLinks.length !== (operation.receiptLinks?.length ?? 0) ||
     receiptLinks.some((link, index) => link !== operation.receiptLinks?.[index]) ||
     draftFiles.length !== operation.files.length ||
@@ -188,15 +296,10 @@ export function OperationEditor({
   }
   return (
     <Dialog
-      open
+      open={!suspended}
       onOpenChange={(open, details) => {
         if (open) return
         if (pending) return details.cancel()
-        if (manage && details.reason === 'imperative-action') {
-          details.cancel()
-          setManage(undefined)
-          return
-        }
         close()
       }}
     >
@@ -205,37 +308,15 @@ export function OperationEditor({
         initialFocus={amountInput}
         className="flex max-h-[calc(100dvh-1rem)] flex-col sm:max-w-lg max-sm:[&>[data-slot=dialog-close]]:size-11"
       >
-        <DialogHeader className={manage ? 'sr-only' : undefined}>
-          {!manage && (
-            <DialogTitle className={operation ? undefined : 'sr-only'}>{t(kind)}</DialogTitle>
-          )}
-          {!operation && !manage && (
-            <OperationKind kind={kind} change={setKind} pending={pending} />
-          )}
-          <DialogDescription className={manage ? 'sr-only' : 'max-sm:sr-only'}>
+        <DialogHeader>
+          <DialogTitle className={operation ? undefined : 'sr-only'}>{t(kind)}</DialogTitle>
+          {!operation && <OperationKind kind={kind} change={setKind} pending={pending} />}
+          <DialogDescription className="max-sm:sr-only">
             {t(createAttachment && !serverFiles ? 'demo' : 'journalEntryHint')}
           </DialogDescription>
         </DialogHeader>
-        {manage && management && (
-          <CatalogManager
-            group={manage}
-            items={catalogs[manage]}
-            management={management}
-            back={() => setManage(undefined)}
-            renamed={(from, to) => {
-              const replace = (choice?: Choice) =>
-                choice && financeCatalogNameKey(choice.value) === financeCatalogNameKey(from)
-                  ? { value: to }
-                  : choice
-              if (manage === 'merchant') setMerchant(replace)
-              else setCategories((prior) => ({ ...prior, [manage]: replace(prior[manage]) }))
-              setManage(undefined)
-              toast.add({ type: 'success', title: t('catalogUpdated') })
-            }}
-          />
-        )}
         <form
-          className={manage ? 'hidden' : 'flex min-h-0 flex-col gap-4'}
+          className="flex min-h-0 flex-col gap-4"
           onSubmit={form.handleSubmit((values) => {
             if (!canSave || pending || linkDraft.trim()) return
             if (
@@ -247,21 +328,39 @@ export function OperationEditor({
               return
             }
             const moment = values.date + 'T' + values.time
-            save({
+            const row: Operation = {
               id: operation?.id ?? state.draftId ?? crypto.randomUUID(),
               kind,
               at: moment,
               instant: moment === operation?.at ? operation.instant : undefined,
               amount: amountInCents(values.amount),
               category: resolvedCategory,
-              merchant: kind === 'expense' ? resolvedMerchant : undefined,
+              source: kind === 'income' ? source : undefined,
+              merchant:
+                kind === 'expense'
+                  ? resolvedMerchant
+                  : operation?.kind === 'income'
+                    ? operation.merchant
+                    : undefined,
+              attachMerchant:
+                placeDecision?.key === placeKey(resolvedMerchant) ? placeDecision.attach : false,
               description: values.description.trim(),
               note: values.note.trim(),
               account,
               trip: kind === 'expense' ? trip : undefined,
+              tagDraft: owner && tagsChanged ? tags : undefined,
               receiptLinks: createAttachment && !serverFiles ? undefined : receiptLinks,
               files,
-            })
+            }
+            if (scope && resolvedMerchant && needsPlaceDecision(resolvedMerchant)) {
+              setPlacePrompt({
+                category: scope,
+                merchant: resolvedMerchant.value,
+                decide: (attach) => save({ ...row, attachMerchant: attach }),
+              })
+              return
+            }
+            save(row)
           })}
         >
           <div className="min-h-0 space-y-4 overflow-y-auto p-1">
@@ -286,28 +385,58 @@ export function OperationEditor({
             </div>
             <ChoicePicker
               key={kind}
-              label={t(kind === 'income' ? 'project' : 'category')}
-              items={catalogs[kind]}
+              label={t('category')}
+              items={categoryItems}
+              preferred={
+                kind === 'expense'
+                  ? recent?.expense && [...recent.expense, ...categoryItems]
+                  : undefined
+              }
+              serverSearch={owner ? { owner, kind } : undefined}
               choice={category}
-              favorites={favorites[kind]}
-              manage={management ? () => setManage(kind) : undefined}
-              toggleFavorite={(value) => toggleFavorite(kind, value)}
+              favorites={categoryFavorites}
+              openCatalog={
+                openCatalog
+                  ? () => openCatalog(kind === 'income' ? 'income' : 'categories', renamed)
+                  : undefined
+              }
+              toggleFavorite={(value, favorite) => toggleFavorite(kind, value, undefined, favorite)}
               change={(choice) => setCategories((prior) => ({ ...prior, [kind]: choice }))}
               optional
             />
+            {owner && kind === 'income' && (
+              <SourcePicker
+                owner={owner}
+                value={source}
+                change={setSource}
+                manage={openCatalog ? () => openCatalog('sources', renamed) : undefined}
+              />
+            )}
             {kind === 'expense' ? (
               <ChoicePicker
+                payee
                 label={t('place')}
-                items={catalogs.merchant}
+                items={catalogs?.merchant ?? places?.items ?? []}
+                serverSearch={
+                  owner ? { owner, kind: 'merchant', relatedCategory: savedCategory } : undefined
+                }
                 choice={merchant}
-                preferred={scope && categoryPlaces ? (places?.items ?? []) : undefined}
+                preferred={
+                  scope
+                    ? (places?.items ?? [])
+                    : recent?.merchant && [...recent.merchant, ...(places?.items ?? [])]
+                }
                 favorites={places?.favorites ?? []}
                 favoriteLimit={3}
-                manage={management ? () => setManage('merchant') : undefined}
+                openCatalog={openCatalog ? () => openCatalog('sellers', renamed) : undefined}
                 toggleFavorite={
-                  scope ? (value) => toggleFavorite('merchant', value, scope) : undefined
+                  scope
+                    ? (value, favorite) => toggleFavorite('merchant', value, scope, favorite)
+                    : undefined
                 }
+                canFavorite={owner ? isLinkedPlace : undefined}
                 change={setMerchant}
+                choose={owner ? choosePlace : undefined}
                 optional
               />
             ) : (
@@ -316,6 +445,7 @@ export function OperationEditor({
                 <Input id={id + '-description'} {...form.register('description')} />
               </div>
             )}
+            {owner && <TagPicker owner={owner} values={tags} change={setTags} />}
             {kind === 'expense' && selectedTrip && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted p-2">
                 <span className="text-sm">{tripLabel(selectedTrip, locale)}</span>
@@ -324,7 +454,7 @@ export function OperationEditor({
                 </Button>
               </div>
             )}
-            <Disclosure label={t('details')} contentClassName="grid gap-3">
+            <Disclosure animated label={t('details')} contentClassName="grid gap-3">
               <div className="grid grid-cols-2 gap-2">
                 <DateField
                   label={t('date')}
@@ -428,7 +558,7 @@ export function OperationEditor({
               {t('offlineLocalError')}
             </p>
           )}
-          <DialogFooter className="shrink-0">
+          <DialogFooter className="shrink-0 border-t-0">
             {operation && remove && (
               <Button
                 type="button"
@@ -448,8 +578,48 @@ export function OperationEditor({
             </Button>
           </DialogFooter>
         </form>
+        {placePrompt && (
+          <Dialog
+            open
+            onOpenChange={(open) => {
+              if (!open) setPlacePrompt(undefined)
+            }}
+          >
+            <DialogContent backdrop={{ forceRender: true }} closeLabel={t('close')}>
+              <DialogTitle className="pe-8 wrap-anywhere">
+                {t('attachPlacePrompt', {
+                  place: placePrompt.merchant,
+                  category: placePrompt.category,
+                })}
+              </DialogTitle>
+              <DialogDescription>{t('attachPlaceHint')}</DialogDescription>
+              <DialogFooter className="border-t-0">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    placePrompt.decide(false)
+                    setPlacePrompt(undefined)
+                  }}
+                >
+                  {t('placeOnce')}
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    placePrompt.decide(true)
+                    setPlacePrompt(undefined)
+                  }}
+                >
+                  {t('chooseAndAttachPlace')}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        )}
         {pendingFile && (
           <ConfirmDialog
+            footerClassName="border-t-0"
             open
             backdrop={{ forceRender: true }}
             onOpenChange={(open) => {
@@ -475,6 +645,7 @@ export function OperationEditor({
         )}
         {operation && remove && (
           <ConfirmDialog
+            footerClassName="border-t-0"
             open={confirm}
             onOpenChange={setConfirm}
             backdrop={{ forceRender: true }}

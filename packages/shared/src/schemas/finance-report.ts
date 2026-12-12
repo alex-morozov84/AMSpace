@@ -24,6 +24,14 @@ export type FinanceTripMonth = z.infer<typeof tripMonth>
 export const financeMonthlyReportSchema = z.strictObject({
   months: z.array(financeTotalsSchema.extend({ month })),
   trips: z.array(tripMonth),
+  tagBreakdown: z
+    .array(
+      z.strictObject({
+        category: z.string().nullable(),
+        expense: financeTotalsSchema.shape.expense,
+      })
+    )
+    .optional(),
 })
 
 export type FinanceMonthlyReport = z.infer<typeof financeMonthlyReportSchema>

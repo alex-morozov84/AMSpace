@@ -77,6 +77,14 @@ async function prepareOwner(m, page, copy) {
 
 async function signIn(page, origin, prefix, auth, email = ownerEmail) {
   await page.goto(`${origin}${prefix}/login`)
+  // The server-rendered fields are visible before React handles form submission.
+  await page.waitForFunction(() =>
+    Array.from(globalThis.document.forms).some((form) =>
+      Object.keys(form).some(
+        (key) => key.startsWith('__reactProps') && typeof form[key]?.onSubmit === 'function'
+      )
+    )
+  )
   await page.getByRole('textbox', { name: auth.email, exact: true }).fill(email)
   await page.getByLabel(auth.password, { exact: true }).fill(ownerPassword)
   await page.getByRole('button', { name: auth.login, exact: true }).click()

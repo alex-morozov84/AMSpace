@@ -29,6 +29,7 @@ export interface ConfirmDialogProps {
   onConfirm: () => void
   disabled?: boolean
   scrollable?: boolean
+  footerClassName?: string
   backdrop?: ComponentProps<typeof AlertDialogContent>['backdrop']
   finalFocus?: ComponentProps<typeof AlertDialogContent>['finalFocus']
 }
@@ -59,6 +60,7 @@ export function ConfirmDialog({
   finalFocus,
   backdrop,
   scrollable = false,
+  footerClassName,
 }: ConfirmDialogProps) {
   const cancel = useRef<HTMLButtonElement>(null)
   const titleId = useId()
@@ -81,7 +83,9 @@ export function ConfirmDialog({
           <AlertDialogTitle id={titleId}>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter className={scrollable ? 'shrink-0' : undefined}>
+        <AlertDialogFooter
+          className={[scrollable ? 'shrink-0' : '', footerClassName].filter(Boolean).join(' ')}
+        >
           <AlertDialogCancel ref={cancel}>{cancelLabel}</AlertDialogCancel>
           <AlertDialogAction
             variant={variant}
