@@ -1,6 +1,7 @@
 import { useTranslations } from 'next-intl'
 import { BriefcaseIcon, ChartNoAxesColumnIcon, ListIcon, PlusIcon, ScaleIcon } from 'lucide-react'
 
+import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/button'
 import { TabsList, TabsTrigger } from '@/shared/ui/tabs'
 
@@ -41,7 +42,10 @@ export function FinanceNavigation({ add, panel }: { add?: () => void; panel: Fin
         ))}
       </TabsList>
       <Button
-        className="fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 size-14 rounded-2xl shadow-lg sm:right-8 sm:bottom-24 sm:h-12 sm:w-auto sm:px-4"
+        className={cn(
+          'fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 size-14 rounded-2xl shadow-lg sm:right-8 sm:bottom-24 sm:h-12 sm:w-auto sm:px-4',
+          panel === 'operations' && 'lg:hidden'
+        )}
         size="icon"
         type="button"
         aria-label={t('addOperation')}

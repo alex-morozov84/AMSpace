@@ -76,7 +76,9 @@ Use `combobox.tsx` for a searchable selection popup. It wraps the installed Base
 Combobox primitives with shared tokens and keyboard behavior. Compose `Combobox`,
 `ComboboxTrigger`, `ComboboxContent`, `ComboboxInput`, `ComboboxList` and
 `ComboboxItem`; supply localized labels and controlled selection/search values.
-For server-filtered options, pass `filter={null}`. Keep fetching, debounce,
+To announce an empty search, supply `items` and keep `ComboboxEmpty` mounted
+beside `ComboboxList`. Pass a localized message as its child only after the
+search succeeds. For server-filtered options, pass `filter={null}`. Keep fetching, debounce,
 pagination, permissions and option identity in the owning feature or entity.
 
 Use `Timestamp` from `@/shared/ui/timestamp` for the common numeric date and smaller

@@ -22,7 +22,6 @@ import {
 } from '@/shared/api/query-session'
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
-import { Card } from '@/shared/ui/card'
 import { Tabs, TabsContent } from '@/shared/ui/tabs'
 import { toast } from '@/shared/ui/toast'
 
@@ -44,10 +43,11 @@ import {
   moscowMinute,
 } from './journal-api'
 import { JournalToolbar } from './journal-toolbar'
-import { FinanceLoading, journalCard, JournalSkeleton, MetricsSkeleton } from './loading'
+import { FinanceLoading, JournalSkeleton, MetricsSkeleton } from './loading'
 import type { Kind, Operation } from './model'
 import { FinanceNavigation } from './navigation'
 import { useFinanceOffline } from './offline-operations'
+import { OperationsLayout } from './operations-layout'
 import { OfflineSaveError, saveJournalEntry } from './save-journal-entry'
 import { ServerBalance } from './server-balance'
 import { ServerExport } from './server-export'
@@ -251,25 +251,33 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
               </>
             )}
           </TabsContent>
-          <TabsContent value="operations" className="space-y-4">
-            {totalsQuery.isError && <ApiErrorAlert error={totalsQuery.error} />}
-            {totalsQuery.isPending && <MetricsSkeleton />}
-            {totalsQuery.data && <Metrics exact={totalsQuery.data} />}
-            <Card className={journalCard}>
+          <TabsContent value="operations">
+            <OperationsLayout
+              add={() => open('expense')}
+              metrics={
+                <>
+                  {totalsQuery.isError && <ApiErrorAlert error={totalsQuery.error} />}
+                  {totalsQuery.isPending && <MetricsSkeleton />}
+                  {totalsQuery.data && <Metrics exact={totalsQuery.data} />}
+                </>
+              }
+              toolbar={
+                <JournalToolbar
+                  rows={rows}
+                  accounts={accounts}
+                  value={filters}
+                  change={setFilters}
+                  currentMonth={moscowMinute(new Date()).slice(0, 7)}
+                  textSearch
+                  tagOwner={owner}
+                  categories={(kind) => filterCategories(filterOptions.data, kind)}
+                  trips={trips}
+                  reset={() => setFilters(currentJournalFilters())}
+                  download={totalsQuery.data ? () => setExporting(true) : undefined}
+                />
+              }
+            >
               {filterOptions.isError && <ApiErrorAlert error={filterOptions.error} />}
-              <JournalToolbar
-                rows={rows}
-                accounts={accounts}
-                value={filters}
-                change={setFilters}
-                currentMonth={moscowMinute(new Date()).slice(0, 7)}
-                textSearch
-                tagOwner={owner}
-                categories={(kind) => filterCategories(filterOptions.data, kind)}
-                trips={trips}
-                reset={() => setFilters(currentJournalFilters())}
-                download={totalsQuery.data ? () => setExporting(true) : undefined}
-              />
               {journal.isPending && <JournalSkeleton />}
               {journal.isError && <ApiErrorAlert error={journal.error} />}
               {journal.isError && (
@@ -315,7 +323,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
                   {t('loadMoreJournal')}
                 </Button>
               )}
-            </Card>
+            </OperationsLayout>
           </TabsContent>
           <TabsContent value="trips">
             <ServerTrips

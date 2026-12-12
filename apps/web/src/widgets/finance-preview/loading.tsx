@@ -7,20 +7,16 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent } from '@/shared/ui/tabs'
 
 import { BalanceSkeleton } from './balance-loading'
+import { CatalogSkeleton } from './catalog-loading'
 import type { Filters } from './filters'
-import { JournalToolbar } from './journal-toolbar'
 import { FinanceNavigation } from './navigation'
+import { journalCard, OperationsLayout } from './operations-layout'
 import { barGroup, monthKeys, monthSlot, ReportLegend, useReportSeries } from './report-chart'
-import { defaultReportFilters, ReportControls } from './report-controls'
-import { currentJournalFilters } from './server-filters'
 import { TripListHeader } from './trip-list-header'
 import { useFinancePanel } from './use-finance-panel'
 
 export const journalSurface =
   'max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0 max-sm:shadow-none'
-
-export const journalCard =
-  'gap-4 p-4 sm:gap-6 sm:p-6 max-sm:has-[>[data-journal-surface]:last-child]:overflow-clip max-sm:has-[>[data-journal-surface]:last-child]:pb-0 max-sm:[&>[data-journal-surface]:last-child]:border-b-0'
 
 const rows = [0, 1, 2]
 
@@ -109,37 +105,62 @@ export function MetricsSkeleton() {
   )
 }
 
+// Keep search, filters and their data hooks out of the initial finance bundle.
+function ToolbarSkeleton({ report = false }) {
+  return (
+    <div
+      aria-hidden="true"
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] gap-2 sm:flex lg:flex-1"
+    >
+      <Skeleton className="h-11 sm:h-9 sm:w-56" />
+      {!report && <Skeleton className="col-start-1 row-start-2 h-11 sm:h-9 sm:w-64" />}
+      <Skeleton
+        className={
+          report
+            ? 'col-start-2 row-start-1 size-11 sm:ms-auto sm:size-9'
+            : 'col-start-2 row-start-1 size-11 sm:ms-auto sm:size-9 lg:ms-0'
+        }
+      />
+      <Skeleton
+        className={
+          report
+            ? 'col-start-3 row-start-2 size-11 sm:size-9'
+            : 'col-start-3 row-start-1 size-11 sm:size-9'
+        }
+      />
+    </div>
+  )
+}
+
 export function FinanceLoading() {
   const [panel] = useFinancePanel()
-  const reportFilters = defaultReportFilters()
+  const t = useTranslations('common')
 
   return (
     <div className="max-sm:-mx-2">
+      {panel !== 'reports' && panel !== 'catalogPrototype' && (
+        <span className="sr-only" role="status">
+          {t('loading')}
+        </span>
+      )}
       <section className="space-y-4 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:pb-20">
         <Tabs value={panel} className="gap-4">
           <FinanceNavigation panel={panel} />
           <TabsContent value="catalogPrototype" aria-busy="true">
-            <Skeleton className="mx-auto h-64 w-full max-w-3xl" />
+            <CatalogSkeleton />
           </TabsContent>
-          <TabsContent value="operations" className="space-y-4" aria-busy="true">
-            <MetricsSkeleton />
-            <Card className={journalCard}>
-              <JournalToolbar
-                rows={[]}
-                accounts={[]}
-                value={currentJournalFilters()}
-                change={() => undefined}
-              />
+          <TabsContent value="operations" aria-busy="true">
+            <OperationsLayout metrics={<MetricsSkeleton />} toolbar={<ToolbarSkeleton />}>
               <JournalSkeleton />
-            </Card>
+            </OperationsLayout>
           </TabsContent>
           <TabsContent value="trips" aria-busy="true">
             <TripsSkeleton />
           </TabsContent>
           <TabsContent value="reports" aria-busy="true">
             <Card className={journalCard}>
-              <ReportControls value={reportFilters} />
-              <ReportSkeleton filters={reportFilters} />
+              <ToolbarSkeleton report />
+              <ReportSkeleton />
             </Card>
           </TabsContent>
           <TabsContent value="balance" aria-busy="true">
@@ -173,10 +194,10 @@ export function TripsSkeleton() {
   )
 }
 
-export function ReportSkeleton({ filters }: { filters: Filters }) {
+export function ReportSkeleton({ filters }: { filters?: Filters }) {
   const t = useTranslations('common')
-  const series = useReportSeries(filters.kind)
-  const months = monthKeys(filters.interval)
+  const series = useReportSeries(filters?.kind ?? '')
+  const months = monthKeys(filters?.interval ?? {})
   return (
     <>
       <span role="status" className="sr-only">
@@ -206,7 +227,7 @@ export function ReportSkeleton({ filters }: { filters: Filters }) {
       </div>
       <div aria-hidden="true" className="space-y-2">
         <Skeleton className="h-6 w-40" />
-        {filters.kind ? <Skeleton className="h-7 w-48 max-w-full" /> : <MetricsSkeleton />}
+        {filters?.kind ? <Skeleton className="h-7 w-48 max-w-full" /> : <MetricsSkeleton />}
       </div>
       <JournalSkeleton />
     </>

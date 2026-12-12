@@ -15,6 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs'
 import { toast } from '@/shared/ui/toast'
 
 import { CatalogEntryEditor } from './catalog-entry-editor'
+import { catalogGrid, CatalogListSkeleton } from './catalog-loading'
 import { type Draft, type Entry, type Kind, useCatalogMutation } from './catalog-mutation'
 import { useCatalogEntries, useCatalogGroups } from './catalog-resource'
 
@@ -100,11 +101,17 @@ export function CatalogPrototype({
     setImpact(undefined)
     setDraft(entry)
   }
+  const waitingForGroups = groupResource.isPending && !groupResource.isPaused
+  const loadingCategories = Boolean(
+    owner &&
+    !categoryResource.isPaused &&
+    !categoryResource.error &&
+    (categoryResource.isPending || waitingForGroups)
+  )
   function page(resource: typeof categoryResource) {
     if (!owner) return null
     if (resource.error) return <ApiErrorAlert error={resource.error} />
     if (resource.isPaused) return <p role="status">{t('searchOffline')}</p>
-    if (resource.isPending) return <p role="status">{t('loading')}</p>
     if (resource.hasNextPage)
       return (
         <Button
@@ -124,14 +131,19 @@ export function CatalogPrototype({
   ]
   const matching = (name: string, search: string) =>
     name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())
-  const categoryGroups = [...groups, { id: '', name: t('noGroup') }].flatMap((group) => {
-    const groupMatches = matching(group.name, categorySearch)
-    const entries = categories.filter(
-      (entry) =>
-        entry.group === group.id && (owner || groupMatches || matching(entry.name, categorySearch))
-    )
-    return (!archived && groupMatches && group.id) || entries.length ? [{ ...group, entries }] : []
-  })
+  const categoryGroups = loadingCategories
+    ? []
+    : [...groups, { id: '', name: t('noGroup') }].flatMap((group) => {
+        const groupMatches = matching(group.name, categorySearch)
+        const entries = categories.filter(
+          (entry) =>
+            entry.group === group.id &&
+            (owner || groupMatches || matching(entry.name, categorySearch))
+        )
+        return (!archived && groupMatches && group.id) || entries.length
+          ? [{ ...group, entries }]
+          : []
+      })
   const visiblePlaces = owner ? sellers : sellers.filter(({ name }) => matching(name, placeSearch))
 
   const setEntries = { group: setGroups, category: setCategories, seller: setSellers }
@@ -247,7 +259,7 @@ export function CatalogPrototype({
       className="space-y-4 max-sm:px-2 max-md:[&_button]:min-h-11 max-md:[&_input]:min-h-11"
     >
       <ApiErrorAlert error={groupResource.error} />
-      <div className="grid gap-5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:items-start">
+      <div className={catalogGrid}>
         <Tabs defaultValue={initialTab} className={draft ? 'hidden gap-4 md:flex' : 'gap-4'}>
           <TabsList aria-label={t('title')}>
             <TabsTrigger value="categories">{t('categories')}</TabsTrigger>
@@ -289,11 +301,14 @@ export function CatalogPrototype({
                 </Button>
               </div>
             )}
-            {categoryGroups.length === 0 && (!owner || categoryResource.isSuccess) && (
-              <p role="status" className="text-sm text-muted-foreground">
-                {finance('noResults')}
-              </p>
-            )}
+            {!loadingCategories &&
+              !groupResource.error &&
+              categoryGroups.length === 0 &&
+              (!owner || categoryResource.isSuccess) && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  {finance('noResults')}
+                </p>
+              )}
             {categoryGroups.map((group) => (
               <Card key={group.id} className="gap-0 overflow-hidden py-0">
                 <div className="flex min-h-12 items-center justify-between gap-2 border-b bg-muted/40 px-4 py-2">
@@ -324,7 +339,11 @@ export function CatalogPrototype({
                 )}
               </Card>
             ))}
-            {page(categoryResource)}
+            {loadingCategories ? (
+              <CatalogListSkeleton archived={archived} />
+            ) : (
+              page(categoryResource)
+            )}
           </TabsContent>
           <TabsContent value="sellers" className="space-y-3">
             {owner ? (
@@ -368,7 +387,11 @@ export function CatalogPrototype({
                 </p>
               )
             )}
-            {page(placeResource)}
+            {owner && placeResource.isLoading ? (
+              <CatalogListSkeleton places />
+            ) : (
+              page(placeResource)
+            )}
           </TabsContent>
           {owner && (archived || hasArchive) && (
             <Button

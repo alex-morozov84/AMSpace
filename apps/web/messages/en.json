@@ -112,6 +112,8 @@
     "catalogMergeImpact": "“{from}” will merge into the existing “{destination}”. {operations, plural, one {# operation will change.} other {# operations will change.}} Favorites are kept.",
     "add": "Add",
     "downloadOperations": "Download transactions",
+    "finishSelection": "Done",
+    "resetFiltersShort": "Reset",
     "clearFilters": "Clear all",
     "removeFilter": "Remove filter “{label}”",
     "applyFilters": "Apply",

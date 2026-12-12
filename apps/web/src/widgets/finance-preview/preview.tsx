@@ -15,7 +15,6 @@ import { type Catalogs, type EditorState, OperationEditor } from './editor'
 import { FilterBar, filterRows, journalFilters, reportFilters } from './filters'
 import { JournalTable, Metrics } from './journal'
 import { JournalToolbar } from './journal-toolbar'
-import { journalCard } from './loading'
 import {
   currentMoment,
   initialAccounts,
@@ -27,6 +26,7 @@ import {
   sampleExpense,
 } from './model'
 import { FinanceNavigation } from './navigation'
+import { OperationsLayout } from './operations-layout'
 import { ExportDialog, MonthlyReport } from './reports'
 import { TripModeNotice, useTripMode } from './trip-mode'
 import { TripsPanel } from './trips'
@@ -162,20 +162,24 @@ export function FinancePreview() {
           <TabsContent value="catalogPrototype" keepMounted>
             <CatalogPrototype />
           </TabsContent>
-          <TabsContent value="operations" keepMounted className="space-y-4">
-            <Metrics rows={shown} />
-            <Card className={journalCard}>
-              <JournalToolbar
-                rows={rows}
-                accounts={accounts}
-                value={journal}
-                change={setJournal}
-                trips={trips}
-                reset={() => setJournal(journalFilters())}
-                download={() => setExporting(true)}
-              />
+          <TabsContent value="operations" keepMounted>
+            <OperationsLayout
+              add={() => open('expense')}
+              metrics={<Metrics rows={shown} />}
+              toolbar={
+                <JournalToolbar
+                  rows={rows}
+                  accounts={accounts}
+                  value={journal}
+                  change={setJournal}
+                  trips={trips}
+                  reset={() => setJournal(journalFilters())}
+                  download={() => setExporting(true)}
+                />
+              }
+            >
               <JournalTable rows={shown} accounts={accounts} trips={trips} edit={edit} group />
-            </Card>
+            </OperationsLayout>
           </TabsContent>
           <TabsContent value="reports" keepMounted className="space-y-4">
             <Metrics rows={reportRows} />

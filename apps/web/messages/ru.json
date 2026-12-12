@@ -112,6 +112,8 @@
     "catalogMergeImpact": "«{from}» объединится с «{destination}». {operations, plural, one {Изменится # операция.} few {Изменятся # операции.} many {Изменятся # операций.} other {Изменится # операции.}} Избранное сохранится.",
     "add": "Добавить",
     "downloadOperations": "Скачать операции",
+    "finishSelection": "Готово",
+    "resetFiltersShort": "Сбросить",
     "clearFilters": "Очистить всё",
     "removeFilter": "Снять фильтр «{label}»",
     "applyFilters": "Применить",

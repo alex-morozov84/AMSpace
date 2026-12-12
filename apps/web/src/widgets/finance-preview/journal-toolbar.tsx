@@ -73,12 +73,18 @@ export function JournalToolbar({ categories, reset, download, textSearch, ...fie
   const showReset =
     Boolean(reset || fields.report) && (chips.length > 0 || value.query || value.period !== 'today')
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-2 sm:flex">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-2 sm:flex lg:flex-1 lg:flex-wrap lg:gap-y-2.5">
       <h2 className="sr-only">{t(fields.report ? 'reports' : 'operations')}</h2>
       <div
-        className={cn('flex min-w-0 flex-1 flex-wrap items-start gap-2', showReset && 'row-span-2')}
+        className={cn(
+          'flex min-w-0 flex-1 flex-wrap items-start gap-2 lg:contents',
+          showReset && 'row-span-2'
+        )}
       >
-        <div className="w-full min-w-0 sm:w-auto" inert={!reset}>
+        <div
+          className={cn('w-full min-w-0 sm:w-auto', fields.report && 'lg:me-auto')}
+          inert={!reset}
+        >
           <FilterBar {...fields} presentation="period" />
         </div>
         {textSearch && (
@@ -97,12 +103,12 @@ export function JournalToolbar({ categories, reset, download, textSearch, ...fie
           </div>
         )}
         {chips.length > 0 && (
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:min-h-9">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:min-h-9 lg:order-last lg:min-h-0 lg:basis-full lg:gap-2">
             {chips.map(({ label, remove, icon: Icon }, index) => (
               <Button
                 key={index}
                 size="sm"
-                className="max-sm:min-h-11"
+                className="max-sm:min-h-11 lg:border-selection/30 lg:bg-selection/15 lg:text-foreground lg:hover:bg-selection/25"
                 variant="selection"
                 onClick={remove}
                 aria-label={t('removeFilter', { label })}
@@ -112,6 +118,16 @@ export function JournalToolbar({ categories, reset, download, textSearch, ...fie
                 <XIcon aria-hidden="true" />
               </Button>
             ))}
+            <Button
+              className="hidden lg:inline-flex"
+              size="sm"
+              variant="outline"
+              disabled={!reset}
+              onClick={reset}
+            >
+              <RotateCcwIcon aria-hidden="true" className="size-3.5" />
+              {t('resetFiltersShort')}
+            </Button>
           </div>
         )}
       </div>
@@ -123,7 +139,10 @@ export function JournalToolbar({ categories, reset, download, textSearch, ...fie
           title={t('clearFilters')}
           disabled={!reset}
           onClick={reset}
-          className="col-start-3 row-start-2 size-11 sm:size-9"
+          className={cn(
+            'col-start-3 row-start-2 size-11 sm:size-9',
+            chips.length > 0 && 'lg:hidden'
+          )}
         >
           <RotateCcwIcon aria-hidden="true" />
         </Button>
@@ -175,7 +194,10 @@ function JournalFilterPanel({
       disabled={disabled}
       aria-label={label}
       title={label}
-      className={mobile ? 'size-11 sm:hidden' : 'size-9 max-sm:hidden'}
+      className={cn(
+        mobile ? 'size-11 sm:hidden' : 'size-9 max-sm:hidden',
+        count > 0 && 'border-selection/60'
+      )}
     >
       <SlidersHorizontalIcon aria-hidden="true" />
       {count > 0 && (
@@ -194,7 +216,7 @@ function JournalFilterPanel({
         presentation="panel"
         availableCategories={categories?.(draft.kind)}
       />
-      <div className="flex justify-end gap-2">
+      <div className="flex justify-end gap-2 border-t pt-3">
         <Button variant="outline" className="max-sm:hidden" onClick={close}>
           {t('cancel')}
         </Button>
@@ -225,7 +247,10 @@ function JournalFilterPanel({
       </Drawer>
       <Popover open={Boolean(draft) && !mobile} onOpenChange={(open) => openChange(open, false)}>
         <PopoverTrigger render={trigger(false)} />
-        <PopoverContent align="end" className="w-96 max-w-[calc(100vw-2rem)] gap-4 p-4">
+        <PopoverContent
+          align="end"
+          className="w-[26rem] max-w-[calc(100vw-2rem)] max-h-(--available-height) gap-4 overflow-y-auto p-4 shadow-xl ring-foreground/20"
+        >
           <PopoverTitle>{t('filters')}</PopoverTitle>
           {form}
         </PopoverContent>
