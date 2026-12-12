@@ -70,12 +70,13 @@ export function JournalToolbar({ categories, reset, download, textSearch, ...fie
         ]
       : []),
   ]
-  const canReset = Boolean(reset) && (chips.length > 0 || value.query || value.period !== 'today')
+  const showReset =
+    Boolean(reset || fields.report) && (chips.length > 0 || value.query || value.period !== 'today')
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-2 sm:flex">
       <h2 className="sr-only">{t(fields.report ? 'reports' : 'operations')}</h2>
       <div
-        className={cn('flex min-w-0 flex-1 flex-wrap items-start gap-2', canReset && 'row-span-2')}
+        className={cn('flex min-w-0 flex-1 flex-wrap items-start gap-2', showReset && 'row-span-2')}
       >
         <div className="w-full min-w-0 sm:w-auto" inert={!reset}>
           <FilterBar {...fields} presentation="period" />
@@ -114,12 +115,13 @@ export function JournalToolbar({ categories, reset, download, textSearch, ...fie
           </div>
         )}
       </div>
-      {canReset && (
+      {showReset && (
         <Button
           size="icon"
           variant="outline"
           aria-label={t('clearFilters')}
           title={t('clearFilters')}
+          disabled={!reset}
           onClick={reset}
           className="col-start-3 row-start-2 size-11 sm:size-9"
         >

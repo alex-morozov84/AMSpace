@@ -41,7 +41,7 @@ export function ServerReports({
     queryFn: ({ signal }) => loadMonthlyReport(owner, search, signal),
   })
   return (
-    <Card className={journalCard}>
+    <Card className={journalCard} aria-busy={report.isPending}>
       <ReportControls
         value={filters}
         change={setFilters}
@@ -51,7 +51,7 @@ export function ServerReports({
         tagOwner={owner}
       />
       {report.isError && <ApiErrorAlert error={report.error} />}
-      {report.isPending && <ReportSkeleton />}
+      {report.isPending && <ReportSkeleton filters={filters} />}
       {Boolean(report.data?.tagBreakdown?.length) && (
         <section className="space-y-2 border-t pt-4">
           <h3 className="font-semibold">{t('tags.breakdown')}</h3>

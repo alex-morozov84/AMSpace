@@ -7,8 +7,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent } from '@/shared/ui/tabs'
 
 import { BalanceSkeleton } from './balance-loading'
+import type { Filters } from './filters'
 import { JournalToolbar } from './journal-toolbar'
 import { FinanceNavigation } from './navigation'
+import { barGroup, monthKeys, monthSlot, ReportLegend, useReportSeries } from './report-chart'
 import { defaultReportFilters, ReportControls } from './report-controls'
 import { currentJournalFilters } from './server-filters'
 import { TripListHeader } from './trip-list-header'
@@ -109,6 +111,7 @@ export function MetricsSkeleton() {
 
 export function FinanceLoading() {
   const [panel] = useFinancePanel()
+  const reportFilters = defaultReportFilters()
 
   return (
     <div className="max-sm:-mx-2">
@@ -134,9 +137,9 @@ export function FinanceLoading() {
             <TripsSkeleton />
           </TabsContent>
           <TabsContent value="reports" aria-busy="true">
-            <Card className="p-4 sm:p-6">
-              <ReportControls value={defaultReportFilters()} />
-              <ReportSkeleton />
+            <Card className={journalCard}>
+              <ReportControls value={reportFilters} />
+              <ReportSkeleton filters={reportFilters} />
             </Card>
           </TabsContent>
           <TabsContent value="balance" aria-busy="true">
@@ -170,21 +173,43 @@ export function TripsSkeleton() {
   )
 }
 
-export function ReportSkeleton() {
+export function ReportSkeleton({ filters }: { filters: Filters }) {
+  const t = useTranslations('common')
+  const series = useReportSeries(filters.kind)
+  const months = monthKeys(filters.interval)
   return (
-    <div aria-hidden="true" className="flex gap-1 overflow-x-auto pb-1">
-      {Array.from({ length: 12 }, (_, month) => (
-        <div
-          key={month}
-          className="flex min-w-8 flex-1 flex-col items-center justify-end gap-1 px-1 py-1.5"
-        >
-          <div className="flex h-24 items-end">
-            <Skeleton className={month % 2 ? 'h-12 w-4' : 'h-20 w-4'} />
-          </div>
-          <Skeleton className="h-4 w-6" />
+    <>
+      <span role="status" className="sr-only">
+        {t('loading')}
+      </span>
+      <div aria-hidden="true" className="space-y-2">
+        <ReportLegend series={series} />
+        <div className="flex gap-1 overflow-x-auto pb-1">
+          {Array.from({ length: months.length || 12 }, (_, index) => (
+            <div key={index} className={'flex items-center border border-transparent ' + monthSlot}>
+              <div className={barGroup}>
+                {series.map(({ kind }, i) => (
+                  <Skeleton
+                    key={kind}
+                    className={
+                      (index + i) % 2
+                        ? 'h-12 min-w-0 max-w-6 flex-1'
+                        : 'h-20 min-w-0 max-w-6 flex-1'
+                    }
+                  />
+                ))}
+              </div>
+              <Skeleton className="h-4 w-6" />
+            </div>
+          ))}
         </div>
-      ))}
-    </div>
+      </div>
+      <div aria-hidden="true" className="space-y-2">
+        <Skeleton className="h-6 w-40" />
+        {filters.kind ? <Skeleton className="h-7 w-48 max-w-full" /> : <MetricsSkeleton />}
+      </div>
+      <JournalSkeleton />
+    </>
   )
 }
 
