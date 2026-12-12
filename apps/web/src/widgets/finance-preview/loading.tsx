@@ -3,13 +3,10 @@ import { useTranslations } from 'next-intl'
 import { Card } from '@/shared/ui/card'
 import { DataTableSurface } from '@/shared/ui/data-table-surface'
 import { Skeleton } from '@/shared/ui/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/ui/table'
-import { Tabs, TabsContent } from '@/shared/ui/tabs'
 
 import { BalanceSkeleton } from './balance-loading'
 import { CatalogSkeleton } from './catalog-loading'
 import type { Filters } from './filters'
-import { FinanceNavigation } from './navigation'
 import { journalCard, OperationsLayout } from './operations-layout'
 import { barGroup, monthKeys, monthSlot, ReportLegend, useReportSeries } from './report-chart'
 import { TripListHeader } from './trip-list-header'
@@ -20,72 +17,55 @@ export const journalSurface =
 
 const rows = [0, 1, 2]
 
-export function JournalColumnHeadings() {
+const skeletonRow =
+  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-2 md:grid-cols-[1fr_2.4fr_1.6fr_1.4fr_1.5fr_2rem] lg:ps-5 lg:pe-4'
+
+export function JournalSkeleton({
+  inset,
+  count = rows.length,
+}: {
+  inset?: boolean
+  count?: number
+}) {
   const t = useTranslations('financePreview')
-
-  return (
-    <TableHeader>
-      <TableRow className="bg-muted hover:bg-muted [&>th]:font-semibold">
-        <TableHead className="hidden md:table-cell">{t('date')}</TableHead>
-        <TableHead>{t('operation')}</TableHead>
-        <TableHead className="hidden md:table-cell">{t('category')}</TableHead>
-        <TableHead className="hidden md:table-cell">{t('files')}</TableHead>
-        <TableHead className="text-end">{t('sum')}</TableHead>
-        <TableHead className="hidden w-12 md:table-cell">
-          <span className="sr-only">{t('editOperation')}</span>
-        </TableHead>
-      </TableRow>
-    </TableHeader>
-  )
-}
-
-export function JournalSkeleton({ inset }: { inset?: boolean }) {
   return (
     <DataTableSurface
       aria-hidden="true"
       data-journal-surface={inset ? undefined : true}
       className={inset ? undefined : journalSurface}
     >
-      <Table>
-        <JournalColumnHeadings />
-        <TableBody>
-          {rows.map((row) => (
-            <TableRow key={row}>
-              <TableCell className="hidden md:table-cell">
-                <div className="space-y-1">
-                  <Skeleton className="h-4 w-16" />
-                  <Skeleton className="h-3 w-9" />
-                </div>
-              </TableCell>
-              <TableCell className="min-w-0">
-                <div className="space-y-1 px-1">
-                  <Skeleton className="h-3 w-20 md:hidden" />
-                  <Skeleton className="h-4 w-28 max-w-full sm:w-36" />
-                  <Skeleton className="h-3 w-16 md:hidden" />
-                </div>
-              </TableCell>
-              <TableCell className="hidden md:table-cell">
-                <Skeleton className="h-4 w-20" />
-              </TableCell>
-              <TableCell className="hidden md:table-cell">
-                <div className="flex items-center gap-1">
-                  <Skeleton className="h-7 w-9 rounded-lg" />
-                  <Skeleton className="h-7 w-9 rounded-lg" />
-                </div>
-              </TableCell>
-              <TableCell className="text-end">
-                <div className="inline-flex items-center gap-1">
-                  <Skeleton className="h-4 w-16" />
-                  <Skeleton className="size-4 md:hidden" />
-                </div>
-              </TableCell>
-              <TableCell className="hidden w-12 text-end md:table-cell">
-                <Skeleton className="ms-auto size-7 rounded-lg" />
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <div className="divide-y text-sm">
+        <div className={skeletonRow + ' h-10 bg-muted font-semibold'}>
+          <span className="hidden md:block">{t('date')}</span>
+          <span>{t('operation')}</span>
+          <span className="hidden md:block">{t('category')}</span>
+          <span className="hidden md:block">{t('files')}</span>
+          <span className="text-end">{t('sum')}</span>
+        </div>
+        {rows.slice(0, count).map((row) => (
+          <div className={skeletonRow + ' min-h-16 py-2 md:min-h-14'} key={row}>
+            <div className="hidden space-y-1 md:block">
+              <Skeleton className="h-4 w-16" />
+              <Skeleton className="h-3 w-9" />
+            </div>
+            <div className="space-y-1">
+              <Skeleton className="h-3 w-20 md:hidden" />
+              <Skeleton className="h-4 w-28 max-w-full sm:w-36" />
+              <Skeleton className="h-3 w-16 md:hidden" />
+            </div>
+            <Skeleton className="hidden h-4 w-20 md:block" />
+            <div className="hidden gap-1 md:flex">
+              <Skeleton className="h-7 w-9 rounded-lg" />
+              <Skeleton className="h-7 w-9 rounded-lg" />
+            </div>
+            <div className="flex items-center justify-end gap-1">
+              <Skeleton className="h-4 w-16" />
+              <Skeleton className="size-4 md:hidden" />
+            </div>
+            <Skeleton className="ms-auto hidden size-7 rounded-lg md:block" />
+          </div>
+        ))}
+      </div>
     </DataTableSurface>
   )
 }
@@ -144,29 +124,28 @@ export function FinanceLoading() {
         </span>
       )}
       <section className="space-y-4 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:pb-20">
-        <Tabs value={panel} className="gap-4">
-          <FinanceNavigation panel={panel} />
-          <TabsContent value="catalogPrototype" aria-busy="true">
-            <CatalogSkeleton />
-          </TabsContent>
-          <TabsContent value="operations" aria-busy="true">
+        <div aria-busy="true" className="flex flex-col gap-4">
+          {panel !== 'catalogPrototype' && (
+            <Skeleton
+              aria-hidden="true"
+              className="h-11 w-full max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:h-[calc(3.75rem+env(safe-area-inset-bottom))] max-sm:rounded-none"
+            />
+          )}
+          {panel === 'catalogPrototype' && <CatalogSkeleton />}
+          {panel === 'operations' && (
             <OperationsLayout metrics={<MetricsSkeleton />} toolbar={<ToolbarSkeleton />}>
               <JournalSkeleton />
             </OperationsLayout>
-          </TabsContent>
-          <TabsContent value="trips" aria-busy="true">
-            <TripsSkeleton />
-          </TabsContent>
-          <TabsContent value="reports" aria-busy="true">
+          )}
+          {panel === 'trips' && <TripsSkeleton />}
+          {panel === 'reports' && (
             <Card className={journalCard}>
               <ToolbarSkeleton report />
               <ReportSkeleton />
             </Card>
-          </TabsContent>
-          <TabsContent value="balance" aria-busy="true">
-            <BalanceSkeleton />
-          </TabsContent>
-        </Tabs>
+          )}
+          {panel === 'balance' && <BalanceSkeleton />}
+        </div>
       </section>
     </div>
   )

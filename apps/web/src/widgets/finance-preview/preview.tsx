@@ -10,11 +10,11 @@ import { toast } from '@/shared/ui/toast'
 
 import { useAttachmentUrls } from './attachment-urls'
 import { BalancePanel } from './balance'
+import { CatalogPrototype } from './catalog-prototype'
 import { type Catalogs, type EditorState, OperationEditor } from './editor'
 import { FilterBar, filterRows, journalFilters, reportFilters } from './filters'
 import { JournalTable, Metrics } from './journal'
 import { JournalToolbar } from './journal-toolbar'
-import { CatalogPrototype } from './lazy-catalog'
 import {
   currentMoment,
   initialAccounts,

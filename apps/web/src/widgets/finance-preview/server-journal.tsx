@@ -30,6 +30,7 @@ import { attachmentQueryKey, listAttachments } from './attachments-api'
 import { loadBalances } from './balances-api'
 import { useFinanceCatalog } from './catalog'
 import type { CatalogTab, RenameListener } from './catalog-mutation'
+import { CatalogPrototype } from './catalog-prototype'
 import { type EditorState, OperationEditor } from './editor'
 import { JournalTable, Metrics } from './journal'
 import {
@@ -43,7 +44,6 @@ import {
   moscowMinute,
 } from './journal-api'
 import { JournalToolbar } from './journal-toolbar'
-import { CatalogPrototype } from './lazy-catalog'
 import { FinanceLoading, JournalSkeleton, MetricsSkeleton } from './loading'
 import type { Kind, Operation } from './model'
 import { FinanceNavigation } from './navigation'

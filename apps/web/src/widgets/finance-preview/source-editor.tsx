@@ -16,6 +16,7 @@ import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/shared/ui/dialog'
+import { Disclosure } from '@/shared/ui/disclosure'
 import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
 import { Skeleton } from '@/shared/ui/skeleton'
@@ -301,62 +302,63 @@ function SourceForm({ owner, close, row }: Props & { row?: FinanceSourceDetail }
                     if (next && !name) form.setValue('name', next.name)
                   }}
                 />
-                <details open={details} onToggle={(event) => setDetails(event.currentTarget.open)}>
-                  <summary className="cursor-pointer py-2 text-sm font-medium">
-                    {t('additional')}
-                  </summary>
-                  <div className="space-y-3 pt-1">
-                    {contactFields.map((field) => (
-                      <div className="space-y-1.5" key={field}>
-                        <Label htmlFor={id + field}>{t(field)}</Label>
-                        <Input
-                          id={id + field}
-                          type={field === 'email' ? 'email' : field === 'phone' ? 'tel' : 'text'}
-                          autoComplete="off"
-                          autoCapitalize={
-                            field === 'email' || field === 'telegram' ? 'none' : undefined
-                          }
-                          placeholder={
-                            field === 'phone' || field === 'telegram' || field === 'email'
-                              ? placeholders[field]
-                              : undefined
-                          }
-                          aria-describedby={errors[field] ? id + field + '-error' : undefined}
-                          maxLength={
-                            field === 'note'
-                              ? 2000
-                              : field === 'email'
-                                ? 254
-                                : field === 'phone'
-                                  ? 60
-                                  : 120
-                          }
-                          aria-invalid={Boolean(errors[field])}
-                          {...form.register(field, {
-                            setValueAs: (v: string | null) => formatContact(field, v ?? ''),
-                            onBlur: (event) => {
-                              const value = formatContact(field, event.target.value)
-                              form.setValue(field, value, { shouldValidate: true })
-                            },
-                          })}
-                        />
-                        {errors[field] && (
-                          <p
-                            id={id + field + '-error'}
-                            role="alert"
-                            className="text-sm text-destructive"
-                          >
-                            {field === 'phone'
-                              ? t('phoneError')
-                              : field === 'telegram'
-                                ? t('telegramError')
-                                : errors[field]?.message}
-                          </p>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </details>
+                <Disclosure
+                  animated
+                  label={t('additional')}
+                  open={details}
+                  onToggle={(event) => setDetails(event.currentTarget.open)}
+                  contentClassName="space-y-3"
+                >
+                  {contactFields.map((field) => (
+                    <div className="space-y-1.5" key={field}>
+                      <Label htmlFor={id + field}>{t(field)}</Label>
+                      <Input
+                        id={id + field}
+                        type={field === 'email' ? 'email' : field === 'phone' ? 'tel' : 'text'}
+                        autoComplete="off"
+                        autoCapitalize={
+                          field === 'email' || field === 'telegram' ? 'none' : undefined
+                        }
+                        placeholder={
+                          field === 'phone' || field === 'telegram' || field === 'email'
+                            ? placeholders[field]
+                            : undefined
+                        }
+                        aria-describedby={errors[field] ? id + field + '-error' : undefined}
+                        maxLength={
+                          field === 'note'
+                            ? 2000
+                            : field === 'email'
+                              ? 254
+                              : field === 'phone'
+                                ? 60
+                                : 120
+                        }
+                        aria-invalid={Boolean(errors[field])}
+                        {...form.register(field, {
+                          setValueAs: (v: string | null) => formatContact(field, v ?? ''),
+                          onBlur: (event) => {
+                            const value = formatContact(field, event.target.value)
+                            form.setValue(field, value, { shouldValidate: true })
+                          },
+                        })}
+                      />
+                      {errors[field] && (
+                        <p
+                          id={id + field + '-error'}
+                          role="alert"
+                          className="text-sm text-destructive"
+                        >
+                          {field === 'phone'
+                            ? t('phoneError')
+                            : field === 'telegram'
+                              ? t('telegramError')
+                              : errors[field]?.message}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </Disclosure>
               </fieldset>
               <ApiErrorAlert error={save.error} />
             </div>

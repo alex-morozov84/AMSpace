@@ -5,17 +5,13 @@ import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/button'
 import { TabsList, TabsTrigger } from '@/shared/ui/tabs'
 
-const tabs = [
-  ['operations', ListIcon],
-  ['trips', BriefcaseIcon],
-  ['reports', ChartNoAxesColumnIcon],
-  ['balance', ScaleIcon],
-] as const
+import { type FinancePanel, tabs } from './panels'
 
-export type FinancePanel = (typeof tabs)[number][0] | 'catalogPrototype'
-
-export function isFinancePanel(value: unknown): value is FinancePanel {
-  return value === 'catalogPrototype' || tabs.some(([panel]) => panel === value)
+const icons = {
+  operations: ListIcon,
+  trips: BriefcaseIcon,
+  reports: ChartNoAxesColumnIcon,
+  balance: ScaleIcon,
 }
 
 export function FinanceNavigation({ add, panel }: { add?: () => void; panel: FinancePanel }) {
@@ -29,17 +25,20 @@ export function FinanceNavigation({ add, panel }: { add?: () => void; panel: Fin
         aria-label={t('title')}
         className="max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:h-[calc(3.75rem+env(safe-area-inset-bottom))] max-sm:items-start max-sm:rounded-none max-sm:border-t max-sm:bg-background max-sm:px-3 max-sm:pt-1.5"
       >
-        {tabs.map(([value, Icon]) => (
-          <TabsTrigger
-            key={value}
-            value={value}
-            disabled={!add}
-            className="max-sm:grid max-sm:h-12 max-sm:place-items-center"
-          >
-            <Icon aria-hidden="true" className="size-5 sm:hidden" />
-            <span className="max-sm:sr-only">{t(value)}</span>
-          </TabsTrigger>
-        ))}
+        {tabs.map((value) => {
+          const Icon = icons[value]
+          return (
+            <TabsTrigger
+              key={value}
+              value={value}
+              disabled={!add}
+              className="max-sm:grid max-sm:h-12 max-sm:place-items-center"
+            >
+              <Icon aria-hidden="true" className="size-5 sm:hidden" />
+              <span className="max-sm:sr-only">{t(value)}</span>
+            </TabsTrigger>
+          )
+        })}
       </TabsList>
       <Button
         className={cn(

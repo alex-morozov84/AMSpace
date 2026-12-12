@@ -70,6 +70,11 @@ new dependency. Use `contentClassName` when a real composition needs different
 spacing. Domain wrappers supply their content and layout without copying summary
 markup.
 
+Pass `animated` to transition the height on both open and close. Browsers that
+support `::details-content`, intrinsic size transitions and discrete transitions
+animate for 200 ms. Other browsers keep native toggling. Reduced motion disables
+both the height transition and the chevron animation.
+
 ### Searchable selection and timestamps
 
 Use `combobox.tsx` for a searchable selection popup. It wraps the installed Base UI
