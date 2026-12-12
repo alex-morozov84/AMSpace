@@ -1665,6 +1665,23 @@ describe('OpenAPI success surface (e2e)', () => {
     )
   })
 
+  it('documents source identifiers and catalog merge conflicts', () => {
+    const route = document.paths['/finance/sources/{id}']
+    for (const operation of [route?.get, route?.patch]) {
+      expect(operation?.parameters).toContainEqual(
+        expect.objectContaining({
+          in: 'path',
+          name: 'id',
+          required: true,
+          schema: expect.objectContaining({ format: 'uuid' }),
+        })
+      )
+    }
+    expect(
+      document.paths['/finance/catalog/rename/preview']?.post?.responses?.['409']
+    ).toBeDefined()
+  })
+
   it('documents the conflict response when saving an unavailable catalog favorite', () => {
     expect(document.paths['/finance/catalog/favorite']?.put?.responses?.['409']).toBeDefined()
   })

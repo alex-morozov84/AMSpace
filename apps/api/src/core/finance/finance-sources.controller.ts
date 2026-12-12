@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Header, Param, Patch, Post, Query } from '@nestjs/common'
-import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger'
+import { ApiBearerAuth, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger'
 
 import {
   AuthType,
@@ -93,6 +93,7 @@ export class FinanceSourcesController {
   }
 
   @Get(':id')
+  @ApiParam({ name: 'id', required: true, schema: { type: 'string', format: 'uuid' } })
   @Header('Cache-Control', 'private, no-store')
   @RequestContextPolicy({ kind: 'personal' })
   @ApiOperation({ summary: 'Read a personal source including private contacts and linked payee' })
@@ -122,10 +123,13 @@ export class FinanceSourcesController {
   }
 
   @Patch(':id')
+  @ApiParam({ name: 'id', required: true, schema: { type: 'string', format: 'uuid' } })
   @Header('Cache-Control', 'private, no-store')
   @RequestContextPolicy({ kind: 'personal' })
   @ApiOperation({
-    summary: 'Replace personal source details, toggle favorite or archive and restore',
+    summary: 'Update personal source details, toggle favorite or archive and restore',
+    description:
+      'Omitted contacts and favorite stay unchanged. Set a contact field to null to clear it.',
   })
   @ApiResponse({ status: 409, description: 'Name, payee link or rename impact changed' })
   @ApiResponse({ status: 404, description: 'Source unavailable' })

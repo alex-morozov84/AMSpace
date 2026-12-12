@@ -37,15 +37,40 @@ export const financeSourceDetailSchema = financeSourceSchema.extend({
 export const financeSourceCreateSchema = z.strictObject({
   name,
   ...contacts,
+  phone: z
+    .string()
+    .trim()
+    .max(60)
+    .regex(/^\+?[\d(][\d ()-]*\d$/)
+    .refine((value) => {
+      const digits = value.replace(/\D/g, '')
+      return (
+        digits.length >= 7 &&
+        digits.length <= 15 &&
+        (!value.startsWith('+7') || digits.length === 11) &&
+        /^[^()]*?(?:\(\d+\)[^()]*)?$/.test(value)
+      )
+    })
+    .nullable(),
+  telegram: name.regex(/^@?[a-zA-Z0-9_]{1,32}$/).nullable(),
   merchantId: z.uuid().nullable(),
   favorite: z.boolean(),
 })
 export const financeSourceEditSchema = z.union([
-  financeSourceCreateSchema.extend({
-    expectedName: name,
-    expectedOperations: z.number().int().nonnegative(),
-    expectedMerchantId: z.uuid().nullable(),
-  }),
+  financeSourceCreateSchema
+    .partial({
+      phone: true,
+      contact: true,
+      email: true,
+      telegram: true,
+      note: true,
+      favorite: true,
+    })
+    .extend({
+      expectedName: name,
+      expectedOperations: z.number().int().nonnegative(),
+      expectedMerchantId: z.uuid().nullable(),
+    }),
   z.strictObject({ favorite: z.boolean() }),
   z.strictObject({ archived: z.boolean() }),
 ])

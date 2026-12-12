@@ -169,7 +169,15 @@ export function OperationEditor({
         items: placeEntries.map(({ name }) => name),
         favorites: placeEntries.filter(({ favorite }) => favorite).map(({ name }) => name),
       }
-  const [source, setSource] = useState(operation?.source)
+  const [chosenSource, setSource] = useState(operation?.source)
+  // After a partial upload the operation already owns the newly created source.
+  const source =
+    chosenSource &&
+    !chosenSource.id &&
+    operation?.source?.id &&
+    financeCatalogNameKey(chosenSource.name) === financeCatalogNameKey(operation.source.name)
+      ? operation.source
+      : chosenSource
   const [merchant, setMerchant] = useState<Choice | undefined>(operation?.merchant)
   const resolvedMerchant = resolveCatalogChoice(merchant, catalogs?.merchant ?? places?.items ?? [])
   const renamed: RenameListener = (group, from, to) => {

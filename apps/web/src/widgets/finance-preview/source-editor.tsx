@@ -134,6 +134,22 @@ function MerchantLink({
 }
 
 const contactFields = ['contact', 'phone', 'telegram', 'email', 'note'] as const
+type ContactField = (typeof contactFields)[number]
+
+function formatContact(field: ContactField, raw: string) {
+  const value = raw.trim()
+  if (field === 'telegram') {
+    const match = /^(?:(?:https?:\/\/)?t\.me\/|@)?([a-z0-9_]{1,32})\/?$/i.exec(value)
+    if (match) return '@' + match[1]
+  }
+  if (field === 'phone' && /^\+?[\d ()-]+$/.test(value)) {
+    const digits = value.replace(/[ ()-]/g, '')
+    if (/^(?:\+?7|8)\d{10}$/.test(digits))
+      return digits.replace(/^(?:\+?7|8)(\d{3})(\d{3})(\d{2})(\d{2})$/, '+7 ($1) $2-$3-$4')
+  }
+  return value || null
+}
+
 function initialValues(row?: FinanceSourceDetail): FinanceSourceCreate {
   return {
     name: row?.name ?? '',
@@ -193,6 +209,11 @@ function SourceForm({ owner, close, row }: Props & { row?: FinanceSourceDetail }
   const id = useId()
   const save = useSaveSource(owner, close)
   const form = useLocalizedForm(financeSourceCreateSchema, { defaultValues: initial })
+  const placeholders = {
+    phone: t('phoneExample'),
+    telegram: t('telegramExample'),
+    email: t('emailExample'),
+  }
   const { errors } = useFormState({ control: form.control })
   const values = useWatch({ control: form.control })
   const name = values.name?.trim() ?? ''
@@ -214,7 +235,13 @@ function SourceForm({ owner, close, row }: Props & { row?: FinanceSourceDetail }
         save.mutate({
           id: original.id,
           data: {
-            ...data,
+            name: data.name,
+            merchantId: data.merchantId,
+            ...Object.fromEntries(
+              [...contactFields, 'favorite' as const]
+                .filter((field) => data[field] !== initial[field])
+                .map((field) => [field, data[field]])
+            ),
             expectedName: original.name,
             expectedOperations: original.operations,
             expectedMerchantId: initial.merchantId,
@@ -286,6 +313,15 @@ function SourceForm({ owner, close, row }: Props & { row?: FinanceSourceDetail }
                           id={id + field}
                           type={field === 'email' ? 'email' : field === 'phone' ? 'tel' : 'text'}
                           autoComplete="off"
+                          autoCapitalize={
+                            field === 'email' || field === 'telegram' ? 'none' : undefined
+                          }
+                          placeholder={
+                            field === 'phone' || field === 'telegram' || field === 'email'
+                              ? placeholders[field]
+                              : undefined
+                          }
+                          aria-describedby={errors[field] ? id + field + '-error' : undefined}
                           maxLength={
                             field === 'note'
                               ? 2000
@@ -297,12 +333,24 @@ function SourceForm({ owner, close, row }: Props & { row?: FinanceSourceDetail }
                           }
                           aria-invalid={Boolean(errors[field])}
                           {...form.register(field, {
-                            setValueAs: (v: string | null) => (v?.trim() ? v : null),
+                            setValueAs: (v: string | null) => formatContact(field, v ?? ''),
+                            onBlur: (event) => {
+                              const value = formatContact(field, event.target.value)
+                              form.setValue(field, value, { shouldValidate: true })
+                            },
                           })}
                         />
                         {errors[field] && (
-                          <p role="alert" className="text-sm text-destructive">
-                            {errors[field]?.message}
+                          <p
+                            id={id + field + '-error'}
+                            role="alert"
+                            className="text-sm text-destructive"
+                          >
+                            {field === 'phone'
+                              ? t('phoneError')
+                              : field === 'telegram'
+                                ? t('telegramError')
+                                : errors[field]?.message}
                           </p>
                         )}
                       </div>

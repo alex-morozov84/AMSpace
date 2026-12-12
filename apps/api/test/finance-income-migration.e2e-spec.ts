@@ -117,6 +117,11 @@ it('upgrades mixed history without rewriting it and restricts income groups to t
       `INSERT INTO finance.attachments ("ownerId","operationId",id,name,"contentType","sizeBytes","contentHash","storageKey") VALUES ('a',$1,gen_random_uuid(),'a.pdf','application/pdf',32,repeat('a',64),'test-file')`,
       [original.id]
     )
+    // Freeze the pre-source request digest independently of the current writer.
+    await db.query(
+      `UPDATE finance.operation_receipts SET "requestHash"=$1 WHERE "ownerId"='b' AND id=$2`,
+      ['7b574fe312b86203374a2a312e931abe877570115ec7cb0e61e4a494a508df5d', original.id]
+    )
     const before = await snapshot(db)
     await db.query(sql(target))
     expect(await snapshot(db)).toEqual(before)
@@ -124,6 +129,7 @@ it('upgrades mixed history without rewriting it and restricts income groups to t
     expect(await snapshot(db)).toEqual(before)
     expect(await prisma.financeOperation.count({ where: { sourceId: { not: null } } })).toBe(0)
     await operations.create('a', original)
+    await operations.create('b', { ...original, accountId: null })
     await catalog.setGroup('a', { kind: 'income', id: incomeId, name: 'Other' })
     expect((await catalog.groups('a')).items).toEqual([{ id: groupId, name: 'Other' }])
     expect((await catalog.groups('a', 'income')).items).toEqual([{ id: incomeId, name: 'Other' }])
@@ -235,7 +241,21 @@ it('upgrades mixed history without rewriting it and restricts income groups to t
     expect((await sources.list('a', { query: 'studio' })).items).toEqual([
       { id: sourceId, name: contact.name, favorite: true, archived: false },
     ])
-    expect((await sources.detail('a', { id: sourceId })).email).toBe(contact.email)
+    const edit = {
+      name: contact.name,
+      merchantId: null,
+      expectedName: contact.name,
+      expectedOperations: 1,
+      expectedMerchantId: null,
+    }
+    await sources.edit('a', { id: sourceId }, { ...edit, phone: '+44 20 0000 0000' })
+    await sources.edit('a', { id: sourceId }, { ...edit, note: 'Updated' })
+    expect(await sources.detail('a', { id: sourceId })).toMatchObject({
+      email: contact.email,
+      phone: '+44 20 0000 0000',
+      favorite: true,
+      note: 'Updated',
+    })
     await expect(sources.detail('b', { id: sourceId })).rejects.toMatchObject({ status: 404 })
     await expect(
       operations.create('b', { ...request, accountId: null, source: { id: sourceId } })

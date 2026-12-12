@@ -14,6 +14,7 @@ import { AccountsEditor, SnapshotEditor } from './balance-editor'
 import { CatalogPrototype } from './catalog-prototype'
 import { OperationEditor } from './editor'
 import { financeKey } from './journal-api'
+import type { Operation } from './model'
 import { filterCategories } from './server-filters'
 import { TripsPanel } from './trips'
 
@@ -21,11 +22,13 @@ const t = ru.financePreview
 
 function renderRussian(ui: ReactNode, client = new QueryClient()) {
   vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US')
-  return render(
-    <NextIntlClientProvider locale="ru" messages={ru} timeZone="UTC">
-      <QueryClientProvider client={client}>{ui}</QueryClientProvider>
-    </NextIntlClientProvider>
-  )
+  return render(ui, {
+    wrapper: ({ children }) => (
+      <NextIntlClientProvider locale="ru" messages={ru} timeZone="UTC">
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      </NextIntlClientProvider>
+    ),
+  })
 }
 
 afterEach(() => vi.restoreAllMocks())
@@ -116,12 +119,38 @@ describe('finance preview forms', () => {
     const email = await screen.findByLabelText(t.sources.email)
     const save = screen.getByRole('button', { name: t.catalogPrototype.save })
     expect(save).toBeDisabled()
+    const phone = screen.getByLabelText(t.sources.phone)
+    const telegram = screen.getByLabelText(t.sources.telegram)
+    fireEvent.change(phone, { target: { value: '+7123' } })
+    fireEvent.change(telegram, { target: { value: 'not a handle' } })
+    await user.click(save)
+    expect(await screen.findByText(t.sources.phoneError)).toBeVisible()
+    expect(screen.getByText(t.sources.telegramError)).toBeVisible()
+    expect(patch).not.toHaveBeenCalled()
+    fireEvent.change(phone, { target: { value: '89000000000' } })
+    fireEvent.blur(phone)
+    expect(phone).toHaveValue('+7 (900) 000-00-00')
+    fireEvent.change(phone, { target: { value: '+44 20 0000 0000' } })
+    fireEvent.blur(phone)
+    expect(phone).toHaveValue('+44 20 0000 0000')
+    fireEvent.change(telegram, { target: { value: 'https://t.me/username' } })
+    fireEvent.blur(telegram)
+    expect(telegram).toHaveValue('@username')
     await user.clear(email)
     await user.click(save)
     await screen.findByRole('button', { name: item.name })
     expect(patch).toHaveBeenCalledWith(
       '/finance/sources/' + item.id,
-      expect.objectContaining({ email: null, expectedOperations: 1, name: item.name }),
+      {
+        email: null,
+        phone: '+44 20 0000 0000',
+        telegram: '@username',
+        expectedOperations: 1,
+        name: item.name,
+        expectedName: item.name,
+        expectedMerchantId: null,
+        merchantId: null,
+      },
       expect.anything()
     )
   })
@@ -362,6 +391,48 @@ describe('finance preview forms', () => {
         })
       )
     )
+  })
+
+  it('reuses the saved source and pending file on upload retry', async () => {
+    const save = vi.fn()
+    const file = new File(['receipt'], 'receipt.pdf', { type: 'application/pdf' })
+    const owner = { userId: 'owner', contextSession: 'session' }
+    vi.spyOn(apiClient, 'get').mockImplementation(async (path) =>
+      path.includes('/sources') ? { items: [], exact: false } : { items: [], next: null }
+    )
+    const editor = (operation?: Operation) => (
+      <OperationEditor
+        state={{ kind: 'income', operation }}
+        owner={owner}
+        accounts={[]}
+        trips={[]}
+        serverFiles
+        toggleFavorite={vi.fn()}
+        close={vi.fn()}
+        save={save}
+        createAttachment={() => ({ name: file.name, file, url: 'blob:receipt' })}
+      />
+    )
+    const view = renderRussian(editor())
+    fireEvent.change(screen.getByRole('textbox', { name: t.amount }), { target: { value: '100' } })
+    fireEvent.change(screen.getByLabelText(t.chooseFiles), { target: { files: [file] } })
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /Выберите источник/ }))
+    fireEvent.change(await screen.findByPlaceholderText(t.sources.search), {
+      target: { value: 'Studio' },
+    })
+    await user.click(
+      await screen.findByRole('button', { name: t.sources.create.replace('{name}', 'Studio') })
+    )
+    await user.click(screen.getByRole('button', { name: t.save }))
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    const row = save.mock.calls[0]![0]
+    expect(row.source).toEqual({ name: 'Studio' })
+    const source = { id: crypto.randomUUID(), name: 'Studio' }
+    view.rerender(editor({ ...row, files: [], source }))
+    await user.click(screen.getByRole('button', { name: t.save }))
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+    expect(save.mock.calls[1]![0]).toMatchObject({ source, files: [{ file }] })
   })
 
   it('keeps legacy income details when changing only its category', async () => {
