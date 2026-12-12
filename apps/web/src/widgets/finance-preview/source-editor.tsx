@@ -156,9 +156,9 @@ function initialValues(row?: FinanceSourceDetail): FinanceSourceCreate {
     favorite: row?.favorite ?? false,
     merchantId: row?.merchant?.id ?? null,
     contact: row?.contact ?? null,
-    phone: row?.phone ?? null,
+    phone: formatContact('phone', row?.phone ?? ''),
     email: row?.email ?? null,
-    telegram: row?.telegram ?? null,
+    telegram: formatContact('telegram', row?.telegram ?? ''),
     note: row?.note ?? null,
   }
 }

@@ -103,8 +103,8 @@ describe('finance preview forms', () => {
     const fields = {
       contact: null,
       email: 'test@example.test',
-      telegram: null,
-      phone: null,
+      telegram: 'original',
+      phone: '89000000000',
       note: null,
     }
     vi.spyOn(apiClient, 'get').mockImplementation(async (path) => {
@@ -153,6 +153,21 @@ describe('finance preview forms', () => {
       },
       expect.anything()
     )
+    await user.click(await screen.findByRole('button', { name: item.name }))
+    expect(await screen.findByLabelText(t.sources.phone)).toHaveValue('+7 (900) 000-00-00')
+    expect(screen.getByLabelText(t.sources.telegram)).toHaveValue('@original')
+    expect(screen.getByRole('button', { name: t.catalogPrototype.save })).toBeDisabled()
+    await user.type(screen.getByLabelText(t.sources.note), 'Updated')
+    await user.click(screen.getByRole('button', { name: t.catalogPrototype.save }))
+    await vi.waitFor(() => expect(patch).toHaveBeenCalledTimes(2))
+    expect(patch.mock.calls[1]?.[1]).toEqual({
+      name: item.name,
+      expectedName: item.name,
+      merchantId: null,
+      expectedMerchantId: null,
+      expectedOperations: 1,
+      note: 'Updated',
+    })
   })
 
   it('saves payees and stars independently of an unsaved category rename', async () => {
