@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import {
   financeCatalogChoiceSchema,
@@ -16,6 +16,7 @@ import { Checkbox } from '@/shared/ui/checkbox'
 import {
   Combobox,
   ComboboxContent,
+  ComboboxEmpty,
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
@@ -28,6 +29,8 @@ import { useCatalogEntries } from './catalog-resource'
 import type { Choice } from './model'
 
 export type Option = { value: string; label: string }
+
+const filterPopup = 'border-foreground/25 shadow-xl'
 
 export function FieldSelect({
   label,
@@ -51,11 +54,11 @@ export function FieldSelect({
       <Select items={items} value={value} onValueChange={(next) => next !== null && change(next)}>
         <SelectTrigger
           id={id}
-          className={compact ? 'h-11 w-full min-w-0 sm:h-9' : 'w-full min-w-0'}
+          className={compact ? 'h-11 w-full min-w-0 sm:h-9' : 'w-full min-w-0 max-sm:h-11'}
         >
           <span className="truncate">{items.find((item) => item.value === value)?.label}</span>
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent className={filterPopup}>
           {items.map((item) => (
             <SelectItem key={item.value} value={item.value}>
               {item.label}
@@ -79,6 +82,7 @@ export function MultiPicker({
   values: string[]
   change: (values: string[]) => void
   remote?: {
+    options: string[]
     open: (open: boolean) => void
     search: (value: string) => void
     more?: () => void
@@ -87,6 +91,12 @@ export function MultiPicker({
   }
 }) {
   const t = useTranslations('financePreview')
+  const [open, setOpen] = useState(false)
+  const searchInput = useRef<HTMLInputElement>(null)
+  function changeOpen(next: boolean) {
+    setOpen(next)
+    remote?.open(next)
+  }
   const label = title ?? t('filterCategory')
   const id = useId()
   return (
@@ -94,36 +104,74 @@ export function MultiPicker({
       <Label htmlFor={id}>{label}</Label>
       <Combobox
         multiple
-        onOpenChange={remote?.open}
+        open={open}
+        onOpenChange={changeOpen}
         onInputValueChange={remote?.search}
         filter={remote ? null : undefined}
-        items={items.map((item) => item.value)}
+        items={remote?.options ?? items.map((item) => item.value)}
         value={values}
         onValueChange={change}
         itemToStringLabel={(value) => items.find((item) => item.value === value)?.label ?? value}
       >
-        <ComboboxTrigger id={id} className="w-full min-w-0">
+        <ComboboxTrigger
+          id={id}
+          className="w-full min-w-0 aria-expanded:border-selection max-sm:h-11"
+        >
           {values.length ? t('selected', { count: values.length }) : t('all')}
         </ComboboxTrigger>
-        <ComboboxContent aria-label={label}>
-          <ComboboxInput aria-label={t('search')} placeholder={t('search')} />
-          <ComboboxList className="max-h-48 overflow-y-auto">
+        <ComboboxContent
+          aria-label={label}
+          className={cn(filterPopup, 'gap-0 overflow-y-auto p-0')}
+        >
+          <div className="shrink-0 border-b bg-muted/50 p-3">
+            <ComboboxInput ref={searchInput} aria-label={t('search')} placeholder={t('search')} />
+          </div>
+          <ComboboxEmpty className="text-sm text-muted-foreground not-empty:p-3">
+            {!remote?.busy && !remote?.error ? t('noResults') : null}
+          </ComboboxEmpty>
+          <ComboboxList className="max-h-56 min-h-0 overflow-y-auto not-empty:p-1.5">
             {(value: string) => (
-              <ComboboxItem key={value} value={value}>
-                {items.find((item) => item.value === value)?.label ?? value}
+              <ComboboxItem
+                key={value}
+                value={value}
+                className="my-0.5 min-h-9 rounded-md px-3 pe-8 max-sm:min-h-11 data-selected:bg-selection/15 data-selected:font-medium data-selected:data-highlighted:bg-selection/25"
+              >
+                <span className="truncate">
+                  {items.find((item) => item.value === value)?.label ?? value}
+                </span>
               </ComboboxItem>
             )}
           </ComboboxList>
-          {remote?.busy && <p role="status">{t('tags.loading')}</p>}
+          {remote?.busy && (
+            <p role="status" className="px-3 py-2 text-sm text-muted-foreground">
+              {t('tags.loading')}
+            </p>
+          )}
           {remote && <ApiErrorAlert error={remote.error} />}
           {remote?.more && (
             <Button variant="outline" disabled={remote.busy} onClick={remote.more}>
               {t('loadMoreJournal')}
             </Button>
           )}
-          <Button variant="outline" onClick={() => change([])}>
-            {t('clear')}
-          </Button>
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t bg-muted/50 p-2">
+            {values.length > 0 && (
+              <Button
+                type="button"
+                className="me-auto max-sm:h-11"
+                variant="ghost"
+                onClick={() => {
+                  change([])
+                  searchInput.current?.focus()
+                }}
+              >
+                {t('clear')}
+              </Button>
+            )}
+            <Button type="button" className="max-sm:h-11" onClick={() => changeOpen(false)}>
+              {t('finishSelection')}
+              {values.length > 0 && <span className="tabular-nums">({values.length})</span>}
+            </Button>
+          </div>
         </ComboboxContent>
       </Combobox>
       {values.length > 0 && (
@@ -152,6 +200,7 @@ export function resolveCatalogChoice(
 }
 
 export function ChoicePicker({
+  payee = false,
   label,
   items,
   choice,
@@ -166,6 +215,7 @@ export function ChoicePicker({
   openCatalog,
   serverSearch,
 }: {
+  payee?: boolean
   label: string
   items: string[]
   choice?: Choice
@@ -256,13 +306,14 @@ export function ChoicePicker({
       >
         <ComboboxInput
           id={id}
-          placeholder={t('catalogInputPlaceholder')}
+          placeholder={t(payee ? 'payeePlaceholder' : 'catalogInputPlaceholder')}
           maxLength={financeCatalogChoiceSchema.shape.value.maxLength ?? undefined}
           aria-describedby={hint ? id + '-hint' : undefined}
         />
         <ChoicePopup
           label={label}
-          emptyCategory={Boolean(preferred && !search && matches.length === 0)}
+          catalogLabel={t(payee ? 'editPayees' : 'openCatalog')}
+          emptyCategory={Boolean(payee && preferred && !search && matches.length === 0)}
           canClear={optional && Boolean(choice?.value)}
           openCatalog={
             openCatalog
@@ -352,6 +403,7 @@ export function ChoicePicker({
 
 function ChoicePopup({
   label,
+  catalogLabel,
   emptyCategory,
   canClear,
   openCatalog,
@@ -365,6 +417,7 @@ function ChoicePopup({
   loadingPage,
 }: {
   label: string
+  catalogLabel: string
   feedback?: React.ReactNode
   nextPage?: () => void
   loadingPage?: boolean
@@ -434,7 +487,7 @@ function ChoicePopup({
       {openCatalog && (
         <Button type="button" variant="outline" className="max-sm:min-h-11" onClick={openCatalog}>
           <PencilIcon aria-hidden="true" />
-          {t('openCatalog')}
+          {catalogLabel}
         </Button>
       )}
     </ComboboxContent>

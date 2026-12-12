@@ -162,6 +162,7 @@ model User {
   @@index([email(ops: raw("gin_trgm_ops"))], type: Gin)
   financeOperations FinanceOperation[]
   financeTags FinanceTag[]
+  financeSources FinanceSource[]
   financeOperationReceipts FinanceOperationReceipt[]
   financeAccounts FinanceAccount[]
   financeAccountGroups FinanceAccountGroup[]

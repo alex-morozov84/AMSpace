@@ -81,6 +81,12 @@ export class FinanceOperationsController {
     description:
       'Include assigned tags in operation rows. Omit for clients using the original response schema.',
   })
+  @ApiQuery({
+    name: 'includeSource',
+    enum: ['true'],
+    required: false,
+    description: 'Include income source id and name only.',
+  })
   @ApiQuery({ name: 'before', schema: { type: 'string', format: 'date-time' }, required: false })
   @ApiQuery({ name: 'beforeId', schema: { type: 'string', format: 'uuid' }, required: false })
   @SchemaResponse({ type: OperationListDto, status: 200 })
@@ -132,11 +138,12 @@ export class FinanceOperationsController {
   @ApiOperation({
     summary: 'Create a finance operation with a client-generated identifier',
     description:
-      'Unavailable tag IDs are skipped. The response includes assigned tags when the request supplies tags or includeTags=true. An identical retry returns the saved operation.',
+      'For income, source accepts an existing id or a new name. Omit to preserve or send null to clear. Set includeSource=true for the source id and name. Unavailable tag IDs are skipped. The response includes assigned tags when the request supplies tags or includeTags=true. An identical retry returns the saved operation.',
   })
   @ApiResponse({
     status: 409,
-    description: 'Identifier used with different operation data, or trip linked to income',
+    description:
+      'Source conflict, identifier used with different operation data, or trip linked to income',
   })
   @ApiResponse({ status: 404, description: 'Operation already deleted or trip unavailable' })
   @ApiQuerySchema(OperationRepresentationDto.schema)
@@ -146,7 +153,12 @@ export class FinanceOperationsController {
     @Query({ schema: OperationRepresentationDto.schema }) query: OperationRepresentationDto,
     @Body({ schema: CreateOperationDto.schema }) body: CreateOperationDto
   ): Promise<OperationDto> {
-    return this.operations.create(ownerId, body, query.includeTags === 'true')
+    return this.operations.create(
+      ownerId,
+      body,
+      query.includeTags === 'true',
+      query.includeSource === 'true'
+    )
   }
 
   @Patch(':id')
@@ -155,10 +167,10 @@ export class FinanceOperationsController {
   @ApiOperation({
     summary: 'Update the current account’s finance operation',
     description:
-      'Omit tags to preserve existing assignments. Set includeTags=true to return assigned tags independently of the update. Send an empty array to clear assignments. Unavailable tag IDs are skipped.',
+      'Omit tags to preserve existing assignments. Set includeTags=true to return assigned tags independently of the update. Send an empty array to clear assignments. For income, source accepts an existing id or a new name. Omit to preserve or send null to clear. Set includeSource=true for the source id and name. Unavailable tag IDs are skipped.',
   })
   @ApiResponse({ status: 404, description: 'Finance operation unavailable or trip unavailable' })
-  @ApiResponse({ status: 409, description: 'Trip linked to income' })
+  @ApiResponse({ status: 409, description: 'Source conflict or trip linked to income' })
   @ApiQuerySchema(OperationRepresentationDto.schema)
   @SchemaResponse({ type: OperationDto, status: 200 })
   update(
@@ -167,7 +179,13 @@ export class FinanceOperationsController {
     @Query({ schema: OperationRepresentationDto.schema }) query: OperationRepresentationDto,
     @Body({ schema: UpdateOperationDto.schema }) body: UpdateOperationDto
   ): Promise<OperationDto> {
-    return this.operations.update(ownerId, params.id, body, query.includeTags === 'true')
+    return this.operations.update(
+      ownerId,
+      params.id,
+      body,
+      query.includeTags === 'true',
+      query.includeSource === 'true'
+    )
   }
 
   @Delete(':id')

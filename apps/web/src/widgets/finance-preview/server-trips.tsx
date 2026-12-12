@@ -30,10 +30,11 @@ import { TripsPanel } from './trips'
 const path = '/finance/trips'
 export const tripsKey = (owner: QueryOwner) => [...financeKey(owner), 'trips'] as const
 
-export function useServerTrips(owner: QueryOwner) {
+export function useServerTrips(owner: QueryOwner, enabled: boolean) {
   const client = useQueryClient()
   const key = tripsKey(owner)
   const query = useQuery({
+    enabled,
     queryKey: key,
     queryFn: async ({ signal }) =>
       financeTripListSchema.parse(

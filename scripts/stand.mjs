@@ -51,7 +51,7 @@ if (args.includes('--mobile-ip') && (!mobileIp || !['preview', 'recover'].includ
 if (args.includes('--mobile-ip')) assertMobileInterface(mobileIp)
 if (mobileNames && !['user', ...financeProfiles].includes(previewProfile))
   throw new Error(
-    'Phone access requires --profile user, amspace-t004 or amspace-t004-pilot. Use a separate local preview for panels.'
+    'Phone access requires --profile user, amspace-t004, amspace-t004-pilot or amspace-finance-samples. Use a separate local preview for panels.'
   )
 if (mobileIp && process.platform !== 'darwin')
   throw new Error('Managed Wi-Fi access requires macOS')

@@ -3,91 +3,69 @@ import { useTranslations } from 'next-intl'
 import { Card } from '@/shared/ui/card'
 import { DataTableSurface } from '@/shared/ui/data-table-surface'
 import { Skeleton } from '@/shared/ui/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/ui/table'
-import { Tabs, TabsContent } from '@/shared/ui/tabs'
 
 import { BalanceSkeleton } from './balance-loading'
-import { JournalToolbar } from './journal-toolbar'
-import { FinanceNavigation } from './navigation'
-import { defaultReportFilters, ReportControls } from './report-controls'
-import { currentJournalFilters } from './server-filters'
+import { CatalogSkeleton } from './catalog-loading'
+import type { Filters } from './filters'
+import { journalCard, OperationsLayout } from './operations-layout'
+import { barGroup, monthKeys, monthSlot, ReportLegend, useReportSeries } from './report-chart'
 import { TripListHeader } from './trip-list-header'
 import { useFinancePanel } from './use-finance-panel'
 
 export const journalSurface =
   'max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0 max-sm:shadow-none'
 
-export const journalCard =
-  'gap-4 p-4 sm:gap-6 sm:p-6 max-sm:has-[>[data-journal-surface]:last-child]:overflow-clip max-sm:has-[>[data-journal-surface]:last-child]:pb-0 max-sm:[&>[data-journal-surface]:last-child]:border-b-0'
-
 const rows = [0, 1, 2]
 
-export function JournalColumnHeadings() {
+const skeletonRow =
+  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-2 md:grid-cols-[1fr_2.4fr_1.6fr_1.4fr_1.5fr_2rem] lg:ps-5 lg:pe-4'
+
+export function JournalSkeleton({
+  inset,
+  count = rows.length,
+}: {
+  inset?: boolean
+  count?: number
+}) {
   const t = useTranslations('financePreview')
-
-  return (
-    <TableHeader>
-      <TableRow>
-        <TableHead className="hidden md:table-cell">{t('date')}</TableHead>
-        <TableHead>{t('operation')}</TableHead>
-        <TableHead className="hidden md:table-cell">{t('category')}</TableHead>
-        <TableHead className="hidden md:table-cell">{t('files')}</TableHead>
-        <TableHead className="text-end">{t('sum')}</TableHead>
-        <TableHead className="hidden w-12 md:table-cell">
-          <span className="sr-only">{t('editOperation')}</span>
-        </TableHead>
-      </TableRow>
-    </TableHeader>
-  )
-}
-
-export function JournalSkeleton({ inset }: { inset?: boolean }) {
   return (
     <DataTableSurface
       aria-hidden="true"
       data-journal-surface={inset ? undefined : true}
       className={inset ? undefined : journalSurface}
     >
-      <Table>
-        <JournalColumnHeadings />
-        <TableBody>
-          {rows.map((row) => (
-            <TableRow key={row}>
-              <TableCell className="hidden md:table-cell">
-                <div className="space-y-1">
-                  <Skeleton className="h-4 w-16" />
-                  <Skeleton className="h-3 w-9" />
-                </div>
-              </TableCell>
-              <TableCell className="min-w-0">
-                <div className="space-y-1 px-1">
-                  <Skeleton className="h-3 w-20 md:hidden" />
-                  <Skeleton className="h-4 w-28 max-w-full sm:w-36" />
-                  <Skeleton className="h-3 w-16 md:hidden" />
-                </div>
-              </TableCell>
-              <TableCell className="hidden md:table-cell">
-                <Skeleton className="h-4 w-20" />
-              </TableCell>
-              <TableCell className="hidden md:table-cell">
-                <div className="flex items-center gap-1">
-                  <Skeleton className="h-7 w-9 rounded-lg" />
-                  <Skeleton className="h-7 w-9 rounded-lg" />
-                </div>
-              </TableCell>
-              <TableCell className="text-end">
-                <div className="inline-flex items-center gap-1">
-                  <Skeleton className="h-4 w-16" />
-                  <Skeleton className="size-4 md:hidden" />
-                </div>
-              </TableCell>
-              <TableCell className="hidden w-12 text-end md:table-cell">
-                <Skeleton className="ms-auto size-7 rounded-lg" />
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <div className="divide-y text-sm">
+        <div className={skeletonRow + ' h-10 bg-muted font-semibold'}>
+          <span className="hidden md:block">{t('date')}</span>
+          <span>{t('operation')}</span>
+          <span className="hidden md:block">{t('category')}</span>
+          <span className="hidden md:block">{t('files')}</span>
+          <span className="text-end">{t('sum')}</span>
+        </div>
+        {rows.slice(0, count).map((row) => (
+          <div className={skeletonRow + ' min-h-16 py-2 md:min-h-14'} key={row}>
+            <div className="hidden space-y-1 md:block">
+              <Skeleton className="h-4 w-16" />
+              <Skeleton className="h-3 w-9" />
+            </div>
+            <div className="space-y-1">
+              <Skeleton className="h-3 w-20 md:hidden" />
+              <Skeleton className="h-4 w-28 max-w-full sm:w-36" />
+              <Skeleton className="h-3 w-16 md:hidden" />
+            </div>
+            <Skeleton className="hidden h-4 w-20 md:block" />
+            <div className="hidden gap-1 md:flex">
+              <Skeleton className="h-7 w-9 rounded-lg" />
+              <Skeleton className="h-7 w-9 rounded-lg" />
+            </div>
+            <div className="flex items-center justify-end gap-1">
+              <Skeleton className="h-4 w-16" />
+              <Skeleton className="size-4 md:hidden" />
+            </div>
+            <Skeleton className="ms-auto hidden size-7 rounded-lg md:block" />
+          </div>
+        ))}
+      </div>
     </DataTableSurface>
   )
 }
@@ -107,42 +85,67 @@ export function MetricsSkeleton() {
   )
 }
 
+// Keep search, filters and their data hooks out of the initial finance bundle.
+function ToolbarSkeleton({ report = false }) {
+  return (
+    <div
+      aria-hidden="true"
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] gap-2 sm:flex lg:flex-1"
+    >
+      <Skeleton className="h-11 sm:h-9 sm:w-56" />
+      {!report && <Skeleton className="col-start-1 row-start-2 h-11 sm:h-9 sm:w-64" />}
+      <Skeleton
+        className={
+          report
+            ? 'col-start-2 row-start-1 size-11 sm:ms-auto sm:size-9'
+            : 'col-start-2 row-start-1 size-11 sm:ms-auto sm:size-9 lg:ms-0'
+        }
+      />
+      <Skeleton
+        className={
+          report
+            ? 'col-start-3 row-start-2 size-11 sm:size-9'
+            : 'col-start-3 row-start-1 size-11 sm:size-9'
+        }
+      />
+    </div>
+  )
+}
+
 export function FinanceLoading() {
   const [panel] = useFinancePanel()
+  const t = useTranslations('common')
 
   return (
     <div className="max-sm:-mx-2">
+      {panel !== 'reports' && panel !== 'catalogPrototype' && (
+        <span className="sr-only" role="status">
+          {t('loading')}
+        </span>
+      )}
       <section className="space-y-4 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:pb-20">
-        <Tabs value={panel} className="gap-4">
-          <FinanceNavigation panel={panel} />
-          <TabsContent value="catalogPrototype" aria-busy="true">
-            <Skeleton className="mx-auto h-64 w-full max-w-3xl" />
-          </TabsContent>
-          <TabsContent value="operations" className="space-y-4" aria-busy="true">
-            <MetricsSkeleton />
-            <Card className={journalCard}>
-              <JournalToolbar
-                rows={[]}
-                accounts={[]}
-                value={currentJournalFilters()}
-                change={() => undefined}
-              />
+        <div aria-busy="true" className="flex flex-col gap-4">
+          {panel !== 'catalogPrototype' && (
+            <Skeleton
+              aria-hidden="true"
+              className="h-11 w-full max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:h-[calc(3.75rem+env(safe-area-inset-bottom))] max-sm:rounded-none"
+            />
+          )}
+          {panel === 'catalogPrototype' && <CatalogSkeleton />}
+          {panel === 'operations' && (
+            <OperationsLayout metrics={<MetricsSkeleton />} toolbar={<ToolbarSkeleton />}>
               <JournalSkeleton />
-            </Card>
-          </TabsContent>
-          <TabsContent value="trips" aria-busy="true">
-            <TripsSkeleton />
-          </TabsContent>
-          <TabsContent value="reports" aria-busy="true">
-            <Card className="p-4 sm:p-6">
-              <ReportControls value={defaultReportFilters()} />
+            </OperationsLayout>
+          )}
+          {panel === 'trips' && <TripsSkeleton />}
+          {panel === 'reports' && (
+            <Card className={journalCard}>
+              <ToolbarSkeleton report />
               <ReportSkeleton />
             </Card>
-          </TabsContent>
-          <TabsContent value="balance" aria-busy="true">
-            <BalanceSkeleton />
-          </TabsContent>
-        </Tabs>
+          )}
+          {panel === 'balance' && <BalanceSkeleton />}
+        </div>
       </section>
     </div>
   )
@@ -170,21 +173,43 @@ export function TripsSkeleton() {
   )
 }
 
-export function ReportSkeleton() {
+export function ReportSkeleton({ filters }: { filters?: Filters }) {
+  const t = useTranslations('common')
+  const series = useReportSeries(filters?.kind ?? '')
+  const months = monthKeys(filters?.interval ?? {})
   return (
-    <div aria-hidden="true" className="flex gap-1 overflow-x-auto pb-1">
-      {Array.from({ length: 12 }, (_, month) => (
-        <div
-          key={month}
-          className="flex min-w-8 flex-1 flex-col items-center justify-end gap-1 px-1 py-1.5"
-        >
-          <div className="flex h-24 items-end">
-            <Skeleton className={month % 2 ? 'h-12 w-4' : 'h-20 w-4'} />
-          </div>
-          <Skeleton className="h-4 w-6" />
+    <>
+      <span role="status" className="sr-only">
+        {t('loading')}
+      </span>
+      <div aria-hidden="true" className="space-y-2">
+        <ReportLegend series={series} />
+        <div className="flex gap-1 overflow-x-auto pb-1">
+          {Array.from({ length: months.length || 12 }, (_, index) => (
+            <div key={index} className={'flex items-center border border-transparent ' + monthSlot}>
+              <div className={barGroup}>
+                {series.map(({ kind }, i) => (
+                  <Skeleton
+                    key={kind}
+                    className={
+                      (index + i) % 2
+                        ? 'h-12 min-w-0 max-w-6 flex-1'
+                        : 'h-20 min-w-0 max-w-6 flex-1'
+                    }
+                  />
+                ))}
+              </div>
+              <Skeleton className="h-4 w-6" />
+            </div>
+          ))}
         </div>
-      ))}
-    </div>
+      </div>
+      <div aria-hidden="true" className="space-y-2">
+        <Skeleton className="h-6 w-40" />
+        {filters?.kind ? <Skeleton className="h-7 w-48 max-w-full" /> : <MetricsSkeleton />}
+      </div>
+      <JournalSkeleton />
+    </>
   )
 }
 

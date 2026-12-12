@@ -3,10 +3,14 @@ import {
   financeCatalogSearchPageSchema,
   financeCategoryGroupsSchema,
 } from '@amcore/shared'
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { apiClient } from '@/shared/api'
-import type { QueryOwner } from '@/shared/api/query-session'
+import {
+  captureQuerySession,
+  isCurrentQuerySession,
+  type QueryOwner,
+} from '@/shared/api/query-session'
 
 import { financeKey, sessionHeaders } from './journal-api'
 
@@ -38,15 +42,34 @@ export function useCatalogEntries(
   })
 }
 
-export function useCatalogGroups(owner: QueryOwner | undefined) {
+export function useCatalogGroups(owner: QueryOwner | undefined, kind: 'expense' | 'income') {
   return useQuery({
     enabled: Boolean(owner),
-    queryKey: [...catalogKey(owner), 'groups'],
+    queryKey: [...catalogKey(owner), 'groups', kind],
     queryFn: async ({ signal }) => {
       if (!owner) throw new Error('Missing finance session')
       return financeCategoryGroupsSchema.parse(
-        await apiClient.get(path + '/groups', { signal, headers: sessionHeaders(owner) })
+        await apiClient.get(path + '/groups?kind=' + kind, {
+          signal,
+          headers: sessionHeaders(owner),
+        })
       ).items
+    },
+  })
+}
+
+export function useCatalogFavorite(owner: QueryOwner | undefined) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (change: { id: string; favorite: boolean }) => {
+      if (!owner) throw new Error('Missing finance session')
+      await apiClient.patch(path + '/entries', change, { headers: sessionHeaders(owner) })
+    },
+    onMutate: () => captureQuerySession(client),
+    onSuccess: async (_, __, session) => {
+      if (isCurrentQuerySession(client, session)) {
+        await client.invalidateQueries({ queryKey: catalogKey(owner) })
+      }
     },
   })
 }
