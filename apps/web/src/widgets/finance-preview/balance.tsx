@@ -74,7 +74,7 @@ export function BalancePanel({
         {!hasActiveAccounts && (
           <p className="text-sm text-muted-foreground">{t('noActiveAccounts')}</p>
         )}
-        <div className="grid gap-1.5 sm:grid-cols-2">
+        <div className="grid gap-1.5 sm:[&:has(>:nth-child(2))]:grid-cols-2">
           {[...sorted].reverse().map((point) => (
             <div key={point.id} className="flex items-start gap-1 rounded-lg border p-1">
               <Disclosure
@@ -125,7 +125,7 @@ export function BalancePanel({
           ))}
         </div>
       </Card>
-      <BalanceTrend points={sorted} />
+      {sorted.length > 1 && <BalanceTrend points={sorted} />}
       {comparison ?? (
         <Compare points={sorted} rows={rows} accounts={accounts} trips={trips} edit={edit} />
       )}
@@ -219,7 +219,9 @@ function BalanceTrend({ points }: { points: Point[] }) {
       </div>
       {point && (
         <>
-          <BalanceChart points={shown} active={point.id} locale={locale} select={setActive} />
+          {shown.length > 1 && (
+            <BalanceChart points={shown} active={point.id} locale={locale} select={setActive} />
+          )}
           <p className="text-sm tabular-nums">
             <strong>{money(balanceTotal(point), locale)}</strong>
             <span className="ms-2 text-muted-foreground">{momentLabel(point.at, locale)}</span>

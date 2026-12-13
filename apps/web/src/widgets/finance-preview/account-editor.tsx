@@ -36,12 +36,17 @@ const accountForm = z
 
 export function AccountEditor({
   original,
+  initialGroup,
   data,
   save,
   close,
   error,
   busy,
-}: ChangeProps & { data: AccountDirectory; original?: ManagedAccount }) {
+}: ChangeProps & {
+  data: AccountDirectory
+  original?: ManagedAccount
+  initialGroup?: string | null
+}) {
   const t = useTranslations('financePreview.directory')
   const c = useTranslations('financePreview')
   const [discard, setDiscard] = useState(false)
@@ -53,7 +58,7 @@ export function AccountEditor({
       original ?? {
         id: crypto.randomUUID(),
         name: '',
-        groupId: null,
+        groupId: initialGroup ?? null,
         accountType: 'other',
         archived: false,
         allowExpense: true,

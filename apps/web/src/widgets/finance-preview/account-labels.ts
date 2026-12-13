@@ -29,3 +29,12 @@ export function accountLabels(directory: AccountDirectory, ungrouped: string) {
     return { ...account, name: uniqueLabel(taken, [group, account.name].join(' / ')) }
   })
 }
+
+export function blocks(data: AccountDirectory, ungrouped: string) {
+  const groups: { id: string | null; name: string }[] = [...data.groups]
+  groups.splice(data.ungroupedAt, 0, { id: null, name: ungroupedName(data, ungrouped) })
+  return groups.map((group) => ({
+    ...group,
+    items: data.accounts.filter((item) => !item.archived && item.groupId === group.id),
+  }))
+}

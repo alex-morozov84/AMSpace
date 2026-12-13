@@ -145,7 +145,7 @@ export function FinanceLoading() {
             </Card>
           )}
           {panel === 'accounts' && <AccountsSkeleton />}
-          {panel === 'balance' && <BalanceSkeleton />}
+          {panel === 'balance' && <BalanceSkeleton back />}
         </div>
       </section>
     </div>

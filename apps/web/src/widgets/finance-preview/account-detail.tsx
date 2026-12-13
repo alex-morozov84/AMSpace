@@ -26,6 +26,10 @@ function AccountInfo({ item }: { item: ManagedAccount }) {
   const { principal, maturity, opened, ends } = item.details
   const days = (start: string, end: string) => (Date.parse(end) - Date.parse(start)) / 86400000
   function display(field: AccountProperty, value: string) {
+    if (field === 'principal' || field === 'maturity' || field === 'limit')
+      return money(Math.round(Number(value) * 100), locale)
+    if (field === 'rate')
+      return Number(value).toLocaleString(locale, { maximumFractionDigits: 4 }) + '%'
     if (field === 'opened' || field === 'ends') return numericDate(value, locale)
     if (value === 'daily' && field === 'basis') return t('dailyBalance')
     if (
@@ -42,14 +46,21 @@ function AccountInfo({ item }: { item: ManagedAccount }) {
   }
   const fields: AccountProperty[] = [...accountProperties[item.accountType], 'note']
   return (
-    <dl className="grid grid-cols-2 gap-3 text-sm">
+    <dl className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-3 text-sm [&_dt]:text-muted-foreground [&_dd]:text-end [&_dd]:font-medium [&_dd]:wrap-anywhere [&_dd]:tabular-nums">
       <dt>{t('type')}</dt>
       <dd>{t(item.accountType)}</dd>
       {fields.map(
         (field) =>
           item.details[field] && (
             <div className="contents" key={field}>
-              <dt>{t(field)}</dt>
+              <dt>
+                {field === 'principal' ||
+                field === 'maturity' ||
+                field === 'limit' ||
+                field === 'rate'
+                  ? t(`${field}Label`)
+                  : t(field)}
+              </dt>
               <dd className="wrap-anywhere">{display(field, item.details[field])}</dd>
             </div>
           )
@@ -157,8 +168,8 @@ export function AccountDetail({
   const c = useTranslations('financePreview')
   return (
     <Card className="min-w-0 gap-4 p-4 motion-safe:animate-in motion-safe:fade-in">
-      <div className="flex items-center justify-between gap-2">
-        <Button variant="ghost" className="min-h-11" onClick={back}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button variant="ghost" className="-ms-2 min-h-11" onClick={back}>
           <ArrowLeftIcon aria-hidden="true" />
           {c('directory.back')}
         </Button>

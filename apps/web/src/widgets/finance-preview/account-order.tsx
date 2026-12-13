@@ -1,110 +1,139 @@
-import { type PointerEvent, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import type { AccountDirectory } from '@amcore/shared'
-import { ArrowDownIcon, ArrowUpIcon, GripVerticalIcon } from 'lucide-react'
+import { DragDropProvider } from '@dnd-kit/react'
+import { isSortable, useSortable } from '@dnd-kit/react/sortable'
+import { GripVerticalIcon } from 'lucide-react'
 
+import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/button'
-import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/shared/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/shared/ui/dropdown-menu'
 
-import { ungroupedName } from './account-labels'
+import { blocks } from './account-labels'
+import { AccountSummary, latestFacts } from './account-summary'
 import { ChangeError, type ChangeProps } from './directory-change'
 
-export function blocks(data: AccountDirectory, ungrouped: string) {
-  const groups: { id: string | null; name: string }[] = [...data.groups]
-  groups.splice(data.ungroupedAt, 0, { id: null, name: ungroupedName(data, ungrouped) })
-  return groups.map((group) => ({
-    ...group,
-    items: data.accounts.filter((item) => !item.archived && item.groupId === group.id),
-  }))
-}
-
+type List = ReturnType<typeof blocks>
+const groupKey = (id: string | null) => 'group-' + (id ?? 'none')
 function move<T>(rows: T[], from: number, to: number) {
   const next = [...rows]
   next.splice(to, 0, ...next.splice(from, 1))
   return next
 }
 
-function SortList<T extends { id: string | null; name: string }>({
-  items,
+function SortRow({
+  id,
+  index,
+  name,
+  list,
+  count,
+  busy,
   change,
+  children,
+  body,
 }: {
-  items: T[]
-  change: (next: T[]) => void
+  id: string
+  index: number
+  name: string
+  list: string
+  count: number
+  busy: boolean
+  change: (to: number) => void
+  children: ReactNode
+  body?: ReactNode
 }) {
   const t = useTranslations('financePreview.directory')
-  const [target, setTarget] = useState<number>()
-  function destination(event: PointerEvent<HTMLButtonElement>) {
-    const list = event.currentTarget.closest('ol')
-    if (!list) return
-    const index = Array.from(list.children).findIndex((child) => {
-      const rect = child.getBoundingClientRect()
-      return event.clientY >= rect.top && event.clientY <= rect.bottom
-    })
-    if (index >= 0) return index
-  }
+  const { ref, handleRef, isDragSource } = useSortable({
+    id,
+    index,
+    group: list,
+    type: list,
+    accept: list,
+    disabled: busy || count < 2,
+    // Use the layout position, not the animated card crossing the pointer.
+    collisionDetector:
+      list !== 'groups'
+        ? undefined
+        : ({ droppable, dragOperation }) => {
+            const el = 'element' in droppable ? droppable.element : undefined
+            if (!(el instanceof HTMLElement) || !(el.offsetParent instanceof HTMLElement))
+              return null
+            const top = el.offsetParent.getBoundingClientRect().top + el.offsetTop
+            const y = dragOperation.position.current.y
+            if (y < top || y > top + el.offsetHeight) return null
+            return { id: droppable.id, priority: 1, type: 2, value: 1 }
+          },
+  })
+  const group = list === 'groups'
   return (
-    <ol className="divide-y">
-      {items.map((item, index) => (
-        <li
-          key={item.id ?? 'none'}
-          className={target === index ? 'flex items-center bg-muted' : 'flex items-center'}
-        >
+    <div
+      ref={ref}
+      className={cn(
+        'bg-card',
+        group && 'overflow-hidden rounded-xl border shadow-sm',
+        isDragSource && 'rounded-xl shadow-lg ring-2 ring-selection'
+      )}
+    >
+      <div
+        className={cn(
+          'flex items-center pe-3 sm:pe-5',
+          group ? 'min-h-12 bg-muted font-semibold' : 'min-h-16'
+        )}
+      >
+        {count > 1 ? (
           <Button
-            className="size-11 touch-none cursor-grab"
-            size="icon"
-            type="button"
+            ref={handleRef}
+            disabled={busy}
             variant="ghost"
-            aria-label={t('sort') + ' / ' + item.name}
-            onPointerDown={(event) => {
-              event.currentTarget.setPointerCapture(event.pointerId)
-              setTarget(index)
-            }}
-            onPointerMove={(event) => {
-              if (event.currentTarget.hasPointerCapture(event.pointerId))
-                setTarget(destination(event))
-            }}
-            onPointerUp={(event) => {
-              const to = destination(event)
-              setTarget(undefined)
-              if (to !== undefined && to !== index) change(move(items, index, to))
-            }}
-            onPointerCancel={() => setTarget(undefined)}
-            onKeyDown={(event) => {
-              const to = index + (event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0)
-              if (to !== index && items[to]) {
-                event.preventDefault()
-                change(move(items, index, to))
-              }
-            }}
+            size="icon"
+            className="size-11 touch-none cursor-grab text-muted-foreground active:cursor-grabbing"
+            aria-label={t('move', { name })}
           >
-            <GripVerticalIcon aria-hidden="true" />
+            <GripVerticalIcon aria-hidden="true" className="size-5" />
           </Button>
-          <span className="min-w-0 flex-1 text-sm break-words">{item.name}</span>
-          {([-1, 1] as const).map((offset) => (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-11"
-              key={offset}
-              type="button"
-              disabled={!items[index + offset]}
-              aria-label={t(offset === 1 ? 'down' : 'up') + ' / ' + item.name}
-              onClick={() => change(move(items, index, index + offset))}
+        ) : (
+          <span className="w-11 shrink-0" />
+        )}
+        {count > 1 ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  className="h-auto min-h-11 min-w-0 flex-1 justify-start gap-3 px-0 text-start whitespace-normal"
+                  disabled={busy}
+                />
+              }
             >
-              {offset === 1 ? (
-                <ArrowDownIcon aria-hidden="true" />
-              ) : (
-                <ArrowUpIcon aria-hidden="true" />
-              )}
-            </Button>
-          ))}
-        </li>
-      ))}
-    </ol>
+              {children}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              {Array.from({ length: count }, (_, position) => (
+                <DropdownMenuItem
+                  key={position}
+                  disabled={position === index}
+                  onClick={() => change(position)}
+                >
+                  {t('position', { position: position + 1 })}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          <div className="flex min-w-0 flex-1 items-center gap-3 text-sm">{children}</div>
+        )}
+      </div>
+      {body}
+    </div>
   )
 }
 
-export function AccountOrder({
+export default function AccountOrder({
   data,
   save,
   close,
@@ -112,50 +141,88 @@ export function AccountOrder({
   error,
 }: ChangeProps & { data: AccountDirectory }) {
   const t = useTranslations('financePreview')
-  const initial = blocks(data, t('noAccountGroup'))
-  const [rows, setRows] = useState(initial)
+  const all = blocks(data, t('noAccountGroup'))
+  const initial = all.filter((group) => group.id || group.items.length)
+  const [rows, setRows] = useState<List>(initial)
+  const facts = latestFacts(data)
+  const groups = rows.map((row) => row.id)
+  if (!groups.includes(null)) groups.splice(data.ungroupedAt, 0, null)
+  function change(list: string, from: number, to: number) {
+    if (busy || from === to || to < 0) return
+    setRows(
+      list === 'groups'
+        ? move(rows, from, to)
+        : rows.map((row) =>
+            groupKey(row.id) === list ? { ...row, items: move(row.items, from, to) } : row
+          )
+    )
+  }
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !busy) close()
-      }}
-    >
-      <DialogContent closeLabel={t('close')} className="flex max-h-[calc(100dvh-2rem)] flex-col">
-        <DialogTitle>{t('directory.sort')}</DialogTitle>
-        <p className="text-sm text-muted-foreground">{t('directory.sortHint')}</p>
-        <fieldset disabled={busy} className="min-h-0 min-w-0 space-y-4 overflow-y-auto p-1">
-          {rows.length > 1 && <SortList items={rows} change={setRows} />}
-          {rows.map(
-            (row, index) =>
-              row.items.length > 1 && (
-                <div key={row.id ?? 'none'}>
-                  <h3 className="font-semibold break-words">{row.name}</h3>
-                  <SortList
-                    items={row.items}
-                    change={(items) =>
-                      setRows(rows.map((other, i) => (i === index ? { ...row, items } : other)))
-                    }
-                  />
-                </div>
-              )
-          )}
-        </fieldset>
-        <ChangeError error={error} />
-        <DialogFooter>
+    <div className="grid gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-semibold">
+          <span className="sm:hidden">{t('directory.shortOrder')}</span>
+          <span className="max-sm:hidden">{t('directory.sort')}</span>
+        </h2>
+        <div className="flex gap-2">
+          <Button className="min-h-11" variant="outline" disabled={busy} onClick={close}>
+            {t('cancel')}
+          </Button>
           <Button
+            className="min-h-11"
             disabled={busy || JSON.stringify(initial) === JSON.stringify(rows)}
             onClick={() =>
-              save({
-                groups: rows.map((row) => row.id),
-                accounts: rows.flatMap((row) => row.items.map((item) => item.id)),
-              })
+              save({ groups, accounts: rows.flatMap((row) => row.items.map((item) => item.id)) })
             }
           >
             {t('save')}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </div>
+      </div>
+      <p className="text-sm text-muted-foreground">{t('directory.sortHint')}</p>
+      <ChangeError error={error} />
+      <div className="relative grid gap-4">
+        <DragDropProvider
+          onDragEnd={({ operation, canceled }) => {
+            const { source } = operation
+            if (!canceled && isSortable(source) && source.group === source.initialGroup)
+              change(String(source.group), source.initialIndex, source.index)
+          }}
+        >
+          {rows.map(({ id, name, items }, index) => (
+            <SortRow
+              key={groupKey(id)}
+              id={groupKey(id)}
+              list="groups"
+              count={rows.length}
+              index={index}
+              name={name}
+              busy={busy}
+              change={(to) => change('groups', index, to)}
+              body={
+                <div className="divide-y border-t empty:hidden">
+                  {items.map((item, i) => (
+                    <SortRow
+                      key={item.id}
+                      id={item.id}
+                      list={groupKey(id)}
+                      count={items.length}
+                      index={i}
+                      name={item.name}
+                      busy={busy}
+                      change={(to) => change(groupKey(id), i, to)}
+                    >
+                      <AccountSummary compact item={item} fact={facts.get(item.id)} />
+                    </SortRow>
+                  ))}
+                </div>
+              }
+            >
+              <span className="font-semibold wrap-anywhere">{name}</span>
+            </SortRow>
+          ))}
+        </DragDropProvider>
+      </div>
+    </div>
   )
 }

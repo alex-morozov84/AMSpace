@@ -1,5 +1,6 @@
 import { useTranslations } from 'next-intl'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeftIcon } from 'lucide-react'
 
 import { ClientErrorCode, ClientStateError } from '@/shared/api/error-codes'
 import {
@@ -55,7 +56,7 @@ export function ServerBalance({
         </Button>
       </div>
     )
-  if (!query.data) return <BalanceSkeleton />
+  if (!query.data) return <BalanceSkeleton back />
 
   const accounts = accountLabels(query.data, t('noAccountGroup'))
   const groups = [...query.data.groups]
@@ -78,8 +79,13 @@ export function ServerBalance({
 
   return (
     <>
-      <Button variant="outline" onClick={() => navigateFinancePanel('accounts')}>
-        {t('accounts')}
+      <Button
+        variant="ghost"
+        className="-ms-3 mb-2 min-h-11"
+        onClick={() => navigateFinancePanel('accounts')}
+      >
+        <ArrowLeftIcon aria-hidden="true" />
+        {t('directory.back')}
       </Button>
       <BalancePanel
         points={points}

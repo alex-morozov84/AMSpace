@@ -45,7 +45,15 @@ export function groupFact(items: ManagedAccount[], facts: Map<string, Fact>) {
   return items.reduce((total, item) => total + facts.get(item.id)!.amount, BigInt(0))
 }
 
-export function AccountSummary({ item, fact }: { item: ManagedAccount; fact?: Fact }) {
+export function AccountSummary({
+  item,
+  fact,
+  compact,
+}: {
+  item: ManagedAccount
+  fact?: Fact
+  compact?: boolean
+}) {
   const t = useTranslations('financePreview.directory')
   const locale = useLocale()
   const Icon = icons[item.accountType]
@@ -59,18 +67,18 @@ export function AccountSummary({ item, fact }: { item: ManagedAccount; fact?: Fa
     .join(' / ')
   return (
     <>
-      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-foreground">
+      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-selection/10 text-selection dark:text-foreground">
         <Icon aria-hidden="true" className="size-5" />
       </span>
       <span className="grid min-w-0 flex-1 gap-1 text-start">
-        <span className="font-medium break-words">{item.name}</span>
+        <span className="font-medium wrap-anywhere">{item.name}</span>
         <span className="text-xs text-muted-foreground">{subtitle || t(item.accountType)}</span>
       </span>
       <span className="grid max-w-[48%] gap-1 text-end tabular-nums">
         {fact ? (
           <>
             <span className="font-semibold wrap-anywhere">{exactMoney(fact.amount, locale)}</span>
-            <span className="text-xs text-muted-foreground">
+            <span className={compact ? 'sr-only' : 'text-xs text-muted-foreground'}>
               {momentLabel(moscowMinute(new Date(fact.at)), locale)}
             </span>
           </>

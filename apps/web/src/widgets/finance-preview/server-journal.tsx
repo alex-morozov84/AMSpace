@@ -367,7 +367,9 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
             />
           </TabsContent>
           <TabsContent value="accounts">
-            <Suspense fallback={panel === 'balance' ? <BalanceSkeleton /> : <AccountsSkeleton />}>
+            <Suspense
+              fallback={panel === 'balance' ? <BalanceSkeleton back /> : <AccountsSkeleton />}
+            >
               {panel === 'balance' ? (
                 <ServerBalance owner={owner} edit={(row) => open(row.kind, row)} />
               ) : (

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import type {
   AccountChange,
@@ -6,8 +6,17 @@ import type {
   FinanceAccountGroup,
   ManagedAccount,
 } from '@amcore/shared'
+import { Collapsible } from '@base-ui/react/collapsible'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDownUpIcon, FolderPlusIcon, PencilIcon, PlusIcon, ScaleIcon } from 'lucide-react'
+import {
+  ArrowDownUpIcon,
+  ChevronDownIcon,
+  ClockIcon,
+  FolderPlusIcon,
+  PencilIcon,
+  PlusIcon,
+  ScaleIcon,
+} from 'lucide-react'
 
 import { ClientErrorCode, ClientStateError } from '@/shared/api/error-codes'
 import { captureQuerySession, isCurrentQuerySession } from '@/shared/api/query-session'
@@ -27,19 +36,22 @@ import { toast } from '@/shared/ui/toast'
 
 import { type AccountActions, AccountDetail } from './account-detail'
 import { AccountEditor } from './account-editor'
-import { AccountOrder, blocks } from './account-order'
+import { blocks } from './account-labels'
 import { AccountSummary, groupFact, latestFacts } from './account-summary'
 import { AccountsSkeleton } from './balance-loading'
 import { changeAccounts, loadBalances } from './balances-api'
 import { ChangeError, GroupEditor } from './directory-change'
 import { exactMoney } from './exact-money'
-import { financeKey } from './journal-api'
+import { financeKey, moscowMinute } from './journal-api'
+import { momentLabel } from './model'
 import { navigateFinancePanel } from './use-finance-panel'
 
 import 'client-only'
 
+const AccountOrder = lazy(() => import('./account-order'))
+
 type Modal = { data: AccountDirectory } & (
-  | { kind: 'account'; item?: ManagedAccount }
+  | { kind: 'account'; item?: ManagedAccount; initialGroup?: string | null }
   | { kind: 'group'; group: FinanceAccountGroup }
   | { kind: 'order' }
   | { kind: 'archive'; item: ManagedAccount }
@@ -56,8 +68,7 @@ function useFold(key: string) {
   })
   return (id: string) => ({
     open: !closed.includes(id),
-    onToggle: (event: React.ToggleEvent<HTMLDetailsElement>) => {
-      const open = event.currentTarget.open
+    onOpenChange: (open: boolean) => {
       if (open === !closed.includes(id)) return
       const next = open ? closed.filter((value) => value !== id) : [...closed, id]
       setClosed(next)
@@ -136,11 +147,21 @@ export default function Accounts(actions: AccountActions) {
       if (modal && !mutation.isPending) mutation.mutate({ revision: modal.data.revision, change })
     },
   }
+  const current = data.accounts.filter((a) => !a.archived)
+  const common = groupFact(current, facts) !== undefined ? facts.get(current[0]!.id)?.at : undefined
+  const visible = groups.filter((group) => group.id || group.items.length)
+  const sortable = visible.length > 1 || visible.some((group) => group.items.length > 1)
+  if (modal?.kind === 'order')
+    return (
+      <Suspense fallback={<AccountsSkeleton />}>
+        <AccountOrder {...props} data={modal.data} />
+      </Suspense>
+    )
   function row(account: ManagedAccount) {
     return (
       <Button
         key={account.id}
-        className="h-auto min-h-16 w-full min-w-0 justify-start gap-3 whitespace-normal"
+        className="h-auto min-h-16 w-full min-w-0 justify-start gap-3 rounded-none px-3 py-2.5 whitespace-normal sm:px-5 focus-visible:ring-inset"
         variant={account.id === selected ? 'selection-soft' : 'ghost'}
         aria-pressed={account.id === selected}
         onClick={() => setSelected(account.id)}
@@ -156,6 +177,7 @@ export default function Accounts(actions: AccountActions) {
                 }
               : account
           }
+          compact={!!common && !account.archived}
           fact={facts.get(account.id)}
         />
       </Button>
@@ -164,94 +186,144 @@ export default function Accounts(actions: AccountActions) {
   return (
     <div className="space-y-4">
       <div
-        className={cn('flex flex-wrap items-center justify-between gap-2', item && 'max-lg:hidden')}
+        className={cn(
+          'flex flex-wrap items-center justify-between gap-1 max-[340px]:[&_button]:text-[0.8125rem]',
+          item && 'max-lg:hidden'
+        )}
       >
-        <h2 className="text-xl font-semibold">{c('accounts')}</h2>
-        <Button className="min-h-11" onClick={() => setModal({ kind: 'account', data })}>
-          <PlusIcon aria-hidden="true" />
-          {c('addAccount')}
-        </Button>
+        <div className="flex items-center gap-1 max-[340px]:gap-0">
+          <Button
+            variant="ghost"
+            className="min-h-11 max-sm:px-1.5 max-[340px]:px-1"
+            title={c('directory.reconcile')}
+            onClick={() => navigateFinancePanel('balance', true)}
+          >
+            <ScaleIcon aria-hidden="true" className="max-[380px]:hidden" />
+            <span>{c('directory.shortReconcile')}</span>
+          </Button>
+          {sortable && (
+            <Button
+              variant="ghost"
+              className="min-h-11 max-sm:px-1.5 max-[340px]:px-1"
+              aria-label={c('directory.sort')}
+              title={c('directory.sort')}
+              onClick={() => setModal({ kind: 'order', data })}
+            >
+              <ArrowDownUpIcon aria-hidden="true" className="max-[380px]:hidden" />
+              <span className="sm:hidden">{c('directory.shortOrder')}</span>
+              <span className="max-sm:hidden">{c('directory.sort')}</span>
+            </Button>
+          )}
+        </div>
+        <div className="flex gap-2 max-[380px]:gap-1">
+          <Button
+            variant="outline"
+            className="min-h-11 max-sm:px-2 max-[380px]:px-1.5"
+            title={c('addAccountGroup')}
+            onClick={() =>
+              setModal({ kind: 'group', group: { id: crypto.randomUUID(), name: '' }, data })
+            }
+          >
+            <FolderPlusIcon aria-hidden="true" />
+            <span className="sm:hidden">
+              {c('directory.shortGroup')}
+              <span className="sr-only">
+                {' / '}
+                {c('addAccountGroup')}
+              </span>
+            </span>
+            <span className="max-sm:hidden">{c('addAccountGroup')}</span>
+          </Button>
+          <Button
+            className="min-h-11 max-sm:px-2 max-[380px]:px-1.5"
+            aria-label={c('addAccount')}
+            onClick={() => setModal({ kind: 'account', data })}
+          >
+            <PlusIcon aria-hidden="true" />
+            <span className="sm:hidden">{c('directory.shortAccount')}</span>
+            <span className="max-sm:hidden">{c('addAccount')}</span>
+          </Button>
+        </div>
       </div>
       {query.isError && <ApiErrorAlert error={query.error} />}
-      <div className={cn('grid items-start gap-4', item && 'lg:grid-cols-2')}>
-        <div className={cn('grid min-w-0 gap-3', item && 'max-lg:hidden')}>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              className="min-h-11"
-              variant="outline"
-              onClick={() =>
-                setModal({ kind: 'group', group: { id: crypto.randomUUID(), name: '' }, data })
-              }
-            >
-              <FolderPlusIcon aria-hidden="true" />
-              {c('addAccountGroup')}
-            </Button>
-            {(groups.length > 1 || groups.some((group) => group.items.length > 1)) && (
-              <Button
-                className="min-h-11"
-                variant="outline"
-                onClick={() => setModal({ kind: 'order', data })}
-              >
-                <ArrowDownUpIcon aria-hidden="true" />
-                {c('directory.sort')}
-              </Button>
-            )}
-            <Button
-              className="min-h-11"
-              variant="outline"
-              onClick={() => navigateFinancePanel('balance', true)}
-            >
-              <ScaleIcon aria-hidden="true" />
-              {c('directory.reconcile')}
-            </Button>
-          </div>
+      <div className={cn('grid items-start gap-5', item && 'lg:grid-cols-2')}>
+        <div className={cn('grid min-w-0 gap-4', item && 'max-lg:hidden')}>
           {!data.accounts.length ? (
             <Card className="p-5 text-sm text-muted-foreground">{c('directory.empty')}</Card>
           ) : (
-            <p className="text-sm text-muted-foreground">{c('directory.latest')}</p>
+            facts.size > 0 && (
+              <p className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
+                <ClockIcon className="size-3.5" aria-hidden="true" />
+                {common
+                  ? c('directory.asOf', {
+                      date: momentLabel(moscowMinute(new Date(common)), locale),
+                    })
+                  : c('directory.latest')}
+              </p>
+            )
           )}
-          {groups.map((group) => {
-            if (!group.id && !group.items.length) return null
+          {visible.map((group) => {
             const total = groupFact(group.items, facts)
             const id = group.id ?? 'none'
             return (
-              <Card key={id} className="relative min-w-0 gap-0 p-3">
-                <Disclosure
-                  animated
-                  {...fold(id)}
-                  className={cn('min-w-0 [&>summary]:min-h-11', group.id && '[&>summary]:pe-12')}
-                  label={
-                    <>
-                      <span className="flex-1 font-semibold break-words text-foreground">
-                        {group.name}
+              <Card key={id} className="relative min-w-0 gap-0 overflow-hidden rounded-xl py-0">
+                <Collapsible.Root {...fold(id)}>
+                  <div className="flex items-center bg-muted px-3 sm:px-5">
+                    <Collapsible.Trigger
+                      render={
+                        <Button
+                          variant="ghost"
+                          className="group -ms-2 h-auto min-h-12 min-w-0 shrink justify-start gap-2 px-2 py-2 text-start font-semibold whitespace-normal hover:bg-foreground/5"
+                        />
+                      }
+                    >
+                      <ChevronDownIcon
+                        aria-hidden="true"
+                        className="text-muted-foreground motion-safe:transition-transform group-aria-expanded:rotate-180"
+                      />
+                      <span className="min-w-0 wrap-anywhere">{group.name}</span>
+                    </Collapsible.Trigger>
+                    {group.id && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-11 text-muted-foreground hover:bg-foreground/5"
+                        aria-label={c('directory.changeGroup') + ' / ' + group.name}
+                        onClick={() =>
+                          setModal({ kind: 'group', data, group: { id, name: group.name } })
+                        }
+                      >
+                        <PencilIcon aria-hidden="true" />
+                      </Button>
+                    )}
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-11 hover:bg-foreground/5"
+                      aria-label={c('directory.addTo', { name: group.name })}
+                      title={c('directory.addTo', { name: group.name })}
+                      onClick={() => setModal({ kind: 'account', data, initialGroup: group.id })}
+                    >
+                      <PlusIcon aria-hidden="true" />
+                    </Button>
+                    {total !== undefined && (
+                      <span className="ms-auto max-w-[45%] shrink-0 ps-1 text-end text-sm font-semibold wrap-anywhere tabular-nums">
+                        {exactMoney(total, locale)}
                       </span>
-                      {total !== undefined && (
-                        <span className="max-w-1/2 font-semibold wrap-anywhere text-foreground tabular-nums">
-                          {exactMoney(total, locale)}
-                        </span>
+                    )}
+                  </div>
+                  <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden motion-safe:transition-[height] motion-safe:duration-200 data-starting-style:h-0 data-ending-style:h-0">
+                    <div className="divide-y border-t">
+                      {group.items.length ? (
+                        group.items.map((account) => <div key={account.id}>{row(account)}</div>)
+                      ) : (
+                        <p className="p-4 text-sm text-muted-foreground">
+                          {c('directory.emptyGroup')}
+                        </p>
                       )}
-                    </>
-                  }
-                >
-                  {group.items.length ? (
-                    group.items.map(row)
-                  ) : (
-                    <p className="text-sm text-muted-foreground">{c('directory.emptyGroup')}</p>
-                  )}
-                </Disclosure>
-                {group.id && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="absolute end-3 top-3 size-11"
-                    aria-label={c('directory.changeGroup') + ' / ' + group.name}
-                    onClick={() =>
-                      setModal({ kind: 'group', data, group: { id: id, name: group.name } })
-                    }
-                  >
-                    <PencilIcon aria-hidden="true" />
-                  </Button>
-                )}
+                    </div>
+                  </Collapsible.Panel>
+                </Collapsible.Root>
               </Card>
             )
           })}
@@ -277,10 +349,15 @@ export default function Accounts(actions: AccountActions) {
         )}
       </div>
       {modal?.kind === 'account' && (
-        <AccountEditor {...props} data={modal.data} original={modal.item} />
+        <AccountEditor
+          {...props}
+          data={modal.data}
+          original={modal.item}
+          initialGroup={modal.initialGroup}
+        />
       )}
       {modal?.kind === 'group' && <GroupEditor {...props} data={modal.data} group={modal.group} />}
-      {modal?.kind === 'order' && <AccountOrder {...props} data={modal.data} />}
+
       {modal?.kind === 'archive' && (
         <Dialog
           open

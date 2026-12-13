@@ -640,11 +640,14 @@ existing open action.
 
 On the database-backed profiles, open **Accounts**. Create two groups and
 give one account in each group the same name. Check that the operation form
-distinguishes the groups. Reorder the groups, reload and verify the order.
+distinguishes the groups. Use the plus in a group and verify that the form
+preselects it. Choose **Reorder** and drag the grips directly in the list.
+Check that accounts stay within their group. Select a row to choose a position
+without dragging. Cancel once, then save an order and verify it after reload.
 Open a term deposit and verify that it is unavailable for new expenses by default.
 Use only fictional names and last four digits. Do not enter full payment credentials.
 
-To check reconciliation, choose **Overall reconciliation** in **Accounts**.
+To check reconciliation, choose **Reconcile** in **Accounts**.
 Record two snapshots with different times. Record one expense between those times.
 Select both snapshots and expand the operations. Check the balance change
 against income minus expenses. The initial moment is excluded. The final
