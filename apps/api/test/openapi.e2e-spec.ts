@@ -255,6 +255,8 @@ const EXPECTED: Record<string, Expected> = {
   'post /organizations/{orgId}/portal/invitations': { status: '202', kind: 'json' },
   'patch /organizations/{orgId}/portal/members/{userId}': { status: '204', kind: 'none' },
   'get /finance/balances/comparison': { status: '200', kind: 'json' },
+  'get /finance/balances/directory': { status: '200', kind: 'json' },
+  'put /finance/balances/directory': { status: '200', kind: 'json' },
   'get /finance/balances': { status: '200', kind: 'json' },
   'put /finance/balances/account': { status: '200', kind: 'json' },
   'put /finance/balances/group': { status: '200', kind: 'json' },

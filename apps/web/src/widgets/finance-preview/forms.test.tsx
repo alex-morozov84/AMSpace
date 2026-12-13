@@ -10,6 +10,7 @@ import { currentUserKey } from '@/shared/api/query-session'
 
 import ru from '../../../messages/ru.json'
 
+import { AccountEditor } from './account-editor'
 import { AccountsEditor, SnapshotEditor } from './balance-editor'
 import { CatalogPrototype } from './catalog-prototype'
 import { OperationEditor } from './editor'
@@ -459,6 +460,7 @@ describe('finance preview forms', () => {
       at: '2025-08-13T10:00',
       instant: '2025-08-13T07:00:00.000Z',
       category: { value: 'Проект Север' },
+      account: 'cash',
       merchant: { value: 'Legacy' },
       description: 'Работа',
       note: 'Смета',
@@ -467,6 +469,7 @@ describe('finance preview forms', () => {
     renderRussian(
       <OperationEditor
         state={{ kind: 'income', operation: old }}
+        directoryMissing
         accounts={[]}
         trips={[]}
         catalogs={{ expense: [], income: ['Фриланс'], merchant: [] }}
@@ -653,6 +656,68 @@ describe('finance preview forms', () => {
     fireEvent.click(add)
     expect(await screen.findByText(t.requiredName)).toBeVisible()
     expect(name).toHaveAccessibleDescription(t.requiredName)
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('protects a preselected account that becomes unavailable instead of silently detaching it', () => {
+    const save = vi.fn()
+    renderRussian(
+      <OperationEditor
+        state={{ kind: 'expense', account: 'cash' }}
+        accounts={[]}
+        trips={[]}
+        catalogs={{ expense: [], income: [], merchant: [] }}
+        favorites={{ expense: [], income: [], merchant: [] }}
+        toggleFavorite={vi.fn()}
+        close={vi.fn()}
+        save={save}
+        createAttachment={vi.fn()}
+        discardAttachment={vi.fn()}
+      />
+    )
+    expect(screen.getByText(t.directory.unavailable)).toBeVisible()
+    const submit = screen.getByRole('button', { name: t.save })
+    expect(submit).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: t.noAccount }))
+    expect(submit).toBeEnabled()
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('keeps new account settings intact and disables an unchanged or reverted edit', () => {
+    const original = {
+      id: crypto.randomUUID(),
+      groupId: null,
+      name: 'Cash',
+      archived: false,
+      accountType: 'cash' as const,
+      allowExpense: true,
+      allowIncome: true,
+      details: { note: 'Home' },
+    }
+    const save = vi.fn()
+    renderRussian(
+      <AccountEditor
+        original={original}
+        data={{
+          accounts: [original],
+          groups: [],
+          snapshots: [],
+          ungroupedAt: 0,
+          revision: '0'.repeat(64),
+        }}
+        save={save}
+        error={null}
+        busy={false}
+        close={vi.fn()}
+      />
+    )
+    const submit = screen.getByRole('button', { name: t.save })
+    expect(submit).toBeDisabled()
+    const name = screen.getByRole('textbox', { name: t.name })
+    fireEvent.change(name, { target: { value: 'Wallet' } })
+    expect(submit).toBeEnabled()
+    fireEvent.change(name, { target: { value: ' Cash ' } })
+    expect(submit).toBeDisabled()
     expect(save).not.toHaveBeenCalled()
   })
 

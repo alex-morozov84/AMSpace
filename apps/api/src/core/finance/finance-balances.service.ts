@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common'
 
 import type {
+  AccountChange,
+  AccountDirectory,
   FinanceAccount,
   FinanceAccountGroup,
   FinanceBalances,
@@ -10,6 +12,8 @@ import type {
 import { ConflictException, NotFoundException } from '../../common/exceptions/index.js'
 import { Prisma } from '../../generated/prisma/client.js'
 
+import { lockFinanceCatalog } from './finance-catalog-rename.js'
+import { changeDirectory, readDirectory } from './finance-directory.js'
 import { FinanceSessionService } from './finance-session.service.js'
 
 @Injectable()
@@ -28,37 +32,29 @@ export class FinanceBalancesService {
         orderBy: { nameKey: 'asc' },
         select: { id: true, name: true },
       })
-      const snapshots = await db.financeSnapshot.findMany({
-        where: { ownerId },
-        orderBy: { capturedAt: 'asc' },
-        select: {
-          id: true,
-          capturedAt: true,
-          note: true,
-          balances: {
-            orderBy: { accountId: 'asc' },
-            select: { accountId: true, amountMinor: true, groupId: true },
-          },
-        },
-      })
-      return {
-        accounts,
-        groups,
-        snapshots: snapshots.map((row) => ({
-          ...row,
-          capturedAt: row.capturedAt.toISOString(),
-          balances: row.balances.map((balance) => ({
-            ...balance,
-            amountMinor: Number(balance.amountMinor),
-          })),
-        })),
-      }
+      return { accounts, groups, snapshots: await readSnapshots(db, ownerId) }
     })
+  }
+
+  async directory(ownerId: string, command?: AccountChange): Promise<AccountDirectory> {
+    try {
+      return await this.session.forOwner(ownerId, async (db) => {
+        await lockFinanceCatalog(db, ownerId)
+        if (command) await changeDirectory(db, ownerId, command)
+        return {
+          ...(await readDirectory(db, ownerId)),
+          snapshots: await readSnapshots(db, ownerId),
+        }
+      })
+    } catch (error) {
+      return this.conflict(error, 'Account or group name already in use')
+    }
   }
 
   async saveAccount(ownerId: string, account: FinanceAccount): Promise<FinanceAccount> {
     try {
       return await this.session.forOwner(ownerId, async (db) => {
+        await lockFinanceCatalog(db, ownerId)
         const { id, ...fields } = account
         if (
           fields.groupId &&
@@ -83,7 +79,8 @@ export class FinanceBalancesService {
 
   async saveGroup(ownerId: string, group: FinanceAccountGroup): Promise<FinanceAccountGroup> {
     try {
-      return await this.session.forOwner(ownerId, (db) => {
+      return await this.session.forOwner(ownerId, async (db) => {
+        await lockFinanceCatalog(db, ownerId)
         const { id, name } = group
         const data = { name, nameKey: name.normalize('NFKC').toLowerCase() }
         return db.financeAccountGroup.upsert({
@@ -146,4 +143,31 @@ export class FinanceBalancesService {
     }
     throw error
   }
+}
+
+async function readSnapshots(
+  db: Prisma.TransactionClient,
+  ownerId: string
+): Promise<FinanceSnapshot[]> {
+  const snapshots = await db.financeSnapshot.findMany({
+    where: { ownerId },
+    orderBy: { capturedAt: 'asc' },
+    select: {
+      id: true,
+      capturedAt: true,
+      note: true,
+      balances: {
+        orderBy: { accountId: 'asc' },
+        select: { accountId: true, amountMinor: true, groupId: true },
+      },
+    },
+  })
+  return snapshots.map((row) => ({
+    ...row,
+    capturedAt: row.capturedAt.toISOString(),
+    balances: row.balances.map((balance) => ({
+      ...balance,
+      amountMinor: Number(balance.amountMinor),
+    })),
+  }))
 }

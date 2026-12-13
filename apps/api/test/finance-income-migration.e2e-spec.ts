@@ -6,6 +6,7 @@ import { PrismaPg } from '@prisma/adapter-pg'
 import { PostgreSqlContainer } from '@testcontainers/postgresql'
 import { Client } from 'pg'
 
+import { FinanceBalancesService } from '../src/core/finance/finance-balances.service'
 import { FinanceCatalogManagementService } from '../src/core/finance/finance-catalog-management.service'
 import { FinanceOperationsService } from '../src/core/finance/finance-operations.service'
 import { FinanceReportsService } from '../src/core/finance/finance-reports.service'
@@ -304,6 +305,50 @@ it('upgrades mixed history without rewriting it and restricts income groups to t
     expect(
       (await operations.update('a', saved.id, { ...fields, source: null }, false, true)).source
     ).toBeUndefined()
+    const balances = new FinanceBalancesService(session)
+    await balances.saveSnapshot('a', {
+      id: randomUUID(),
+      capturedAt: original.occurredAt,
+      note: null,
+      balances: [{ accountId, amountMinor: -100 }],
+    })
+    const history = await balances.list('a')
+    await db.query(sql('20261213130000_finance_accounts'))
+    expect(await balances.list('a')).toEqual(history)
+    const directory = await balances.directory('a')
+    const legacy = directory.accounts[0]!
+    expect(legacy).toMatchObject({
+      id: accountId,
+      accountType: 'other',
+      allowExpense: true,
+      allowIncome: true,
+    })
+    const group = { id: randomUUID(), name: 'Home' }
+    const grouped = await balances.directory('a', {
+      revision: directory.revision,
+      change: { group },
+    })
+    const copy = { ...legacy, id: randomUUID(), name: 'CASH' }
+    await expect(
+      balances.directory('a', { revision: grouped.revision, change: { account: copy } })
+    ).rejects.toMatchObject({ status: 409 })
+    const added = await balances.directory('a', {
+      revision: grouped.revision,
+      change: { account: { ...copy, groupId: group.id } },
+    })
+    await expect(
+      balances.directory('a', { revision: grouped.revision, change: { account: legacy } })
+    ).rejects.toMatchObject({ status: 409 })
+    const sorted = await balances.directory('a', {
+      revision: added.revision,
+      change: { groups: [null, group.id], accounts: [legacy.id, copy.id] },
+    })
+    expect(sorted.accounts.map((item) => item.id)).toEqual([legacy.id, copy.id])
+    expect(sorted.snapshots).toEqual(history.snapshots)
+    expect((await balances.directory('b')).accounts).toEqual([])
+    expect(
+      await prisma.financeOperation.count({ where: { ownerId: 'a', accountId } })
+    ).toBeGreaterThan(0)
   } finally {
     await prisma.$disconnect()
     await db.end()

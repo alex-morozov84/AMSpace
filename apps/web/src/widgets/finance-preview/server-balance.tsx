@@ -10,13 +10,14 @@ import {
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
 
+import { accountLabels, ungroupedName } from './account-labels'
 import { BalancePanel } from './balance'
 import { BalanceSkeleton } from './balance-loading'
-import { loadBalances, saveAccount, saveAccountGroup, savePoint } from './balances-api'
+import { loadBalances, savePoint } from './balances-api'
 import { financeKey, moscowMinute } from './journal-api'
-import type { Account, AccountGroup, Operation, Point } from './model'
+import type { Operation, Point } from './model'
 import { ServerComparison } from './server-comparison'
-
+import { navigateFinancePanel } from './use-finance-panel'
 export function ServerBalance({
   owner,
   edit,
@@ -33,33 +34,15 @@ export function ServerBalance({
   })
 
   const save = useMutation({
-    mutationFn: async (
-      command: { account: Account } | { group: AccountGroup } | { point: Point }
-    ) => {
+    mutationFn: async (point: Point) => {
       const captured = captureQuerySession(client)
-      const group = 'group' in command ? await saveAccountGroup(owner, command.group) : undefined
-      if ('account' in command) await saveAccount(owner, command.account)
-      if ('point' in command) await savePoint(owner, command.point)
-      if (!isCurrentQuerySession(client, captured)) {
+      await savePoint(owner, point)
+      if (!isCurrentQuerySession(client, captured))
         throw new ClientStateError(ClientErrorCode.AUTH_CONTINUATION_CHANGED)
-      }
-      return group
     },
-    onSuccess: (group, command) => {
-      if (group) {
-        client.setQueryData<typeof query.data>(
-          key,
-          (previous) =>
-            previous && {
-              ...previous,
-              groups: [...(previous.groups ?? []).filter(({ id }) => id !== group.id), group],
-            }
-        )
-      }
+    onSuccess: () => {
       void client.invalidateQueries({ queryKey: key })
-      if ('point' in command) {
-        void client.invalidateQueries({ queryKey: [...financeKey(owner), 'comparison'] })
-      }
+      void client.invalidateQueries({ queryKey: [...financeKey(owner), 'comparison'] })
     },
   })
 
@@ -74,7 +57,12 @@ export function ServerBalance({
     )
   if (!query.data) return <BalanceSkeleton />
 
-  const accounts = query.data.accounts
+  const accounts = accountLabels(query.data, t('noAccountGroup'))
+  const groups = [...query.data.groups]
+  groups.splice(query.data.ungroupedAt, 0, {
+    id: '',
+    name: ungroupedName(query.data, t('noAccountGroup')),
+  })
   const points: Point[] = query.data.snapshots.map((point) => ({
     id: point.id,
     at: moscowMinute(new Date(point.capturedAt)),
@@ -89,26 +77,25 @@ export function ServerBalance({
   }))
 
   return (
-    <BalancePanel
-      points={points}
-      accounts={accounts}
-      groups={query.data.groups}
-      rows={[]}
-      trips={[]}
-      edit={edit}
-      saveAccount={async (account) => {
-        await save.mutateAsync({ account })
-      }}
-      saveGroup={async (group) => {
-        await save.mutateAsync({ group })
-      }}
-      savePoint={async (point) => {
-        await save.mutateAsync({ point })
-      }}
-      initialAt={moscowMinute(new Date())}
-      comparison={
-        <ServerComparison owner={owner} points={points} accounts={accounts} edit={edit} />
-      }
-    />
+    <>
+      <Button variant="outline" onClick={() => navigateFinancePanel('accounts')}>
+        {t('accounts')}
+      </Button>
+      <BalancePanel
+        points={points}
+        accounts={query.data.accounts}
+        groups={groups}
+        rows={[]}
+        trips={[]}
+        edit={edit}
+        savePoint={async (point) => {
+          await save.mutateAsync(point)
+        }}
+        initialAt={moscowMinute(new Date())}
+        comparison={
+          <ServerComparison owner={owner} points={points} accounts={accounts} edit={edit} />
+        }
+      />
+    </>
   )
 }

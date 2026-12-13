@@ -55,7 +55,8 @@ function upsert<T extends { id: string }>(rows: T[], value: T) {
 export function FinancePreview() {
   const t = useTranslations('financePreview')
   const locale = useLocale()
-  const [panel, setPanel] = useFinancePanel()
+  const [selectedPanel, setPanel] = useFinancePanel()
+  const panel = selectedPanel === 'accounts' ? 'balance' : selectedPanel
   const [editor, setEditor] = useState<EditorState>()
   const [exporting, setExporting] = useState(false)
   const [rows, setRows] = useState(() =>

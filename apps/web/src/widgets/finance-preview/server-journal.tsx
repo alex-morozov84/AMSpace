@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import type { FinanceOperationList } from '@amcore/shared'
 import {
@@ -25,8 +25,10 @@ import { Button } from '@/shared/ui/button'
 import { Tabs, TabsContent } from '@/shared/ui/tabs'
 import { toast } from '@/shared/ui/toast'
 
+import { accountLabels } from './account-labels'
 import { useAttachmentUrls } from './attachment-urls'
 import { attachmentQueryKey, listAttachments } from './attachments-api'
+import { AccountsSkeleton, BalanceSkeleton } from './balance-loading'
 import { loadBalances } from './balances-api'
 import { useFinanceCatalog } from './catalog'
 import type { CatalogTab, RenameListener } from './catalog-mutation'
@@ -50,7 +52,6 @@ import { FinanceNavigation } from './navigation'
 import { useFinanceOffline } from './offline-operations'
 import { OperationsLayout } from './operations-layout'
 import { OfflineSaveError, saveJournalEntry } from './save-journal-entry'
-import { ServerBalance } from './server-balance'
 import { ServerExport } from './server-export'
 import { asOperationFilters, currentJournalFilters, filterCategories } from './server-filters'
 import { MonthOperations, ServerReports } from './server-reports'
@@ -58,6 +59,11 @@ import { ServerTrips, tripsKey, useServerTripMode, useServerTrips } from './serv
 import { SourceRecovery } from './source-recovery'
 import { StoredAttachments } from './stored-attachments'
 import { useFinancePanel } from './use-finance-panel'
+
+const Accounts = lazy(() => import('./accounts'))
+const ServerBalance = lazy(() =>
+  import('./server-balance').then((m) => ({ default: m.ServerBalance }))
+)
 
 function useRetryWaiting(error: unknown, updatedAt: number) {
   const wait = getRetryAfterMs(error) ?? 0
@@ -153,7 +159,9 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
     queryKey: [...financeKey(owner), 'balances'],
     queryFn: ({ signal }) => loadBalances(owner, signal),
   })
-  const accounts = balanceResource.data?.accounts ?? []
+  const accounts = balanceResource.data
+    ? accountLabels(balanceResource.data, t('noAccountGroup'))
+    : []
   const tripResource = useServerTrips(owner, loadJournal)
   const trips = tripResource.query.data?.items ?? []
   const mode = useServerTripMode(trips)
@@ -209,7 +217,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
   })
   const editorError = mutation.error ?? fileError ?? catalog.error
   const rows = journal.data?.pages.flatMap((page) => page.items.map(asJournalRow)) ?? []
-  function open(kind: Kind, operation?: Operation, trip?: string) {
+  function open(kind: Kind, operation?: Operation, trip?: string, account?: string) {
     mutation.reset()
     setReturnPanel(undefined)
     setFileError(undefined)
@@ -217,6 +225,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
     setEditor({
       kind,
       operation,
+      account,
       trip: kind === 'expense' && !operation ? (trip ?? mode.active?.id) : undefined,
       draftId: operation ? undefined : crypto.randomUUID(),
     })
@@ -248,8 +257,12 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
       <section className="space-y-4 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:pb-20">
         <h1 className="sr-only">{t('title')}</h1>
         {mode.notice}
-        <Tabs value={panel} onValueChange={setPanel} className="gap-4">
-          <FinanceNavigation add={() => open('expense')} panel={panel} />
+        <Tabs
+          value={panel === 'balance' ? 'accounts' : panel}
+          onValueChange={setPanel}
+          className="gap-4"
+        >
+          <FinanceNavigation live add={() => open('expense')} panel={panel} />
           <TabsContent value="catalogPrototype" className="space-y-4" keepMounted>
             {panel === 'catalogPrototype' && (
               <CatalogPrototype
@@ -353,8 +366,18 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
               edit={(row) => open(row.kind, row)}
             />
           </TabsContent>
-          <TabsContent value="balance">
-            <ServerBalance owner={owner} edit={(row) => open(row.kind, row)} />
+          <TabsContent value="accounts">
+            <Suspense fallback={panel === 'balance' ? <BalanceSkeleton /> : <AccountsSkeleton />}>
+              {panel === 'balance' ? (
+                <ServerBalance owner={owner} edit={(row) => open(row.kind, row)} />
+              ) : (
+                <Accounts
+                  owner={owner}
+                  open={(kind, id) => open(kind, undefined, undefined, id)}
+                  edit={(row) => open(row.kind, row)}
+                />
+              )}
+            </Suspense>
           </TabsContent>
         </Tabs>
       </section>
@@ -386,6 +409,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
               />
             )
           }
+          directoryMissing={!balanceResource.data}
           accounts={accounts.filter(
             (account) => !account.archived || account.id === editor.operation?.account
           )}

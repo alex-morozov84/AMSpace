@@ -8,13 +8,29 @@ import { Button } from '@/shared/ui/button'
 import { exactMoney } from './exact-money'
 import type { Account, AccountGroup, Point } from './model'
 
-export function pointAccounts(accounts: Account[], point?: Point) {
+export function pointAccounts(accounts: Account[], point?: Point, groups: AccountGroup[] = []) {
   const captured = point?.accountGroups
-  return accounts.map((account) =>
+  const rows = accounts.map((account) =>
     captured && Object.hasOwn(captured, account.id)
       ? { ...account, groupId: captured[account.id] }
       : account
   )
+  if (!captured) return rows
+  return rows.map((row, index) => {
+    const current = accounts[index]!
+    if (
+      current.groupId === row.groupId ||
+      !rows.some(
+        (other) =>
+          other.id !== row.id &&
+          other.groupId === row.groupId &&
+          other.name.normalize('NFKC').toLowerCase() === row.name.normalize('NFKC').toLowerCase()
+      )
+    )
+      return row
+    const group = groups.find((g) => g.id === (current.groupId ?? ''))
+    return group ? { ...row, name: row.name + ' (' + group.name + ')' } : row
+  })
 }
 
 export function AccountGroups({
@@ -36,7 +52,7 @@ export function AccountGroups({
   return (
     <div className="grid gap-3">
       {groups.map((group) => {
-        const members = accounts.filter(({ groupId }) => groupId === group.id)
+        const members = accounts.filter(({ groupId }) => (groupId ?? '') === group.id)
         return (
           members.length > 0 && (
             <AccountGroupSection
@@ -51,7 +67,7 @@ export function AccountGroups({
           )
         )
       })}
-      {accounts.filter(({ groupId }) => !groupId || !knownGroups.has(groupId)).map(renderAccount)}
+      {accounts.filter(({ groupId }) => !knownGroups.has(groupId ?? '')).map(renderAccount)}
     </div>
   )
 }

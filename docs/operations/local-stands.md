@@ -638,8 +638,14 @@ in to check that detail improves without closing the gallery. Download and
 compare the file with the uploaded original. A PDF uses the file icon and its
 existing open action.
 
-To check reconciliation, open **Balances**, add an account and record two
-snapshots with different times. Record one expense between those times.
+On the database-backed profiles, open **Accounts**. Create two groups and
+give one account in each group the same name. Check that the operation form
+distinguishes the groups. Reorder the groups, reload and verify the order.
+Open a term deposit and verify that it is unavailable for new expenses by default.
+Use only fictional names and last four digits. Do not enter full payment credentials.
+
+To check reconciliation, choose **Overall reconciliation** in **Accounts**.
+Record two snapshots with different times. Record one expense between those times.
 Select both snapshots and expand the operations. Check the balance change
 against income minus expenses. The initial moment is excluded. The final
 moment is included.

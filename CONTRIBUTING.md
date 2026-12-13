@@ -193,6 +193,10 @@ a consequential change and parallel pairs. It also explains
 [task registration](docs/contributing/team-workflow.md#record-the-task-and-its-owner) and
 [verified closeout](docs/contributing/team-workflow.md#deliver-and-close). Git delivery uses the mode below.
 
+For AMSpace account changes, check [account migration and rollback](docs/product/decisions/finance-operation-ownership.md#данные-счетов-и-обновление)
+and use the [finance sample profile](docs/operations/local-stands.md#review-the-amspace-finance-interface)
+with invented data. Verify duplicate names across groups, archived history and the unassigned operation path.
+
 ## Report a finding to AMCore
 
 If product work uncovers a starter defect, an inaccurate instruction or a

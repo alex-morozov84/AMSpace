@@ -31,3 +31,26 @@ export function BalanceSkeleton() {
     </div>
   )
 }
+
+export function AccountsSkeleton() {
+  return (
+    <div aria-busy="true" className="space-y-4">
+      <div className="flex flex-wrap justify-between gap-2">
+        <Skeleton className="h-10 w-32" />
+        <Skeleton className="h-10 w-64" />
+      </div>
+      {[0, 1].map((group) => (
+        <Card key={group} className="gap-3 p-4">
+          <Skeleton className="h-6 w-40" />
+          {[0, 1].map((item) => (
+            <div key={item} className="flex items-center gap-3">
+              <Skeleton className="size-10" />
+              <Skeleton className="h-10 flex-1" />
+              <Skeleton className="h-6 w-20" />
+            </div>
+          ))}
+        </Card>
+      ))}
+    </div>
+  )
+}

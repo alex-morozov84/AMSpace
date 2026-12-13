@@ -178,7 +178,8 @@ export function SnapshotEditor({
               accounts.filter(
                 (account) => !account.archived || account.id in (point?.balances ?? {})
               ),
-              point
+              point,
+              groups
             )}
             groups={groups}
             balances={balances}

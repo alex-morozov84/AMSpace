@@ -69,7 +69,13 @@ const schema = z.object({
 type FavoriteGroup = Kind | 'merchant'
 export type Catalogs = Record<FavoriteGroup, string[]>
 export type CategoryPlaces = ReadonlyMap<string, { items: string[]; favorites: string[] }>
-export type EditorState = { kind: Kind; operation?: Operation; trip?: string; draftId?: string }
+export type EditorState = {
+  account?: string
+  kind: Kind
+  operation?: Operation
+  trip?: string
+  draftId?: string
+}
 
 function sameChoice(left?: Choice, right?: Choice) {
   return left?.value === right?.value && left?.mode === right?.mode
@@ -78,6 +84,7 @@ function sameChoice(left?: Choice, right?: Choice) {
 export function OperationEditor({
   state,
   accounts,
+  directoryMissing,
   trips,
   catalogs,
   owner,
@@ -103,6 +110,7 @@ export function OperationEditor({
 }: {
   state: EditorState
   accounts: Account[]
+  directoryMissing?: boolean
   trips: Trip[]
   owner?: QueryOwner
   recent?: { expense: string[]; merchant: string[] }
@@ -241,7 +249,18 @@ export function OperationEditor({
   const [fileIssue, setFileIssue] = useState<'tooManyAttachments' | 'attachmentTooLarge'>()
   const [draftFiles, setFiles] = useState(operation?.files ?? [])
   const files = draftFiles.filter((file) => !file.id || !uploadedIds?.includes(file.id))
-  const [account, setAccount] = useState(operation?.account ?? '')
+  const [selectedAccount, setAccount] = useState(operation?.account ?? state.account ?? '')
+  const availableAccounts = accounts.filter(
+    (item) =>
+      (item.id === operation?.account && operation.kind === kind) ||
+      (!item.archived && (kind === 'expense' ? item.allowExpense : item.allowIncome) !== false)
+  )
+  const account = selectedAccount
+  const unchangedAccount = operation?.account === account && operation.kind === kind
+  const unavailable =
+    !(directoryMissing && unchangedAccount) &&
+    !!account &&
+    !availableAccounts.some((item) => item.id === account)
   const [trip, setTrip] = useState(operation?.trip ?? state.trip ?? '')
   const [confirm, setConfirm] = useState(false)
   const [pendingFile, setPendingFile] = useState<Attachment>()
@@ -318,7 +337,7 @@ export function OperationEditor({
         <form
           className="flex min-h-0 flex-col gap-4"
           onSubmit={form.handleSubmit((values) => {
-            if (!canSave || pending || linkDraft.trim()) return
+            if (unavailable || !canSave || pending || linkDraft.trim()) return
             if (
               serverFiles &&
               files.length &&
@@ -445,6 +464,29 @@ export function OperationEditor({
                 <Input id={id + '-description'} {...form.register('description')} />
               </div>
             )}
+            {directoryMissing && account && <p role="status">{t('directory.missing')}</p>}
+            {unavailable && !directoryMissing && (
+              <div role="alert" className="space-y-2 text-sm text-danger">
+                <p>{t('directory.unavailable')}</p>
+                <Button type="button" variant="outline" onClick={() => setAccount('')}>
+                  {t('noAccount')}
+                </Button>
+              </div>
+            )}
+            {availableAccounts.length > 0 && (
+              <FieldSelect
+                label={t('account')}
+                items={[
+                  { value: '', label: t('noAccount') },
+                  ...availableAccounts.map((item) => ({
+                    value: item.id,
+                    label: item.archived ? item.name + ' / ' + t('archived') : item.name,
+                  })),
+                ]}
+                value={unavailable ? '' : account}
+                change={setAccount}
+              />
+            )}
             {owner && <TagPicker owner={owner} values={tags} change={setTags} />}
             {kind === 'expense' && selectedTrip && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted p-2">
@@ -466,22 +508,6 @@ export function OperationEditor({
                   <Input type="time" required {...form.register('time')} />
                 </Label>
               </div>
-              {accounts.length > 0 && (
-                <FieldSelect
-                  label={t('account')}
-                  items={[
-                    { value: '', label: t('noAccount') },
-                    ...accounts
-                      .filter((item) => !item.archived || item.id === account)
-                      .map((item) => ({
-                        value: item.id,
-                        label: item.archived ? item.name + ' / ' + t('archived') : item.name,
-                      })),
-                  ]}
-                  value={account}
-                  change={setAccount}
-                />
-              )}
               {kind === 'expense' && trips.length > 0 && (
                 <FieldSelect
                   label={t('trip')}
@@ -571,7 +597,7 @@ export function OperationEditor({
             )}
             <Button
               type="submit"
-              disabled={!canSave || pending || Boolean(linkDraft.trim())}
+              disabled={unavailable || !canSave || pending || Boolean(linkDraft.trim())}
               className="max-sm:h-12"
             >
               {t('save')}

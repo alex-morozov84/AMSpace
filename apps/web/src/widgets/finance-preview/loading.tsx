@@ -4,7 +4,7 @@ import { Card } from '@/shared/ui/card'
 import { DataTableSurface } from '@/shared/ui/data-table-surface'
 import { Skeleton } from '@/shared/ui/skeleton'
 
-import { BalanceSkeleton } from './balance-loading'
+import { AccountsSkeleton, BalanceSkeleton } from './balance-loading'
 import { CatalogSkeleton } from './catalog-loading'
 import type { Filters } from './filters'
 import { journalCard, OperationsLayout } from './operations-layout'
@@ -144,6 +144,7 @@ export function FinanceLoading() {
               <ReportSkeleton />
             </Card>
           )}
+          {panel === 'accounts' && <AccountsSkeleton />}
           {panel === 'balance' && <BalanceSkeleton />}
         </div>
       </section>

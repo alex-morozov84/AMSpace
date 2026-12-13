@@ -1,20 +1,36 @@
 import { useTranslations } from 'next-intl'
-import { BriefcaseIcon, ChartNoAxesColumnIcon, ListIcon, PlusIcon, ScaleIcon } from 'lucide-react'
+import {
+  BriefcaseIcon,
+  ChartNoAxesColumnIcon,
+  ListIcon,
+  PlusIcon,
+  ScaleIcon,
+  WalletIcon,
+} from 'lucide-react'
 
 import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/button'
 import { TabsList, TabsTrigger } from '@/shared/ui/tabs'
 
-import { type FinancePanel, tabs } from './panels'
+import { accountTabs, type FinancePanel, tabs } from './panels'
 
 const icons = {
   operations: ListIcon,
   trips: BriefcaseIcon,
   reports: ChartNoAxesColumnIcon,
   balance: ScaleIcon,
+  accounts: WalletIcon,
 }
 
-export function FinanceNavigation({ add, panel }: { add?: () => void; panel: FinancePanel }) {
+export function FinanceNavigation({
+  add,
+  panel,
+  live,
+}: {
+  live?: boolean
+  add?: () => void
+  panel: FinancePanel
+}) {
   const t = useTranslations('financePreview')
 
   if (panel === 'catalogPrototype') return null
@@ -25,7 +41,7 @@ export function FinanceNavigation({ add, panel }: { add?: () => void; panel: Fin
         aria-label={t('title')}
         className="max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:h-[calc(3.75rem+env(safe-area-inset-bottom))] max-sm:items-start max-sm:rounded-none max-sm:border-t max-sm:bg-background max-sm:px-3 max-sm:pt-1.5"
       >
-        {tabs.map((value) => {
+        {(live ? accountTabs : tabs).map((value) => {
           const Icon = icons[value]
           return (
             <TabsTrigger
@@ -40,20 +56,22 @@ export function FinanceNavigation({ add, panel }: { add?: () => void; panel: Fin
           )
         })}
       </TabsList>
-      <Button
-        className={cn(
-          'fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 size-14 rounded-2xl shadow-lg sm:right-8 sm:bottom-24 sm:h-12 sm:w-auto sm:px-4',
-          panel === 'operations' && 'lg:hidden'
-        )}
-        size="icon"
-        type="button"
-        aria-label={t('addOperation')}
-        disabled={!add}
-        onClick={add}
-      >
-        <PlusIcon aria-hidden="true" className="size-6" />
-        <span className="hidden sm:inline">{t('add')}</span>
-      </Button>
+      {panel !== 'accounts' && (
+        <Button
+          className={cn(
+            'fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 size-14 rounded-2xl shadow-lg sm:right-8 sm:bottom-24 sm:h-12 sm:w-auto sm:px-4',
+            panel === 'operations' && 'lg:hidden'
+          )}
+          size="icon"
+          type="button"
+          aria-label={t('addOperation')}
+          disabled={!add}
+          onClick={add}
+        >
+          <PlusIcon aria-hidden="true" className="size-6" />
+          <span className="hidden sm:inline">{t('add')}</span>
+        </Button>
+      )}
     </>
   )
 }

@@ -25,7 +25,7 @@ import {
 type Props = Omit<ComponentProps<typeof JournalTable>, 'group'> & {
   points: Point[]
   savePoint: (point: Point) => void | Promise<void>
-  saveAccount: (account: Account) => void | Promise<void>
+  saveAccount?: (account: Account) => void | Promise<void>
   groups?: AccountGroup[]
   saveGroup?: (group: AccountGroup) => Promise<void>
   comparison?: ReactNode
@@ -57,9 +57,11 @@ export function BalancePanel({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">{t('history')}</h2>
           <div className="grid w-full gap-2 sm:flex sm:w-auto sm:flex-wrap">
-            <Button variant="outline" className="max-sm:h-11" onClick={() => setManaging(true)}>
-              {t('manage')}
-            </Button>
+            {saveAccount && (
+              <Button variant="outline" className="max-sm:h-11" onClick={() => setManaging(true)}>
+                {t('manage')}
+              </Button>
+            )}
             <Button
               className="max-sm:h-11"
               onClick={() => setEditing('new')}
@@ -90,7 +92,8 @@ export function BalancePanel({
                 <AccountGroups
                   accounts={pointAccounts(
                     accounts.filter(({ id }) => Object.hasOwn(point.balances, id)),
-                    point
+                    point,
+                    groups
                   )}
                   groups={groups}
                   balances={point.balances}
@@ -140,7 +143,7 @@ export function BalancePanel({
           }}
         />
       )}
-      {managing && (
+      {managing && saveAccount && (
         <AccountsEditor
           accounts={accounts}
           groups={groups}

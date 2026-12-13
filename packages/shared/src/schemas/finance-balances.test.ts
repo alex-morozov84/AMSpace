@@ -28,3 +28,36 @@ it('keeps zero and negative balances and rejects missing, fractional or duplicat
     expect(financeSnapshotSchema.safeParse({ ...snapshot, balances }).success).toBe(false)
   }
 })
+
+import { accountChangeSchema, managedAccountSchema } from './finance-accounts'
+
+it('accepts a deposit forecast without admitting card details or reversed dates', () => {
+  const deposit = {
+    id: accountId,
+    name: 'Savings',
+    accountType: 'deposit',
+    allowIncome: true,
+    allowExpense: false,
+    archived: false,
+    details: { opened: '2026-03-15', ends: '2026-09-15', principal: '500000', maturity: '540329' },
+  }
+  expect(managedAccountSchema.parse(deposit)).toEqual(deposit)
+  for (const extra of [
+    { ends: '2026-01-01' },
+    { lastFour: '1234' },
+    { cardNumber: '<number>' },
+    { pin: '<secret>' },
+    { principal: '0.101' },
+  ]) {
+    expect(
+      managedAccountSchema.safeParse({ ...deposit, details: { ...deposit.details, ...extra } })
+        .success
+    ).toBe(false)
+  }
+  expect(
+    accountChangeSchema.safeParse({
+      revision: '0'.repeat(64),
+      change: { account: deposit, groups: [null], accounts: [accountId] },
+    }).success
+  ).toBe(false)
+})

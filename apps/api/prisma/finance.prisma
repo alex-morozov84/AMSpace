@@ -51,6 +51,7 @@ model FinanceOperationReceipt {
 }
 
 model FinanceAccountGroup {
+  position Int @default(0)
   ownerId  String
   id       String           @db.Uuid
   name     String
@@ -66,6 +67,11 @@ model FinanceAccountGroup {
 }
 
 model FinanceAccount {
+  accountType String @default("other")
+  allowExpense Boolean @default(true)
+  allowIncome Boolean @default(true)
+  details Json @default("{}")
+  position Int @default(0)
   ownerId  String
   id       String           @db.Uuid
   name     String
@@ -78,7 +84,8 @@ model FinanceAccount {
   operations FinanceOperation[]
 
   @@id([ownerId, id])
-  @@unique([ownerId, nameKey])
+  /// PostgreSQL NULLS NOT DISTINCT also enforces uniqueness without a group.
+  @@unique([ownerId, groupId, nameKey])
   @@map("accounts")
   @@schema("finance")
 }
