@@ -11,6 +11,7 @@ import { currentUserKey } from '@/shared/api/query-session'
 import ru from '../../../messages/ru.json'
 
 import { AccountEditor } from './account-editor'
+import { accountLabels } from './account-labels'
 import { AccountsEditor, SnapshotEditor } from './balance-editor'
 import { CatalogPrototype } from './catalog-prototype'
 import { OperationEditor } from './editor'
@@ -657,6 +658,34 @@ describe('finance preview forms', () => {
     expect(await screen.findByText(t.requiredName)).toBeVisible()
     expect(name).toHaveAccessibleDescription(t.requiredName)
     expect(save).not.toHaveBeenCalled()
+  })
+
+  it('keeps literal account names distinct from generated group labels', () => {
+    const base = {
+      archived: false,
+      accountType: 'cash' as const,
+      details: {},
+      allowIncome: true,
+      allowExpense: true,
+    }
+    const rows = accountLabels(
+      {
+        groups: [
+          { id: 'a', name: 'Home' },
+          { id: 'b', name: 'Work' },
+        ],
+        accounts: [
+          { ...base, id: '1', groupId: 'a', name: 'Card' },
+          { ...base, id: '2', groupId: 'b', name: 'Card' },
+          { ...base, id: '3', groupId: null, name: 'Home / Card' },
+        ],
+        snapshots: [],
+        revision: '0'.repeat(64),
+        ungroupedAt: 2,
+      },
+      'Other'
+    )
+    expect(rows.map((row) => row.name)).toEqual(['Home / Card (1)', 'Work / Card', 'Home / Card'])
   })
 
   it('protects a preselected account that becomes unavailable instead of silently detaching it', () => {

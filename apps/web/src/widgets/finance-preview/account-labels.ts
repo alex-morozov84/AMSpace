@@ -1,29 +1,31 @@
 import type { AccountDirectory } from '@amcore/shared'
 
-export function ungroupedName(directory: AccountDirectory, label: string) {
-  const taken = new Set(directory.groups.map((group) => group.name.normalize('NFKC').toLowerCase()))
+const key = (name: string) => name.normalize('NFKC').toLowerCase()
+
+function uniqueLabel(taken: Set<string>, label: string) {
   let name = label
   let suffix = 1
-  while (taken.has(name.normalize('NFKC').toLowerCase())) name = label + ' (' + suffix++ + ')'
+  while (taken.has(key(name))) name = label + ' (' + suffix++ + ')'
+  taken.add(key(name))
   return name
+}
+
+export function ungroupedName(directory: AccountDirectory, label: string) {
+  return uniqueLabel(new Set(directory.groups.map((group) => key(group.name))), label)
 }
 
 export function accountLabels(directory: AccountDirectory, ungrouped: string) {
   const groups = new Map(directory.groups.map((group) => [group.id, group.name]))
-  const seen = new Set<string>()
+  const taken = new Set<string>()
   const duplicate = new Set<string>()
-  const key = (name: string) => name.normalize('NFKC').toLowerCase()
   for (const { name } of directory.accounts) {
-    if (seen.has(key(name))) duplicate.add(key(name))
-    seen.add(key(name))
+    if (taken.has(key(name))) duplicate.add(key(name))
+    taken.add(key(name))
   }
-  return directory.accounts.map((account) => ({
-    ...account,
-    name: duplicate.has(key(account.name))
-      ? [
-          account.groupId ? groups.get(account.groupId) : ungroupedName(directory, ungrouped),
-          account.name,
-        ].join(' / ')
-      : account.name,
-  }))
+  const fallback = ungroupedName(directory, ungrouped)
+  return directory.accounts.map((account) => {
+    if (!duplicate.has(key(account.name))) return account
+    const group = account.groupId ? groups.get(account.groupId) : fallback
+    return { ...account, name: uniqueLabel(taken, [group, account.name].join(' / ')) }
+  })
 }
