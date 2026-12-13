@@ -8,6 +8,7 @@ import { Client } from 'pg'
 
 import { FinanceBalancesService } from '../src/core/finance/finance-balances.service'
 import { FinanceCatalogManagementService } from '../src/core/finance/finance-catalog-management.service'
+import { FinanceComparisonService } from '../src/core/finance/finance-comparison.service'
 import { FinanceOperationsService } from '../src/core/finance/finance-operations.service'
 import { FinanceReportsService } from '../src/core/finance/finance-reports.service'
 import type { FinanceSessionService } from '../src/core/finance/finance-session.service'
@@ -315,6 +316,7 @@ it('upgrades mixed history without rewriting it and restricts income groups to t
     const history = await balances.list('a')
     await db.query(sql('20261213130000_finance_accounts'))
     await db.query(sql('20261213142000_finance_favorite_account'))
+    await db.query(sql('20261213163000_finance_account_total'))
     expect(await balances.list('a')).toEqual(history)
     const directory = await balances.directory('a')
     const legacy = directory.accounts[0]!
@@ -322,6 +324,7 @@ it('upgrades mixed history without rewriting it and restricts income groups to t
       id: accountId,
       accountType: 'other',
       favorite: false,
+      includeInTotal: true,
       allowExpense: true,
       allowIncome: true,
     })
@@ -336,7 +339,7 @@ it('upgrades mixed history without rewriting it and restricts income groups to t
     ).rejects.toMatchObject({ status: 409 })
     const added = await balances.directory('a', {
       revision: grouped.revision,
-      change: { account: { ...copy, groupId: group.id, favorite: true } },
+      change: { account: { ...copy, groupId: group.id, favorite: true, includeInTotal: false } },
     })
     await expect(
       balances.directory('a', { revision: grouped.revision, change: { account: legacy } })
@@ -347,6 +350,56 @@ it('upgrades mixed history without rewriting it and restricts income groups to t
     })
     expect(sorted.accounts.map((item) => item.id)).toEqual([legacy.id, copy.id])
     expect(sorted.accounts.map((item) => item.favorite)).toEqual([false, true])
+    const compare = new FinanceComparisonService(session)
+    const start = history.snapshots[0]!
+    const point = (capturedAt: string, amountMinor: number) =>
+      balances.saveSnapshot('a', {
+        id: randomUUID(),
+        capturedAt,
+        note: null,
+        balances: [
+          { accountId, amountMinor },
+          { accountId: copy.id, amountMinor: 40000 },
+        ],
+      })
+    const middle = await point('2026-03-01T10:00:00.001Z', 100)
+    const end = await point('2026-03-01T10:00:00.002Z', 0)
+    for (const [id, when] of [
+      [copy.id, middle],
+      [null, middle],
+      [accountId, end],
+    ] as const) {
+      await operations.create('a', {
+        ...original,
+        id: randomUUID(),
+        category: null,
+        needsReview: true,
+        merchant: null,
+        occurredAt: when.capturedAt,
+        accountId: id,
+        amountMinor: 100,
+        kind: id === accountId ? 'expense' : 'income',
+      })
+    }
+    const bounds = { after: start.capturedAt, through: end.capturedAt }
+    const scope = { ...bounds, reconciliation: 'true' as const }
+    expect((await reports.totals('a', bounds)).count).toBe(3)
+    expect(await reports.totals('a', scope)).toMatchObject({
+      income: '100',
+      expense: '100',
+      count: 2,
+    })
+    expect((await reports.monthly('a', scope)).months).toEqual([
+      { month: '2026-03', income: '100', expense: '100', count: 2 },
+    ])
+    expect(await compare.compare('a', start.id, end.id)).not.toHaveProperty('intervals')
+    expect(await compare.compare('a', start.id, end.id, true)).toMatchObject({
+      operationCount: 2,
+      differenceMinor: '100',
+      changeMinor: '100',
+      intervals: [{ differenceMinor: '100' }, { differenceMinor: '0' }],
+    })
+    await expect(compare.compare('b', start.id, end.id)).rejects.toMatchObject({ status: 404 })
     expect(sorted.snapshots).toEqual(history.snapshots)
     expect((await balances.directory('b')).accounts).toEqual([])
     expect(

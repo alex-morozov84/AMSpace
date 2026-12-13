@@ -34,6 +34,7 @@ export async function readDirectory(
       details: true,
       accountType: true,
       favorite: true,
+      includeInTotal: true,
       allowExpense: true,
       allowIncome: true,
     },

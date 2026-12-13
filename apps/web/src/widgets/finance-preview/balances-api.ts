@@ -33,7 +33,7 @@ export async function loadComparison(
   end: string,
   signal: AbortSignal
 ) {
-  const query = new URLSearchParams({ start, end })
+  const query = new URLSearchParams({ start, end, intervals: 'true' })
   return financeComparisonSchema.parse(
     await apiClient.get(path + '/comparison?' + query, {
       headers: sessionHeaders(owner),

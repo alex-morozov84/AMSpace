@@ -1,6 +1,28 @@
 {
   "financePreview": {
     "accounts": "Accounts",
+    "reconcile": {
+      "estimate": "Estimated balance today",
+      "recorded": "Recorded on {date}",
+      "partial": "Some accounts are missing from this total.",
+      "previous": "Previous",
+      "net": "Net income",
+      "excluded": "Excluded from total",
+      "all": "All accounts",
+      "empty": "No balances in this period.",
+      "pickEnd": "Select the other point to compare.",
+      "pick": "Select two points or choose the dates below.",
+      "lineOnly": "Only the chart is filtered. Reconciliation covers the full total.",
+      "partialMonths": "First and last months follow the snapshot times.",
+      "more": "View report",
+      "breakdown": "Differences between snapshots",
+      "balances": "Balances",
+      "flow": "Income and expenses",
+      "latest": "Last two snapshots",
+      "months": "{months, plural, one {# month} other {# months}}",
+      "fromReport": "Reconciliation period",
+      "reset": "Clear reconciliation period"
+    },
     "directory": {
       "missing": "Accounts are unavailable. The original account will be kept.",
       "unavailable": "This account is unavailable. Select another one or continue without an account.",
@@ -43,6 +65,8 @@
       "details": "Details",
       "settings": "Settings",
       "allowExpense": "Available for expenses",
+      "includeInTotal": "Include in total balance",
+      "totalHint": "Recalculates all reconciliation periods. Recorded balances and operations stay unchanged.",
       "allowIncome": "Available for income",
       "warning": "Saving will remove these fields",
       "confirm": "Save without these fields",

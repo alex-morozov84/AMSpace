@@ -53,6 +53,7 @@ export const managedAccountSchema = financeAccountSchema
   .extend({
     accountType: z.enum(accountTypes),
     favorite: z.boolean().optional(),
+    includeInTotal: z.boolean().optional(),
     allowExpense: z.boolean(),
     allowIncome: z.boolean(),
     details: properties,

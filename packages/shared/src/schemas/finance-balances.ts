@@ -49,6 +49,7 @@ export type FinanceBalances = z.infer<typeof financeBalancesSchema>
 export const financeComparisonQuerySchema = z.strictObject({
   start: z.uuid(),
   end: z.uuid(),
+  intervals: z.literal('true').optional(),
 })
 
 const integerText = z.string().regex(/^-?\d+$/)
@@ -59,6 +60,9 @@ export const financeComparisonSchema = z.strictObject({
   differenceMinor: integerText,
   accountsChanged: z.boolean(),
   operationCount: z.number().int().nonnegative(),
+  intervals: z
+    .array(z.strictObject({ start: z.uuid(), end: z.uuid(), differenceMinor: integerText }))
+    .optional(),
 })
 
 export type FinanceComparison = z.infer<typeof financeComparisonSchema>

@@ -6,88 +6,34 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import type { QueryOwner } from '@/shared/api/query-session'
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
-import { Card } from '@/shared/ui/card'
 import { Disclosure } from '@/shared/ui/disclosure'
 import { Skeleton } from '@/shared/ui/skeleton'
 
+import { ComparisonSkeleton } from './balance-loading'
 import { loadComparison } from './balances-api'
-import { FieldSelect } from './controls'
 import { exactMoney } from './exact-money'
 import { JournalTable } from './journal'
 import { asJournalRow, financeKey, listOperations } from './journal-api'
-import { ComparisonSkeleton, JournalSkeleton } from './loading'
+import { JournalSkeleton } from './loading'
 import { type Account, momentLabel, type Operation, type Point } from './model'
+import { includedTotal, partial, signed } from './reconciliation'
 
-const zero = BigInt(0)
-
-type Props = { owner: QueryOwner; accounts: Account[]; edit: (row: Operation) => void }
-
-export function ServerComparison({ owner, points, accounts, edit }: Props & { points: Point[] }) {
-  const t = useTranslations('financePreview')
-  const locale = useLocale()
-  const [start, setStart] = useState('')
-  const [end, setEnd] = useState('')
-  const first = points.find((point) => point.id === start) ?? points.at(-2)
-  const last = points.find((point) => point.id === end) ?? points.at(-1)
-  const options = points.map((point) => ({ value: point.id, label: momentLabel(point.at, locale) }))
-  const valid = first?.instant && last?.instant && first.instant < last.instant
-  return (
-    <Card className="p-4 sm:p-6">
-      <h2 className="text-lg font-semibold">{t('compare')}</h2>
-      {points.length < 2 ? (
-        <p>{t('needPoints')}</p>
-      ) : (
-        <>
-          <div className="grid grid-cols-2 gap-2">
-            <FieldSelect
-              label={t('initial')}
-              items={options}
-              value={first?.id ?? ''}
-              change={setStart}
-            />
-            <FieldSelect
-              label={t('final')}
-              items={options}
-              value={last?.id ?? ''}
-              change={setEnd}
-            />
-          </div>
-          {valid ? (
-            <ComparisonResult
-              key={first.id + ':' + last.id}
-              owner={owner}
-              accounts={accounts}
-              edit={edit}
-              start={first.id}
-              end={last.id}
-              after={first.instant!}
-              through={last.instant!}
-            />
-          ) : (
-            <p role="status">{t('order')}</p>
-          )}
-        </>
-      )}
-    </Card>
-  )
+type Props = {
+  owner: QueryOwner
+  accounts: Account[]
+  edit: (row: Operation) => void
+  points: Point[]
 }
 
-function ComparisonResult({
-  owner,
-  accounts,
-  edit,
-  start,
-  end,
-  after,
-  through,
-}: Props & {
-  start: string
-  end: string
-  after: string
-  through: string
-}) {
+export function ComparisonResult({ owner, accounts, edit, points }: Props) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
+  const first = points[0]!,
+    last = points.at(-1)!
+  const start = first.id,
+    end = last.id,
+    after = first.instant!,
+    through = last.instant!
   const [expanded, setExpanded] = useState(false)
   const key = [...financeKey(owner), 'comparison', start, end, after, through] as const
   const summary = useQuery({
@@ -98,7 +44,7 @@ function ComparisonResult({
     queryKey: [...key, 'operations'],
     initialPageParam: null as FinanceOperationList['next'],
     queryFn: ({ pageParam, signal }) =>
-      listOperations(owner, pageParam, signal, { after, through }),
+      listOperations(owner, pageParam, signal, { after, through, reconciliation: 'true' }),
     getNextPageParam: (last) => last.next,
     enabled: expanded && Boolean(summary.data) && !summary.isError,
   })
@@ -107,34 +53,56 @@ function ComparisonResult({
   const result = summary.data
   const income = BigInt(result.incomeMinor)
   const expense = BigInt(result.expenseMinor)
+  const figures = [
+    ['initial', exactMoney(includedTotal(accounts, first.balances), locale)],
+    ['final', exactMoney(includedTotal(accounts, last.balances), locale)],
+    ['change', signed(BigInt(result.changeMinor), locale)],
+    ['incomes', exactMoney(income, locale)],
+    ['expenses', exactMoney(expense, locale)],
+    ['difference', signed(BigInt(result.differenceMinor), locale)],
+  ] as const
+  const byId = new Map(points.map((p) => [p.id, p]))
   return (
     <>
-      <dl className="grid gap-2 sm:grid-cols-3">
-        {(
-          [
-            ['change', BigInt(result.changeMinor)],
-            ['net', income - expense],
-            ['difference', BigInt(result.differenceMinor)],
-          ] as const
-        ).map(([label, amount]) => (
-          <div key={label}>
-            <dt>{t(label)}</dt>
-            <dd
-              className={
-                label === 'difference' && amount !== zero
-                  ? 'font-semibold text-danger'
-                  : 'font-semibold'
-              }
-            >
-              {exactMoney(amount, locale)}
-            </dd>
+      <dl className="grid grid-cols-2 gap-3 tabular-nums sm:grid-cols-3">
+        {figures.map(([label, amount]) => (
+          <div
+            className={label === 'difference' ? 'rounded-lg bg-muted px-3 py-2' : 'px-1 py-2'}
+            key={label}
+          >
+            <dt className="text-sm text-muted-foreground">{t(label)}</dt>
+            <dd className="font-semibold wrap-anywhere sm:text-lg">{amount}</dd>
           </div>
         ))}
       </dl>
-      <p className="text-sm text-muted-foreground">
-        {t('incomes')} {exactMoney(income, locale)} / {t('expenses')} {exactMoney(expense, locale)}
-      </p>
-      {result.accountsChanged && <p className="text-sm text-warning">{t('changedAccounts')}</p>}
+      {result.accountsChanged && (
+        <p className="text-sm text-muted-foreground">{t('changedAccounts')}</p>
+      )}
+      {(partial(accounts, first.balances) || partial(accounts, last.balances)) && (
+        <p className="text-sm text-muted-foreground">{t('reconcile.partial')}</p>
+      )}
+      {result.intervals && result.intervals.length > 1 && (
+        <Disclosure animated label={t('reconcile.breakdown')}>
+          <div className="divide-y">
+            {result.intervals.map((pair) => {
+              const a = byId.get(pair.start),
+                b = byId.get(pair.end)
+              if (!a || !b) return null
+              return (
+                <div
+                  key={a.id}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm tabular-nums"
+                >
+                  <span>
+                    {momentLabel(a.at, locale)} → {momentLabel(b.at, locale)}
+                  </span>
+                  <strong>{signed(BigInt(pair.differenceMinor), locale)}</strong>
+                </div>
+              )
+            })}
+          </div>
+        </Disclosure>
+      )}
       <Disclosure
         animated
         label={t('between') + ' / ' + result.operationCount}

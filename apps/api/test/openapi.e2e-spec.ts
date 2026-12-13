@@ -1703,6 +1703,11 @@ describe('OpenAPI success surface (e2e)', () => {
   })
 
   it('documents opt-in tags on finance operation rows', () => {
+    for (const suffix of ['', '/totals', '/monthly-report']) {
+      expect(document.paths['/finance/operations' + suffix]?.get?.parameters).toContainEqual(
+        expect.objectContaining({ in: 'query', name: 'reconciliation', required: false })
+      )
+    }
     const operation = document.paths['/finance/operations']?.get
     expect(operation?.parameters).toContainEqual(
       expect.objectContaining({

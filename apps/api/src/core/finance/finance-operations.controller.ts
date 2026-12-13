@@ -71,7 +71,8 @@ export class FinanceOperationsController {
   @ApiResponse({ status: 200, headers: PRIVATE_NO_STORE_HEADERS })
   @ApiOperation({
     summary: 'List the current account’s finance operations',
-    description: 'Set includeTags=true to include assigned tags in operation rows.',
+    description:
+      'Set includeTags=true for tags. Set reconciliation=true to omit accounts excluded from the total and keep unassigned rows.',
   })
   @ApiQuerySchema(FinanceFiltersDto.schema)
   @ApiQuery({
@@ -100,7 +101,11 @@ export class FinanceOperationsController {
   @Get('filter-options')
   @RequestContextPolicy({ kind: 'personal' })
   @Header('Cache-Control', 'private, no-store')
-  @ApiOperation({ summary: 'List categories present in personal operations' })
+  @ApiOperation({
+    summary: 'List categories present in personal operations',
+    description:
+      'reconciliation=true includes unassigned operations and accounts included in totals.',
+  })
   @SchemaResponse({ type: FinanceFilterOptionsDto, status: 200 })
   options(@CurrentUser('sub') ownerId: string): Promise<FinanceFilterOptionsDto> {
     return this.reports.filterOptions(ownerId)
@@ -109,7 +114,11 @@ export class FinanceOperationsController {
   @Get('totals')
   @RequestContextPolicy({ kind: 'personal' })
   @Header('Cache-Control', 'private, no-store')
-  @ApiOperation({ summary: 'Calculate exact totals for all matching personal operations' })
+  @ApiOperation({
+    summary: 'Calculate exact totals for all matching personal operations',
+    description:
+      'reconciliation=true includes unassigned operations and accounts included in totals.',
+  })
   @ApiQuerySchema(FinanceFiltersDto.schema)
   @SchemaResponse({ type: FinanceTotalsDto, status: 200 })
   totals(
@@ -122,7 +131,11 @@ export class FinanceOperationsController {
   @Get('monthly-report')
   @RequestContextPolicy({ kind: 'personal' })
   @Header('Cache-Control', 'private, no-store')
-  @ApiOperation({ summary: 'Aggregate matching personal operations by Moscow calendar month' })
+  @ApiOperation({
+    summary: 'Aggregate matching personal operations by Moscow calendar month',
+    description:
+      'reconciliation=true includes unassigned operations and accounts included in totals.',
+  })
   @ApiQuerySchema(FinanceFiltersDto.schema)
   @SchemaResponse({ type: FinanceMonthlyReportDto, status: 200 })
   monthly(

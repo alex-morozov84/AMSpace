@@ -76,7 +76,7 @@ export function MetricsSkeleton() {
   return (
     <div aria-busy="true" className="grid grid-cols-3 gap-2">
       {(['incomes', 'expenses', 'net'] as const).map((label) => (
-        <Card key={label} className="gap-1 p-3 sm:p-5">
+        <Card key={label} className="min-w-0 gap-1 px-1.5 py-3 wrap-anywhere sm:p-5">
           <span className="text-xs text-muted-foreground">{t(label)}</span>
           <Skeleton aria-hidden="true" className="h-5 w-16 max-w-full sm:h-8 sm:w-24" />
         </Card>
@@ -145,7 +145,7 @@ export function FinanceLoading() {
             </Card>
           )}
           {panel === 'accounts' && <AccountsSkeleton />}
-          {panel === 'balance' && <BalanceSkeleton back />}
+          {panel === 'balance' && <BalanceSkeleton />}
         </div>
       </section>
     </div>
@@ -211,18 +211,5 @@ export function ReportSkeleton({ filters }: { filters?: Filters }) {
       </div>
       <JournalSkeleton />
     </>
-  )
-}
-
-export function ComparisonSkeleton() {
-  return (
-    <div aria-hidden="true" className="grid gap-2 sm:grid-cols-3">
-      {rows.map((row) => (
-        <div key={row} className="space-y-1 rounded-lg border p-3">
-          <Skeleton className="h-4 w-20" />
-          <Skeleton className="h-5 w-24" />
-        </div>
-      ))}
-    </div>
   )
 }

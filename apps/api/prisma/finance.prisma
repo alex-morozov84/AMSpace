@@ -71,6 +71,7 @@ model FinanceAccount {
   favorite Boolean @default(false)
   allowExpense Boolean @default(true)
   allowIncome Boolean @default(true)
+  includeInTotal Boolean @default(true)
   details Json @default("{}")
   position Int @default(0)
   ownerId  String

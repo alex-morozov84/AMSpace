@@ -2,6 +2,7 @@ import { type ComponentProps, type ReactNode, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { PencilIcon } from 'lucide-react'
 
+import type { QueryOwner } from '@/shared/api/query-session'
 import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
 import { Disclosure } from '@/shared/ui/disclosure'
@@ -11,6 +12,7 @@ import { AccountIcon } from './account-summary'
 import { BalanceChart } from './balance-chart'
 import { AccountsEditor, SnapshotEditor } from './balance-editor'
 import { FieldSelect } from './controls'
+import { exactMoney } from './exact-money'
 import { JournalTable } from './journal'
 import {
   type Account,
@@ -22,6 +24,7 @@ import {
   type Point,
   totals,
 } from './model'
+import { includedTotal, partial } from './reconciliation'
 
 type Props = Omit<ComponentProps<typeof JournalTable>, 'group'> & {
   points: Point[]
@@ -29,7 +32,8 @@ type Props = Omit<ComponentProps<typeof JournalTable>, 'group'> & {
   saveAccount?: (account: Account) => void | Promise<void>
   groups?: AccountGroup[]
   saveGroup?: (group: AccountGroup) => Promise<void>
-  comparison?: ReactNode
+  owner?: QueryOwner
+  comparison?: (add: ReactNode) => ReactNode
   initialAt?: string
 }
 
@@ -44,6 +48,7 @@ export function BalancePanel({
   groups = [],
   saveGroup,
   comparison,
+  owner,
   initialAt,
 }: Props) {
   const t = useTranslations('financePreview')
@@ -54,6 +59,15 @@ export function BalancePanel({
   const sorted = [...points].sort((a, b) => a.at.localeCompare(b.at))
   return (
     <div className="space-y-4">
+      {comparison?.(
+        <Button
+          className="max-sm:h-11"
+          onClick={() => setEditing('new')}
+          disabled={!hasActiveAccounts}
+        >
+          {t('newSnapshot')}
+        </Button>
+      )}
       <Card className="p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">{t('history')}</h2>
@@ -63,21 +77,23 @@ export function BalancePanel({
                 {t('manage')}
               </Button>
             )}
-            <Button
-              className="max-sm:h-11"
-              onClick={() => setEditing('new')}
-              disabled={!hasActiveAccounts}
-            >
-              {t('newSnapshot')}
-            </Button>
+            {!owner && (
+              <Button
+                className="max-sm:h-11"
+                onClick={() => setEditing('new')}
+                disabled={!hasActiveAccounts}
+              >
+                {t('newSnapshot')}
+              </Button>
+            )}
           </div>
         </div>
         {!hasActiveAccounts && (
           <p className="text-sm text-muted-foreground">{t('noActiveAccounts')}</p>
         )}
-        <div className="grid min-w-0 gap-3">
+        <div className="grid min-w-0 divide-y">
           {[...sorted].reverse().map((point) => (
-            <div key={point.id} className="relative min-w-0 rounded-xl border p-1">
+            <div key={point.id} className="relative min-w-0 py-1">
               <Disclosure
                 animated
                 className="min-w-0 [&>summary]:min-h-11 [&>summary]:ps-2 [&>summary]:pe-14"
@@ -86,11 +102,14 @@ export function BalancePanel({
                   <span className="flex flex-1 flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
                     {momentLabel(point.at, locale)}
                     <strong className="text-foreground tabular-nums">
-                      {money(balanceTotal(point), locale)}
+                      {exactMoney(includedTotal(accounts, point.balances), locale)}
                     </strong>
                   </span>
                 }
               >
+                {owner && partial(accounts, point.balances) && (
+                  <p className="mb-2 text-xs text-muted-foreground">{t('reconcile.partial')}</p>
+                )}
                 <AccountGroups
                   accounts={pointAccounts(
                     accounts.filter(({ id }) => Object.hasOwn(point.balances, id)),
@@ -108,6 +127,11 @@ export function BalancePanel({
                       <AccountIcon type={account.accountType} />
                       <span className="min-w-0 flex-1 font-medium wrap-anywhere">
                         {account.name}
+                        {account.includeInTotal === false && (
+                          <span className="block text-xs text-muted-foreground">
+                            {t('reconcile.excluded')}
+                          </span>
+                        )}
                       </span>
                       <span className="max-w-[48%] text-end font-semibold wrap-anywhere tabular-nums">
                         {money(point.balances[account.id]!, locale)}
@@ -131,12 +155,13 @@ export function BalancePanel({
           ))}
         </div>
       </Card>
-      {sorted.length > 1 && <BalanceTrend points={sorted} />}
-      {comparison ?? (
+      {!owner && sorted.length > 1 && <BalanceTrend points={sorted} />}
+      {!owner && (
         <Compare points={sorted} rows={rows} accounts={accounts} trips={trips} edit={edit} />
       )}
       {editing && (
         <SnapshotEditor
+          owner={owner}
           point={editing === 'new' ? undefined : editing}
           initialAt={initialAt}
           points={points}

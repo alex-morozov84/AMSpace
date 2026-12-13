@@ -61,7 +61,8 @@ export class FinanceBalancesController {
   @RequestContextPolicy({ kind: 'personal' })
   @Header('Cache-Control', 'private, no-store')
   @ApiOperation({
-    summary: 'Read ordered personal accounts, favorites, settings, revision and snapshots',
+    summary:
+      'Read ordered personal accounts, favorites, inclusion in totals, settings, revision and snapshots',
   })
   @ApiResponse({ status: 200, headers: PRIVATE_NO_STORE_HEADERS })
   @SchemaResponse({ type: AccountDirectoryDto, status: 200 })
@@ -93,13 +94,16 @@ export class FinanceBalancesController {
   @ApiResponse({ status: 200, headers: PRIVATE_NO_STORE_HEADERS })
   @ApiResponse({ status: 404, description: 'One or more snapshots are unavailable' })
   @ApiResponse({ status: 409, description: 'Snapshots are not in chronological order' })
-  @ApiOperation({ summary: 'Compare personal snapshots and operations between their exact times' })
+  @ApiOperation({
+    summary:
+      'Compare included balances and operations (start, end], including unassigned operations and optional adjacent differences (intervals=true)',
+  })
   @SchemaResponse({ type: FinanceComparisonDto, status: 200 })
   compare(
     @CurrentUser('sub') ownerId: string,
     @Query({ schema: FinanceComparisonQueryDto.schema }) query: FinanceComparisonQueryDto
   ): Promise<FinanceComparisonDto> {
-    return this.comparison.compare(ownerId, query.start, query.end)
+    return this.comparison.compare(ownerId, query.start, query.end, query.intervals === 'true')
   }
 
   @Put('account')

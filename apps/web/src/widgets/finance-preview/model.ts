@@ -39,6 +39,7 @@ export type Account = {
   name: string
   archived?: boolean
   favorite?: boolean
+  includeInTotal?: boolean
   accountType?: FinanceAccountType
   allowIncome?: boolean
   allowExpense?: boolean

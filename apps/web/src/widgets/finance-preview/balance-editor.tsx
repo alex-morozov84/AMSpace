@@ -3,6 +3,7 @@ import { useFormState, useWatch } from 'react-hook-form'
 import { useLocale, useTranslations } from 'next-intl'
 import { z } from 'zod'
 
+import type { QueryOwner } from '@/shared/api/query-session'
 import { useLocalizedForm } from '@/shared/hooks/use-localized-form'
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
@@ -21,11 +22,13 @@ import { toast } from '@/shared/ui/toast'
 
 import { AccountGroups, pointAccounts } from './account-groups'
 import { AccountIcon } from './account-summary'
+import { LiveDifference } from './balance-estimate'
 import { FieldSelect } from './controls'
 import { DateField } from './date-fields'
 import { exactMoney } from './exact-money'
-import { moscowInstant } from './journal-api'
+import { moscowInstant, moscowMinute } from './journal-api'
 import { type Account, type AccountGroup, currentMoment, money, type Point } from './model'
+import { includedTotal, partial } from './reconciliation'
 
 const pointSchema = z.object({
   at: z.iso.datetime({ local: true, precision: -1 }),
@@ -33,20 +36,29 @@ const pointSchema = z.object({
 })
 const accountSchema = z.object({ name: z.string().trim().min(1).max(80) })
 function amount(value: string) {
-  return /^-?\d+([.,]\d{1,2})?$/.test(value)
-    ? Math.round(Number(value.replace(',', '.')) * 100)
-    : NaN
+  if (!/^-?\d+([.,]\d{1,2})?$/.test(value)) return NaN
+  const [whole, fraction = ''] = value.split(/[.,]/)
+  return Number(whole + fraction.padEnd(2, '0'))
+}
+
+function inputAmount(value?: number) {
+  if (value === undefined) return ''
+  const digits = String(Math.abs(value)).padStart(3, '0')
+  const cents = digits.slice(-2)
+  return (value < 0 ? '-' : '') + digits.slice(0, -2) + (cents === '00' ? '' : '.' + cents)
 }
 
 export function SnapshotEditor({
+  owner,
   point,
   initialAt,
-  points,
-  accounts,
-  groups = [],
+  points: sourcePoints,
+  accounts: sourceAccounts,
+  groups: sourceGroups = [],
   close,
   save,
 }: {
+  owner?: QueryOwner
   point?: Point
   initialAt?: string
   points: Point[]
@@ -57,13 +69,13 @@ export function SnapshotEditor({
 }) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
-  const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(
-      point
-        ? Object.entries(point.balances).map(([key, value]) => [key, String(value / 100)])
-        : accounts.filter((account) => !account.archived).map((account) => [account.id, ''])
-    )
-  )
+  const [{ points, accounts, groups, openedAt }] = useState(() => ({
+    points: sourcePoints,
+    accounts: sourceAccounts,
+    groups: sourceGroups,
+    openedAt: owner ? moscowMinute(new Date()) : currentMoment(),
+  }))
+  const [draft, setDraft] = useState<Record<string, string>>({})
   const [excluded, setExcluded] = useState<Set<string>>(
     () =>
       new Set(
@@ -73,7 +85,7 @@ export function SnapshotEditor({
   const [error, setError] = useState<'invalidBalance' | 'duplicatePoint'>()
   const [apiError, setApiError] = useState<unknown>()
   const form = useLocalizedForm(pointSchema, {
-    defaultValues: { at: point?.at ?? initialAt ?? currentMoment(), note: point?.note ?? '' },
+    defaultValues: { at: point?.at ?? initialAt ?? openedAt, note: point?.note ?? '' },
   })
   const { isDirty, isSubmitting } = useFormState({ control: form.control })
   const at = useWatch({ control: form.control, name: 'at' })
@@ -84,15 +96,20 @@ export function SnapshotEditor({
       ? Date.parse(moscowInstant(at))
       : NaN
   let mostRecent = -Infinity
-  let previousBalances: Point['balances'] | undefined
+  let prior: Point | undefined
   for (const item of points) {
     if (item.id === point?.id) continue
     const instant = Date.parse(item.instant ?? moscowInstant(item.at))
     if (instant > mostRecent && instant < cutoff) {
       mostRecent = instant
-      previousBalances = item.balances
+      prior = item
     }
   }
+  const previousBalances = prior?.balances
+  const defaults = point ? point.balances : previousBalances
+  const values = Object.fromEntries(
+    accounts.map(({ id }) => [id, draft[id] ?? inputAmount(defaults?.[id])])
+  )
   const balances = Object.fromEntries(
     Object.entries(values)
       .filter(([id]) => !excluded.has(id))
@@ -101,13 +118,13 @@ export function SnapshotEditor({
   const amounts = Object.values(balances)
   const entered = amounts.filter(Number.isSafeInteger)
   const complete = amounts.length > 0 && amounts.every(Number.isSafeInteger)
+  const current = includedTotal(accounts, balances)
   const canSave =
     !point ||
     isDirty ||
     amounts.length !== Object.keys(point.balances).length ||
     Object.entries(balances).some(([id, value]) => point.balances[id] !== value)
   function toggle(id: string, included: boolean) {
-    if (included && !(id in values)) setValues((previous) => ({ ...previous, [id]: '' }))
     setExcluded((previous) => {
       const next = new Set(previous)
       if (included) next.delete(id)
@@ -217,7 +234,14 @@ export function SnapshotEditor({
                           }}
                         />
                         <AccountIcon type={account.accountType} />
-                        <span className="min-w-0 wrap-anywhere">{account.name}</span>
+                        <span className="min-w-0 wrap-anywhere">
+                          {account.name}
+                          {account.includeInTotal === false && (
+                            <span className="block text-xs font-normal text-muted-foreground">
+                              {t('reconcile.excluded')}
+                            </span>
+                          )}
+                        </span>
                       </Label>
                       <div className="grid min-w-0 gap-1 text-end">
                         <Input
@@ -237,7 +261,7 @@ export function SnapshotEditor({
 
                           onChange={(event) => {
                             const next = event.target.value
-                            setValues((current) => ({ ...current, [account.id]: next }))
+                            setDraft((current) => ({ ...current, [account.id]: next }))
                             setError(undefined)
                           }}
                         />
@@ -267,13 +291,22 @@ export function SnapshotEditor({
               </Label>
             </fieldset>
           </div>
+          {owner && prior?.instant && complete && Number.isFinite(cutoff) && (
+            <LiveDifference
+              owner={owner}
+              prior={prior}
+              accounts={accounts}
+              through={new Date(cutoff).toISOString()}
+              current={current}
+            />
+          )}
+          {owner && partial(accounts, balances) && (
+            <p className="text-xs text-muted-foreground">{t('reconcile.partial')}</p>
+          )}
           {entered.length > 0 && (
             <p className="shrink-0 text-end font-semibold wrap-anywhere tabular-nums">
               {t(complete ? 'total' : 'balancePartialTotal', {
-                amount: exactMoney(
-                  entered.reduce((sum, value) => sum + BigInt(value), BigInt(0)),
-                  locale
-                ),
+                amount: exactMoney(current, locale),
               })}
             </p>
           )}

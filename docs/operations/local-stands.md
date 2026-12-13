@@ -650,7 +650,12 @@ Use only fictional names and last four digits. Do not enter full payment credent
 To check reconciliation, choose **Reconcile** in **Accounts**.
 Check the group order against **Accounts**. Toggle a group by its total.
 Exclude a row and include it again. Verify that its input survives.
-Record two snapshots with different times. Record one expense between those times.
+Record three snapshots with different times. Check prefilled amounts and the
+live difference before saving. Record an expense without an account between
+the first two snapshots. Exclude an account from the total, check its operations
+remain in the journal and restore the setting. Compare the first and last points.
+Verify the adjacent differences add up to the result. Check that the monthly
+chart and its report use the same interval. Record one expense between two snapshots.
 Select both snapshots and expand the operations. Check the balance change
 against income minus expenses. The initial moment is excluded. The final
 moment is included.

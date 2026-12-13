@@ -11,19 +11,24 @@ export function operationFilter(
   const text = query.query?.replace(/[\\%_]/g, '\\$&')
   const contains = text ? { contains: text, mode: 'insensitive' as const } : undefined
   return {
-    AND: contains
-      ? [
-          {
-            OR: [
-              { merchant: contains },
-              { source: { name: contains } },
-              { description: contains },
-              { note: contains },
-              { category: contains },
-            ],
-          },
-        ]
-      : undefined,
+    AND: [
+      ...(query.reconciliation
+        ? [{ OR: [{ accountId: null }, { account: { includeInTotal: true } }] }]
+        : []),
+      ...(contains
+        ? [
+            {
+              OR: [
+                { merchant: contains },
+                { source: { name: contains } },
+                { description: contains },
+                { note: contains },
+                { category: contains },
+              ],
+            },
+          ]
+        : []),
+    ],
     ownerId,
     kind: query.kind,
     tags: tags ? { some: { ownerId, tagId: { in: tags } } } : undefined,

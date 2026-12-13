@@ -353,7 +353,11 @@ describe('finance preview forms', () => {
   it('updates the group subtotal and the overall total as balances are entered', () => {
     renderRussian(
       <SnapshotEditor
-        points={[]}
+        initialAt="2026-12-13T10:00"
+        points={[
+          { id: 'old', at: '2026-10-10T10:00', balances: { card: 10000, deposit: 20000 } },
+          { id: 'next', at: '2026-12-14T10:00', balances: { card: 50000 } },
+        ]}
         groups={[{ id: 'group', name: 'Яндекс' }]}
         accounts={[
           { id: 'card', name: 'Карта', groupId: 'group' },
@@ -368,8 +372,12 @@ describe('finance preview forms', () => {
       fireEvent.change(screen.getByRole('textbox', { name: name + ' / ' + t.sum }), {
         target: { value },
       })
+    expect(screen.getByRole('textbox', { name: 'Карта / ' + t.sum })).toHaveValue('100')
+    expect(screen.getByRole('textbox', { name: 'Вклад / ' + t.sum })).toHaveValue('200')
+    expect(screen.getByRole('textbox', { name: 'Наличные / ' + t.sum })).toHaveValue('')
+    fill('Карта', '101')
+    expect(screen.getByText(/^Введено: 301/)).toBeVisible()
     fill('Карта', '100')
-    fill('Вклад', '200')
     const card = screen.getByRole('checkbox', { name: 'Карта' })
     fireEvent.click(card)
     expect(screen.getByText(/^Введено: 200/)).toBeVisible()

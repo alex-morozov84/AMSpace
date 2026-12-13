@@ -63,6 +63,7 @@ export function AccountEditor({
         archived: false,
         allowExpense: true,
         allowIncome: true,
+        includeInTotal: true,
         details: {},
       }
   )
@@ -88,6 +89,7 @@ export function AccountEditor({
     values.groupId !== initial.groupId ||
     values.allowExpense !== initial.allowExpense ||
     values.allowIncome !== initial.allowIncome ||
+    (values.includeInTotal ?? true) !== (initial.includeInTotal ?? true) ||
     fields.some((key) => details[key] !== initial.details[key])
   const { errors } = form.formState
   function submit() {
@@ -202,16 +204,23 @@ export function AccountEditor({
                   ))}
                 </Disclosure>
                 <Disclosure animated label={t('settings')} contentClassName="grid gap-3">
-                  {(['allowExpense', 'allowIncome'] as const).map((field) => (
+                  {(['allowExpense', 'allowIncome', 'includeInTotal'] as const).map((field) => (
                     <Label key={field} className="flex min-h-10 items-center gap-2">
                       <Checkbox
-                        checked={values[field]}
+                        checked={values[field] ?? true}
                         onCheckedChange={(value) => {
                           if (field === 'allowExpense') setExpenseChosen(true)
                           form.setValue(field, value, { shouldDirty: true })
                         }}
                       />
-                      {t(field)}
+                      <span>
+                        {t(field)}
+                        {field === 'includeInTotal' && (
+                          <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                            {t('totalHint')}
+                          </span>
+                        )}
+                      </span>
                     </Label>
                   ))}
                 </Disclosure>

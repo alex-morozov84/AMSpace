@@ -11,7 +11,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowDownUpIcon,
   ChevronDownIcon,
-  ClockIcon,
   FolderPlusIcon,
   PencilIcon,
   PlusIcon,
@@ -39,12 +38,12 @@ import { type AccountActions, AccountDetail } from './account-detail'
 import { AccountEditor } from './account-editor'
 import { blocks } from './account-labels'
 import { AccountSummary, groupFact, latestFacts } from './account-summary'
+import { BalanceEstimate } from './balance-estimate'
 import { AccountsSkeleton } from './balance-loading'
 import { changeAccounts, loadBalances } from './balances-api'
 import { ChangeError, GroupEditor } from './directory-change'
 import { exactMoney } from './exact-money'
-import { financeKey, moscowMinute } from './journal-api'
-import { momentLabel } from './model'
+import { financeKey } from './journal-api'
 import { navigateFinancePanel } from './use-finance-panel'
 
 import 'client-only'
@@ -108,6 +107,10 @@ export default function Accounts(actions: AccountActions) {
     onSuccess: async (result, { change, quick }) => {
       await client.cancelQueries({ queryKey: key })
       client.setQueryData(key, result)
+      if ('account' in change) {
+        void client.invalidateQueries({ queryKey: [...financeKey(owner), 'comparison'] })
+        void client.invalidateQueries({ queryKey: [...financeKey(owner), 'operations'] })
+      }
       if (quick) return
       setModal(undefined)
       if ('account' in change) setSelected(change.account.archived ? undefined : change.account.id)
@@ -287,21 +290,12 @@ export default function Accounts(actions: AccountActions) {
       {!data.accounts.length ? (
         <Card className="p-5 text-sm text-muted-foreground">{c('directory.empty')}</Card>
       ) : (
-        facts.size > 0 && (
-          <p
-            className={cn(
-              'flex items-center gap-2 px-1 text-xs text-muted-foreground',
-              item && 'max-lg:hidden'
-            )}
-          >
-            <ClockIcon className="size-3.5" aria-hidden="true" />
-            {common
-              ? c('directory.asOf', {
-                  date: momentLabel(moscowMinute(new Date(common)), locale),
-                })
-              : c('directory.latest')}
-          </p>
-        )
+        <div className={cn('empty:hidden', item && 'max-lg:hidden')}>
+          <BalanceEstimate key={data.snapshots.at(-1)?.capturedAt} owner={owner} data={data} />
+          {!common && facts.size > 0 && (
+            <p className="mt-1 text-xs text-muted-foreground">{c('directory.latest')}</p>
+          )}
+        </div>
       )}
       <div className={cn('grid items-start gap-5', item && 'lg:grid-cols-2')}>
         <div className={cn('grid min-w-0 gap-4', item && 'max-lg:hidden')}>

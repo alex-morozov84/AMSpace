@@ -17,12 +17,15 @@ import { BalanceSkeleton } from './balance-loading'
 import { loadBalances, savePoint } from './balances-api'
 import { financeKey, moscowMinute } from './journal-api'
 import type { Operation, Point } from './model'
-import { ServerComparison } from './server-comparison'
+import type { ReportBounds } from './reconciliation'
+import { Reconciliation } from './reconciliation-panel'
 import { navigateFinancePanel } from './use-finance-panel'
 export function ServerBalance({
   owner,
   edit,
+  details,
 }: {
+  details: (range: ReportBounds) => void
   owner: QueryOwner
   edit: (row: Operation) => void
 }) {
@@ -47,7 +50,7 @@ export function ServerBalance({
     },
   })
 
-  if (query.isError)
+  if (query.isError && !query.data)
     return (
       <div className="space-y-2">
         <ApiErrorAlert error={query.error} />
@@ -56,9 +59,10 @@ export function ServerBalance({
         </Button>
       </div>
     )
-  if (!query.data) return <BalanceSkeleton back />
+  if (!query.data) return <BalanceSkeleton />
 
-  const accounts = accountLabels(query.data, t('noAccountGroup'))
+  const data = query.data
+  const accounts = accountLabels(data, t('noAccountGroup'))
   const groups = [...query.data.groups]
   groups.splice(query.data.ungroupedAt, 0, {
     id: '',
@@ -79,6 +83,7 @@ export function ServerBalance({
 
   return (
     <>
+      {query.isError && <ApiErrorAlert error={query.error} />}
       <Button
         variant="ghost"
         className="-ms-3 mb-2 min-h-11"
@@ -88,6 +93,7 @@ export function ServerBalance({
         {t('directory.back')}
       </Button>
       <BalancePanel
+        owner={owner}
         points={points}
         accounts={query.data.accounts}
         groups={groups}
@@ -97,10 +103,18 @@ export function ServerBalance({
         savePoint={async (point) => {
           await save.mutateAsync(point)
         }}
-        initialAt={moscowMinute(new Date())}
-        comparison={
-          <ServerComparison owner={owner} points={points} accounts={accounts} edit={edit} />
-        }
+        comparison={(add) => (
+          <Reconciliation
+            data={data}
+            add={add}
+            details={details}
+            groups={groups}
+            owner={owner}
+            points={points}
+            accounts={accounts}
+            edit={edit}
+          />
+        )}
       />
     </>
   )

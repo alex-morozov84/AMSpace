@@ -51,6 +51,7 @@ import type { Kind, Operation } from './model'
 import { FinanceNavigation } from './navigation'
 import { useFinanceOffline } from './offline-operations'
 import { OperationsLayout } from './operations-layout'
+import type { ReportBounds } from './reconciliation'
 import { OfflineSaveError, saveJournalEntry } from './save-journal-entry'
 import { ServerExport } from './server-export'
 import { asOperationFilters, currentJournalFilters, filterCategories } from './server-filters'
@@ -110,6 +111,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
   const client = useQueryClient()
   const offline = useFinanceOffline(owner)
   const [panel, setPanel] = useFinancePanel()
+  const [reportBounds, setReportBounds] = useState<ReportBounds>()
   const loadJournal = panel !== 'catalogPrototype'
   const [catalogTab, setCatalogTab] = useState<CatalogTab>('categories')
   const [renameListener, setRenameListener] = useState<RenameListener>()
@@ -259,7 +261,10 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
         {mode.notice}
         <Tabs
           value={panel === 'balance' ? 'accounts' : panel}
-          onValueChange={setPanel}
+          onValueChange={(next) => {
+            setReportBounds(undefined)
+            setPanel(next)
+          }}
           className="gap-4"
         >
           <FinanceNavigation live add={() => open('expense')} panel={panel} />
@@ -359,6 +364,7 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
           </TabsContent>
           <TabsContent value="reports">
             <ServerReports
+              initialBounds={reportBounds}
               owner={owner}
               accounts={accounts}
               trips={trips}
@@ -367,11 +373,16 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
             />
           </TabsContent>
           <TabsContent value="accounts">
-            <Suspense
-              fallback={panel === 'balance' ? <BalanceSkeleton back /> : <AccountsSkeleton />}
-            >
+            <Suspense fallback={panel === 'balance' ? <BalanceSkeleton /> : <AccountsSkeleton />}>
               {panel === 'balance' ? (
-                <ServerBalance owner={owner} edit={(row) => open(row.kind, row)} />
+                <ServerBalance
+                  details={(bounds) => {
+                    setReportBounds(bounds)
+                    setPanel('reports')
+                  }}
+                  owner={owner}
+                  edit={(row) => open(row.kind, row)}
+                />
               ) : (
                 <Accounts
                   owner={owner}

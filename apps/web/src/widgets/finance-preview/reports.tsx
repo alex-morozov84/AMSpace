@@ -20,10 +20,20 @@ import { barGroup, monthKeys, monthSlot, ReportLegend, useReportSeries } from '.
 
 type Props = Omit<ComponentProps<typeof JournalTable>, 'group'> & {
   filters: Filters
+  chartOnly?: boolean
   aggregate?: FinanceMonthlyReport['months']
   detail?: (month: string) => React.ReactNode
 }
-export function MonthlyReport({ rows, filters, accounts, trips, edit, aggregate, detail }: Props) {
+export function MonthlyReport({
+  rows,
+  filters,
+  accounts,
+  trips,
+  edit,
+  aggregate,
+  detail,
+  chartOnly,
+}: Props) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
   const [selected, setSelected] = useState(aggregate ? '' : '2026-10')
@@ -128,7 +138,7 @@ export function MonthlyReport({ rows, filters, accounts, trips, edit, aggregate,
           )}
         </section>
       )}
-      {detail ? (
+      {chartOnly ? null : detail ? (
         current && detail(current)
       ) : (
         <JournalTable
