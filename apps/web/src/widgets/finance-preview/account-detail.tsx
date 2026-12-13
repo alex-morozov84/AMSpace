@@ -1,7 +1,7 @@
 import { useLocale, useTranslations } from 'next-intl'
 import { accountProperties, type AccountProperty, type ManagedAccount } from '@amcore/shared'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeftIcon, PencilIcon } from 'lucide-react'
+import { ArrowLeftIcon, PencilIcon, XIcon } from 'lucide-react'
 
 import type { QueryOwner } from '@/shared/api/query-session'
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
@@ -44,7 +44,12 @@ function AccountInfo({ item }: { item: ManagedAccount }) {
     if (field === 'lastFour') return t('masked', { digits: value })
     return value
   }
-  const fields: AccountProperty[] = [...accountProperties[item.accountType], 'note']
+  const fields: AccountProperty[] = [
+    ...accountProperties[item.accountType].filter(
+      (field) => field !== 'ends' && field !== 'maturity'
+    ),
+    'note',
+  ]
   return (
     <dl className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-3 text-sm [&_dt]:text-muted-foreground [&_dd]:text-end [&_dd]:font-medium [&_dd]:wrap-anywhere [&_dd]:tabular-nums">
       <dt>{t('type')}</dt>
@@ -166,22 +171,54 @@ export function AccountDetail({
   archive: () => void
 }) {
   const c = useTranslations('financePreview')
+  const locale = useLocale()
+  const { ends, maturity } = item.details
   return (
     <Card className="min-w-0 gap-4 p-4 motion-safe:animate-in motion-safe:fade-in">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button variant="ghost" className="-ms-2 min-h-11" onClick={back}>
+        <Button variant="ghost" className="-ms-2 min-h-11 lg:hidden" onClick={back}>
           <ArrowLeftIcon aria-hidden="true" />
           {c('directory.back')}
         </Button>
+        <p className="hidden min-w-0 flex-1 text-sm wrap-anywhere text-muted-foreground lg:block">
+          {group}
+        </p>
         <Button variant="outline" className="min-h-11" onClick={change}>
           <PencilIcon aria-hidden="true" />
           {c('editAccount')}
         </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="hidden size-11 lg:inline-flex"
+          aria-label={c('close')}
+          onClick={back}
+        >
+          <XIcon aria-hidden="true" />
+        </Button>
       </div>
-      <p className="text-sm break-words text-muted-foreground">{group}</p>
+      <p className="text-sm break-words text-muted-foreground lg:hidden">{group}</p>
       <h2 className="flex items-center gap-3">
         <AccountSummary item={item} fact={facts.get(item.id)} />
       </h2>
+      {item.accountType === 'deposit' && (ends || maturity) && (
+        <dl className="flex flex-wrap items-end justify-between gap-3 rounded-xl bg-muted p-4">
+          {ends && (
+            <div>
+              <dt className="text-xs text-muted-foreground">{c('directory.ends')}</dt>
+              <dd className="mt-1 font-medium tabular-nums">{numericDate(ends, locale)}</dd>
+            </div>
+          )}
+          {maturity && (
+            <div className="min-w-0">
+              <dt className="text-xs text-muted-foreground">{c('directory.maturityLabel')}</dt>
+              <dd className="mt-1 text-xl font-semibold wrap-anywhere tabular-nums">
+                {money(Math.round(Number(maturity) * 100), locale)}
+              </dd>
+            </div>
+          )}
+        </dl>
+      )}
       {!item.archived && (
         <div className="flex flex-wrap gap-2">
           {item.allowExpense && (

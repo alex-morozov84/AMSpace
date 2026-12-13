@@ -1,4 +1,4 @@
-import type { FinanceTag } from '@amcore/shared'
+import type { FinanceAccountType, FinanceTag } from '@amcore/shared'
 import type { FinanceAttachmentInfo } from '@amcore/shared'
 
 import fixture from './fixture.json'
@@ -38,6 +38,8 @@ export type Account = {
   id: string
   name: string
   archived?: boolean
+  favorite?: boolean
+  accountType?: FinanceAccountType
   allowIncome?: boolean
   allowExpense?: boolean
   groupId?: string | null

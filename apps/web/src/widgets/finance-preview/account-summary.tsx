@@ -45,6 +45,14 @@ export function groupFact(items: ManagedAccount[], facts: Map<string, Fact>) {
   return items.reduce((total, item) => total + facts.get(item.id)!.amount, BigInt(0))
 }
 
+export function AccountIcon({ type = 'other' }: { type?: ManagedAccount['accountType'] }) {
+  const Icon = icons[type]
+  return (
+    <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-selection/10 text-selection dark:text-foreground">
+      <Icon aria-hidden="true" className="size-5" />
+    </span>
+  )
+}
 export function AccountSummary({
   item,
   fact,
@@ -56,7 +64,7 @@ export function AccountSummary({
 }) {
   const t = useTranslations('financePreview.directory')
   const locale = useLocale()
-  const Icon = icons[item.accountType]
+
   const { lastFour, rate, ends } = item.details
   const subtitle = [
     lastFour && t('masked', { digits: lastFour }),
@@ -67,9 +75,7 @@ export function AccountSummary({
     .join(' / ')
   return (
     <>
-      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-selection/10 text-selection dark:text-foreground">
-        <Icon aria-hidden="true" className="size-5" />
-      </span>
+      <AccountIcon type={item.accountType} />
       <span className="grid min-w-0 flex-1 gap-1 text-start">
         <span className="font-medium wrap-anywhere">{item.name}</span>
         <span className="text-xs text-muted-foreground">{subtitle || t(item.accountType)}</span>

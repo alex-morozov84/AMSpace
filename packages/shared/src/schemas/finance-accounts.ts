@@ -52,6 +52,7 @@ export const accountTypes = Object.keys(accountProperties) as FinanceAccountType
 export const managedAccountSchema = financeAccountSchema
   .extend({
     accountType: z.enum(accountTypes),
+    favorite: z.boolean().optional(),
     allowExpense: z.boolean(),
     allowIncome: z.boolean(),
     details: properties,

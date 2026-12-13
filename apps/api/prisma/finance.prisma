@@ -68,6 +68,7 @@ model FinanceAccountGroup {
 
 model FinanceAccount {
   accountType String @default("other")
+  favorite Boolean @default(false)
   allowExpense Boolean @default(true)
   allowIncome Boolean @default(true)
   details Json @default("{}")

@@ -33,6 +33,7 @@ export async function readDirectory(
       archived: true,
       details: true,
       accountType: true,
+      favorite: true,
       allowExpense: true,
       allowIncome: true,
     },

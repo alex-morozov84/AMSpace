@@ -16,6 +16,7 @@ import {
   PencilIcon,
   PlusIcon,
   ScaleIcon,
+  StarIcon,
 } from 'lucide-react'
 
 import { ClientErrorCode, ClientStateError } from '@/shared/api/error-codes'
@@ -94,16 +95,20 @@ export default function Accounts(actions: AccountActions) {
   const mutation = useMutation({
     networkMode: 'always',
     retry: false,
-    mutationFn: async (command: AccountChange) => {
+    mutationFn: async (command: AccountChange & { quick?: boolean }) => {
       const session = captureQuerySession(client)
-      const result = await changeAccounts(owner, command)
+      const result = await changeAccounts(owner, {
+        revision: command.revision,
+        change: command.change,
+      })
       if (!isCurrentQuerySession(client, session))
         throw new ClientStateError(ClientErrorCode.AUTH_CONTINUATION_CHANGED)
       return result
     },
-    onSuccess: async (result, { change }) => {
+    onSuccess: async (result, { change, quick }) => {
       await client.cancelQueries({ queryKey: key })
       client.setQueryData(key, result)
+      if (quick) return
       setModal(undefined)
       if ('account' in change) setSelected(change.account.archived ? undefined : change.account.id)
       toast.add({
@@ -159,28 +164,60 @@ export default function Accounts(actions: AccountActions) {
     )
   function row(account: ManagedAccount) {
     return (
-      <Button
-        key={account.id}
-        className="h-auto min-h-16 w-full min-w-0 justify-start gap-3 rounded-none px-3 py-2.5 whitespace-normal sm:px-5 focus-visible:ring-inset"
-        variant={account.id === selected ? 'selection-soft' : 'ghost'}
-        aria-pressed={account.id === selected}
-        onClick={() => setSelected(account.id)}
-      >
-        <AccountSummary
-          item={
-            account.archived
-              ? {
-                  ...account,
-                  name: [groups.find((g) => g.id === account.groupId)?.name, account.name].join(
-                    ' / '
-                  ),
-                }
-              : account
-          }
-          compact={!!common && !account.archived}
-          fact={facts.get(account.id)}
-        />
-      </Button>
+      <div key={account.id} className="relative">
+        {!account.archived && (
+          <Button
+            type="button"
+            className="absolute start-0 top-1/2 z-10 size-11 -translate-y-1/2 text-muted-foreground"
+            size="icon"
+            variant="ghost"
+            disabled={mutation.isPending}
+            aria-pressed={!!account.favorite}
+            aria-label={c('favorite', {
+              name: [groups.find((g) => g.id === account.groupId)?.name, account.name]
+                .filter(Boolean)
+                .join(' / '),
+            })}
+            title={c('favorite', { name: account.name })}
+            onClick={() =>
+              mutation.mutate({
+                quick: true,
+                revision: data.revision,
+                change: { account: { ...account, favorite: !account.favorite } },
+              })
+            }
+          >
+            <StarIcon
+              className={account.favorite ? 'fill-current text-primary' : ''}
+              aria-hidden="true"
+            />
+          </Button>
+        )}
+        <Button
+          className={cn(
+            'h-auto min-h-16 w-full min-w-0 justify-start gap-2 rounded-none px-3 py-2.5 whitespace-normal sm:gap-3 sm:px-5 focus-visible:ring-inset',
+            !account.archived && 'ps-11 sm:ps-12'
+          )}
+          variant={account.id === selected ? 'selection-soft' : 'ghost'}
+          aria-pressed={account.id === selected}
+          onClick={() => setSelected(account.id)}
+        >
+          <AccountSummary
+            item={
+              account.archived
+                ? {
+                    ...account,
+                    name: [groups.find((g) => g.id === account.groupId)?.name, account.name].join(
+                      ' / '
+                    ),
+                  }
+                : account
+            }
+            compact={!!common && !account.archived}
+            fact={facts.get(account.id)}
+          />
+        </Button>
+      </div>
     )
   }
   return (
@@ -246,34 +283,40 @@ export default function Accounts(actions: AccountActions) {
         </div>
       </div>
       {query.isError && <ApiErrorAlert error={query.error} />}
+      {mutation.variables?.quick && <ChangeError error={mutation.error} />}
+      {!data.accounts.length ? (
+        <Card className="p-5 text-sm text-muted-foreground">{c('directory.empty')}</Card>
+      ) : (
+        facts.size > 0 && (
+          <p
+            className={cn(
+              'flex items-center gap-2 px-1 text-xs text-muted-foreground',
+              item && 'max-lg:hidden'
+            )}
+          >
+            <ClockIcon className="size-3.5" aria-hidden="true" />
+            {common
+              ? c('directory.asOf', {
+                  date: momentLabel(moscowMinute(new Date(common)), locale),
+                })
+              : c('directory.latest')}
+          </p>
+        )
+      )}
       <div className={cn('grid items-start gap-5', item && 'lg:grid-cols-2')}>
         <div className={cn('grid min-w-0 gap-4', item && 'max-lg:hidden')}>
-          {!data.accounts.length ? (
-            <Card className="p-5 text-sm text-muted-foreground">{c('directory.empty')}</Card>
-          ) : (
-            facts.size > 0 && (
-              <p className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
-                <ClockIcon className="size-3.5" aria-hidden="true" />
-                {common
-                  ? c('directory.asOf', {
-                      date: momentLabel(moscowMinute(new Date(common)), locale),
-                    })
-                  : c('directory.latest')}
-              </p>
-            )
-          )}
           {visible.map((group) => {
             const total = groupFact(group.items, facts)
             const id = group.id ?? 'none'
             return (
               <Card key={id} className="relative min-w-0 gap-0 overflow-hidden rounded-xl py-0">
                 <Collapsible.Root {...fold(id)}>
-                  <div className="flex items-center bg-muted px-3 sm:px-5">
+                  <div className="relative flex items-center bg-muted px-3 sm:px-5">
                     <Collapsible.Trigger
                       render={
                         <Button
                           variant="ghost"
-                          className="group -ms-2 h-auto min-h-12 min-w-0 shrink justify-start gap-2 px-2 py-2 text-start font-semibold whitespace-normal hover:bg-foreground/5"
+                          className="group static after:absolute after:inset-0 -ms-2 h-auto min-h-12 min-w-0 shrink justify-start gap-2 px-2 py-2 text-start font-semibold whitespace-normal hover:bg-foreground/5"
                         />
                       }
                     >
@@ -287,7 +330,7 @@ export default function Accounts(actions: AccountActions) {
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="size-11 text-muted-foreground hover:bg-foreground/5"
+                        className="relative size-11 text-muted-foreground hover:bg-foreground/5"
                         aria-label={c('directory.changeGroup') + ' / ' + group.name}
                         onClick={() =>
                           setModal({ kind: 'group', data, group: { id, name: group.name } })
@@ -299,7 +342,7 @@ export default function Accounts(actions: AccountActions) {
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="size-11 hover:bg-foreground/5"
+                      className="relative size-11 hover:bg-foreground/5"
                       aria-label={c('directory.addTo', { name: group.name })}
                       title={c('directory.addTo', { name: group.name })}
                       onClick={() => setModal({ kind: 'account', data, initialGroup: group.id })}
@@ -315,7 +358,7 @@ export default function Accounts(actions: AccountActions) {
                   <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden motion-safe:transition-[height] motion-safe:duration-200 data-starting-style:h-0 data-ending-style:h-0">
                     <div className="divide-y border-t">
                       {group.items.length ? (
-                        group.items.map((account) => <div key={account.id}>{row(account)}</div>)
+                        group.items.map(row)
                       ) : (
                         <p className="p-4 text-sm text-muted-foreground">
                           {c('directory.emptyGroup')}

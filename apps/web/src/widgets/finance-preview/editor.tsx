@@ -487,6 +487,23 @@ export function OperationEditor({
                 change={setAccount}
               />
             )}
+            <div className="flex flex-wrap gap-1.5 empty:hidden">
+              {availableAccounts
+                .filter((a) => a.favorite && !a.archived)
+                .map((a) => (
+                  <Button
+                    type="button"
+                    key={a.id}
+                    size="sm"
+                    className="h-auto min-h-8 max-w-full whitespace-normal wrap-anywhere max-sm:min-h-11"
+                    variant={account === a.id ? 'selection' : 'outline'}
+                    aria-pressed={account === a.id}
+                    onClick={() => setAccount(a.id)}
+                  >
+                    {a.name}
+                  </Button>
+                ))}
+            </div>
             {owner && <TagPicker owner={owner} values={tags} change={setTags} />}
             {kind === 'expense' && selectedTrip && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted p-2">

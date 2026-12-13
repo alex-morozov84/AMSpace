@@ -370,6 +370,11 @@ describe('finance preview forms', () => {
       })
     fill('Карта', '100')
     fill('Вклад', '200')
+    const card = screen.getByRole('checkbox', { name: 'Карта' })
+    fireEvent.click(card)
+    expect(screen.getByText(/^Введено: 200/)).toBeVisible()
+    fireEvent.click(card)
+    expect(screen.getByRole('textbox', { name: 'Карта / ' + t.sum })).toHaveValue('100')
     expect(screen.getByRole('button', { name: /Яндекс/ })).toHaveTextContent('300')
     expect(screen.getByText(/^Введено: 300/)).toBeVisible()
     fill('Наличные', '20')
@@ -434,8 +439,9 @@ describe('finance preview forms', () => {
     fireEvent.change(screen.getByRole('textbox', { name: t.amount }), { target: { value: '100' } })
     fireEvent.change(screen.getByLabelText(t.chooseFiles), { target: { files: [file] } })
     const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: /Выберите источник/ }))
-    fireEvent.change(await screen.findByPlaceholderText(t.sources.search), {
+    const sourceInput = screen.getByRole('combobox', { name: /От кого/ })
+    await user.click(sourceInput)
+    fireEvent.change(sourceInput, {
       target: { value: 'Studio' },
     })
     await user.click(

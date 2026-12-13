@@ -7,6 +7,7 @@ import { Card } from '@/shared/ui/card'
 import { Disclosure } from '@/shared/ui/disclosure'
 
 import { AccountGroups, pointAccounts } from './account-groups'
+import { AccountIcon } from './account-summary'
 import { BalanceChart } from './balance-chart'
 import { AccountsEditor, SnapshotEditor } from './balance-editor'
 import { FieldSelect } from './controls'
@@ -74,12 +75,13 @@ export function BalancePanel({
         {!hasActiveAccounts && (
           <p className="text-sm text-muted-foreground">{t('noActiveAccounts')}</p>
         )}
-        <div className="grid gap-1.5 sm:[&:has(>:nth-child(2))]:grid-cols-2">
+        <div className="grid min-w-0 gap-3">
           {[...sorted].reverse().map((point) => (
-            <div key={point.id} className="flex items-start gap-1 rounded-lg border p-1">
+            <div key={point.id} className="relative min-w-0 rounded-xl border p-1">
               <Disclosure
                 animated
-                className="min-w-0 flex-1 p-2"
+                className="min-w-0 [&>summary]:min-h-11 [&>summary]:ps-2 [&>summary]:pe-14"
+                contentClassName="mx-1 mb-1 mt-1"
                 label={
                   <span className="flex flex-1 flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
                     {momentLabel(point.at, locale)}
@@ -96,14 +98,18 @@ export function BalancePanel({
                     groups
                   )}
                   groups={groups}
+                  expand
                   balances={point.balances}
                   renderAccount={(account) => (
                     <div
                       key={account.id}
-                      className="flex flex-wrap justify-between gap-x-2 gap-y-1 text-sm"
+                      className="flex min-h-14 min-w-0 items-center gap-3 px-3 py-2 text-sm"
                     >
-                      <span>{account.name}</span>
-                      <span className="tabular-nums">
+                      <AccountIcon type={account.accountType} />
+                      <span className="min-w-0 flex-1 font-medium wrap-anywhere">
+                        {account.name}
+                      </span>
+                      <span className="max-w-[48%] text-end font-semibold wrap-anywhere tabular-nums">
                         {money(point.balances[account.id]!, locale)}
                       </span>
                     </div>
@@ -114,7 +120,7 @@ export function BalancePanel({
                 type="button"
                 size="icon"
                 variant="ghost"
-                className="max-sm:size-11"
+                className="absolute end-1 top-1 size-11"
                 aria-label={t('editSnapshot')}
                 title={t('editSnapshot')}
                 onClick={() => setEditing(point)}

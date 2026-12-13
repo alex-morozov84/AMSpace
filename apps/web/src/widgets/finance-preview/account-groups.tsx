@@ -89,23 +89,27 @@ export function AccountGroupSection({
   const [open, setOpen] = useState(expand)
   const entered = amounts.filter((value): value is number => Number.isSafeInteger(value))
   return (
-    <Collapsible.Root open={forceOpen || open} onOpenChange={setOpen} className="rounded-lg border">
+    <Collapsible.Root
+      open={forceOpen || open}
+      onOpenChange={setOpen}
+      className="min-w-0 overflow-hidden rounded-xl border bg-card"
+    >
       <Collapsible.Trigger
         render={
           <Button
             type="button"
             variant="ghost"
-            className="group h-auto min-h-11 w-full justify-start gap-2 whitespace-normal px-3 text-start"
+            className="group h-auto min-h-12 w-full justify-start gap-2 rounded-none bg-muted px-3 text-start font-semibold whitespace-normal hover:bg-foreground/5 focus-visible:ring-inset"
           />
         }
       >
         <ChevronDownIcon
           aria-hidden="true"
-          className="-rotate-90 motion-safe:transition-transform group-aria-expanded:rotate-0"
+          className="text-muted-foreground motion-safe:transition-transform group-aria-expanded:rotate-180"
         />
         <span className="min-w-0 flex-1 break-words">{name}</span>
         {entered.length > 0 && (
-          <span className="shrink-0 tabular-nums">
+          <span className="max-w-1/2 shrink-0 text-end wrap-anywhere tabular-nums">
             {exactMoney(
               entered.reduce((sum, value) => sum + BigInt(value), BigInt(0)),
               locale
@@ -114,7 +118,7 @@ export function AccountGroupSection({
         )}
       </Collapsible.Trigger>
       <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden motion-safe:transition-[height] motion-safe:duration-200 data-starting-style:h-0 data-ending-style:h-0">
-        <div className="grid gap-3 border-t px-3 py-3">{children}</div>
+        <div className="grid divide-y border-t">{children}</div>
       </Collapsible.Panel>
     </Collapsible.Root>
   )

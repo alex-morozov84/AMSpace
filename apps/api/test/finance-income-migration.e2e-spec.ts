@@ -314,12 +314,14 @@ it('upgrades mixed history without rewriting it and restricts income groups to t
     })
     const history = await balances.list('a')
     await db.query(sql('20261213130000_finance_accounts'))
+    await db.query(sql('20261213142000_finance_favorite_account'))
     expect(await balances.list('a')).toEqual(history)
     const directory = await balances.directory('a')
     const legacy = directory.accounts[0]!
     expect(legacy).toMatchObject({
       id: accountId,
       accountType: 'other',
+      favorite: false,
       allowExpense: true,
       allowIncome: true,
     })
@@ -334,7 +336,7 @@ it('upgrades mixed history without rewriting it and restricts income groups to t
     ).rejects.toMatchObject({ status: 409 })
     const added = await balances.directory('a', {
       revision: grouped.revision,
-      change: { account: { ...copy, groupId: group.id } },
+      change: { account: { ...copy, groupId: group.id, favorite: true } },
     })
     await expect(
       balances.directory('a', { revision: grouped.revision, change: { account: legacy } })
@@ -344,6 +346,7 @@ it('upgrades mixed history without rewriting it and restricts income groups to t
       change: { groups: [null, group.id], accounts: [legacy.id, copy.id] },
     })
     expect(sorted.accounts.map((item) => item.id)).toEqual([legacy.id, copy.id])
+    expect(sorted.accounts.map((item) => item.favorite)).toEqual([false, true])
     expect(sorted.snapshots).toEqual(history.snapshots)
     expect((await balances.directory('b')).accounts).toEqual([])
     expect(

@@ -13,9 +13,9 @@ export function BalanceSkeleton({ back = false }: { back?: boolean } = {}) {
             <Skeleton className="h-11 sm:h-8 sm:w-32" />
           </div>
         </div>
-        <div className="grid gap-1.5 sm:grid-cols-2">
-          <Skeleton className="h-8" />
-          <Skeleton className="h-8" />
+        <div className="grid gap-3">
+          <Skeleton className="h-12" />
+          <Skeleton className="h-12" />
         </div>
       </Card>
       <Card className="p-4 sm:p-6">
@@ -26,8 +26,8 @@ export function BalanceSkeleton({ back = false }: { back?: boolean } = {}) {
       <Card className="p-4 sm:p-6">
         <Skeleton className="h-7 w-24" />
         <div className="grid grid-cols-2 gap-2">
-          <Skeleton className="h-8" />
-          <Skeleton className="h-8" />
+          <Skeleton className="h-12" />
+          <Skeleton className="h-12" />
         </div>
       </Card>
     </div>

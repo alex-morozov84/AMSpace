@@ -648,6 +648,8 @@ Open a term deposit and verify that it is unavailable for new expenses by defaul
 Use only fictional names and last four digits. Do not enter full payment credentials.
 
 To check reconciliation, choose **Reconcile** in **Accounts**.
+Check the group order against **Accounts**. Toggle a group by its total.
+Exclude a row and include it again. Verify that its input survives.
 Record two snapshots with different times. Record one expense between those times.
 Select both snapshots and expand the operations. Check the balance change
 against income minus expenses. The initial moment is excluded. The final

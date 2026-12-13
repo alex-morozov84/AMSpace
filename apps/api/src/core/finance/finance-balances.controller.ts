@@ -60,7 +60,9 @@ export class FinanceBalancesController {
   @Get('directory')
   @RequestContextPolicy({ kind: 'personal' })
   @Header('Cache-Control', 'private, no-store')
-  @ApiOperation({ summary: 'Read ordered personal accounts, settings, revision and snapshots' })
+  @ApiOperation({
+    summary: 'Read ordered personal accounts, favorites, settings, revision and snapshots',
+  })
   @ApiResponse({ status: 200, headers: PRIVATE_NO_STORE_HEADERS })
   @SchemaResponse({ type: AccountDirectoryDto, status: 200 })
   directory(@CurrentUser('sub') ownerId: string): Promise<AccountDirectoryDto> {
