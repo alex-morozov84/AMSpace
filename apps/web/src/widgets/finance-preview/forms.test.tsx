@@ -339,7 +339,7 @@ describe('finance preview forms', () => {
       />
     )
     const previous = screen.getByRole('textbox', { name: 'Cash / ' + t.sum })
-    expect(previous.getAttribute('placeholder')).toMatch(/^40\s*₽$/)
+    expect(previous).toHaveAccessibleDescription(/40\s*₽$/)
     expect(screen.getByRole('button', { name: t.save })).toBeDisabled()
     fireEvent.change(screen.getByRole('textbox', { name: t.note }), {
       target: { value: 'Новый комментарий' },

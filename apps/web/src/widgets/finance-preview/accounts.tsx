@@ -313,19 +313,21 @@ export default function Accounts(actions: AccountActions) {
                 <Collapsible.Root {...fold(id)}>
                   <div className="relative flex items-center bg-muted px-3 sm:px-5">
                     <Collapsible.Trigger
+                      aria-label={group.name}
                       render={
                         <Button
                           variant="ghost"
-                          className="group static after:absolute after:inset-0 -ms-2 h-auto min-h-12 min-w-0 shrink justify-start gap-2 px-2 py-2 text-start font-semibold whitespace-normal hover:bg-foreground/5"
+                          className="peer absolute inset-0 aria-expanded:bg-transparent h-full w-full rounded-none hover:bg-foreground/5 focus-visible:ring-inset"
                         />
                       }
-                    >
-                      <ChevronDownIcon
-                        aria-hidden="true"
-                        className="text-muted-foreground motion-safe:transition-transform group-aria-expanded:rotate-180"
-                      />
-                      <span className="min-w-0 wrap-anywhere">{group.name}</span>
-                    </Collapsible.Trigger>
+                    />
+                    <ChevronDownIcon
+                      aria-hidden="true"
+                      className="pointer-events-none relative me-2 size-4 shrink-0 text-muted-foreground motion-safe:transition-transform peer-aria-expanded:rotate-180"
+                    />
+                    <span className="pointer-events-none relative min-h-12 min-w-0 content-center py-2 pe-2 text-sm font-semibold wrap-anywhere">
+                      {group.name}
+                    </span>
                     {group.id && (
                       <Button
                         variant="ghost"
@@ -350,7 +352,7 @@ export default function Accounts(actions: AccountActions) {
                       <PlusIcon aria-hidden="true" />
                     </Button>
                     {total !== undefined && (
-                      <span className="ms-auto max-w-[45%] shrink-0 ps-1 text-end text-sm font-semibold wrap-anywhere tabular-nums">
+                      <span className="pointer-events-none relative ms-auto max-w-[45%] shrink-0 ps-1 text-end text-sm font-semibold wrap-anywhere tabular-nums">
                         {exactMoney(total, locale)}
                       </span>
                     )}
