@@ -282,6 +282,8 @@
     "demo": "Preview · sample data",
     "expense": "Expense",
     "income": "Income",
+    "addIncome": "Add income",
+    "addExpense": "Add expense",
     "filters": "Filters",
     "activeFilters": "Filters ({count})",
     "journalEntryHint": "Enter an amount. You can fill in the other fields later.",

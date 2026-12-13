@@ -1,7 +1,7 @@
 import { useLocale, useTranslations } from 'next-intl'
 import { accountProperties, type AccountProperty, type ManagedAccount } from '@amcore/shared'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeftIcon, PencilIcon, XIcon } from 'lucide-react'
+import { ArrowLeftIcon, PencilIcon, PlusIcon, XIcon } from 'lucide-react'
 
 import type { QueryOwner } from '@/shared/api/query-session'
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
@@ -223,7 +223,8 @@ export function AccountDetail({
         <div className="flex flex-wrap gap-2">
           {item.allowExpense && (
             <Button className="min-h-11 flex-1" onClick={() => open('expense', item.id)}>
-              {c('expense')}
+              <PlusIcon aria-hidden="true" />
+              {c('addExpense')}
             </Button>
           )}
           {item.allowIncome && (
@@ -232,7 +233,8 @@ export function AccountDetail({
               variant="outline"
               onClick={() => open('income', item.id)}
             >
-              {c('income')}
+              <PlusIcon aria-hidden="true" />
+              {c('addIncome')}
             </Button>
           )}
         </div>
