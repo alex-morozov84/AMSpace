@@ -377,7 +377,9 @@ describe('finance preview forms', () => {
     expect(screen.getByRole('textbox', { name: 'Карта / ' + t.sum })).toHaveValue('100')
     expect(screen.getByRole('button', { name: /Яндекс/ })).toHaveTextContent('300')
     expect(screen.getByText(/^Введено: 300/)).toBeVisible()
+    expect(screen.getByRole('button', { name: t.save })).toBeDisabled()
     fill('Наличные', '20')
+    expect(screen.getByRole('button', { name: t.save })).toBeEnabled()
     expect(screen.getByText(/^Всего: 320/)).toBeVisible()
   })
 

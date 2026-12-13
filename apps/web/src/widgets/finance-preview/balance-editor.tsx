@@ -293,7 +293,11 @@ export function SnapshotEditor({
             >
               {t('cancel')}
             </Button>
-            <Button type="submit" disabled={!canSave || isSubmitting} className="min-h-11">
+            <Button
+              type="submit"
+              disabled={!complete || !canSave || isSubmitting}
+              className="min-h-11"
+            >
               {t('save')}
             </Button>
           </DialogFooter>

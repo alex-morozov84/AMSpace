@@ -68,7 +68,18 @@ export function SourcePicker({
           if (name && find(name)) choose(find(name))
         }}
       >
-        <ComboboxInput id={id} maxLength={120} placeholder={f('catalogInputPlaceholder')} />
+        <ComboboxInput
+          id={id}
+          onKeyDownCapture={(event) => {
+            if (open && event.key === 'Escape' && !event.nativeEvent.isComposing) {
+              event.preventDefault()
+              event.stopPropagation()
+              close()
+            }
+          }}
+          maxLength={120}
+          placeholder={f('catalogInputPlaceholder')}
+        />
         <ChoicePopup
           label={t('from')}
           catalogLabel={t('manage')}

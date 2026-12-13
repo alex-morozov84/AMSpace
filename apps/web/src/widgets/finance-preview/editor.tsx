@@ -513,7 +513,11 @@ export function OperationEditor({
                 </Button>
               </div>
             )}
-            <Disclosure animated label={t('details')} contentClassName="grid gap-3">
+            <Disclosure
+              animated
+              label={t(kind === 'expense' && trips.length > 0 ? 'detailsWithTrip' : 'details')}
+              contentClassName="grid gap-3"
+            >
               <div className="grid grid-cols-2 gap-2">
                 <DateField
                   label={t('date')}
