@@ -50,12 +50,17 @@ function PeriodReview({ points, groups, accounts, owner, details, edit }: Props)
   const locale = useLocale()
   const [mode, setMode] = useState('line')
   const [preset, setPreset] = useState('last')
-  const [pair, setPair] = useState<string[]>([])
+  const [custom, setCustom] = useState<string[]>([])
   const [pending, setPending] = useState<string>()
   const last = points.at(-1)!
   const first = points.at(-2)!
-  const left = points.find((p) => p.id === pair[0]) ?? first
-  const right = points.find((p) => p.id === pair[1]) ?? last
+  const manual = preset === 'custom'
+  const left = manual
+    ? (points.find((p) => p.id === custom[0]) ?? first)
+    : preset === 'last'
+      ? first
+      : presetStart(points, Number(preset))!
+  const right = manual ? (points.find((p) => p.id === custom[1]) ?? last) : last
   const [start, end] = left.instant! < right.instant! ? [left, right] : [right, left]
   const selected = points.slice(points.indexOf(start), points.indexOf(end) + 1)
   const bounds = { after: start.instant!, through: end.instant! }
@@ -69,20 +74,19 @@ function PeriodReview({ points, groups, accounts, owner, details, edit }: Props)
     label:
       momentLabel(point.at, locale) + (repeated.has(point.at) ? point.instant!.slice(16, 23) : ''),
   }))
-  function range(a: string, b: string, next = 'custom') {
+  function range(a: string, b: string) {
     setPending(undefined)
     if (a === b) return
-    setPreset(next)
-    setPair([a, b])
+    setPreset('custom')
+    setCustom([a, b])
   }
   function choose(id: string) {
     if (!pending) setPending(id)
     else range(pending, id)
   }
   function pick(next: string) {
-    if (next === 'custom') return
-    const from = next === 'last' ? first : presetStart(points, Number(next))!
-    range(from.id, last.id, next)
+    setPending(undefined)
+    setPreset(next)
   }
   return (
     <>
@@ -112,7 +116,7 @@ function PeriodReview({ points, groups, accounts, owner, details, edit }: Props)
                 label: t('reconcile.months', { months }),
               })),
               { value: '0', label: t('allTime') },
-              ...(preset === 'custom' ? [{ value: 'custom', label: t('range') }] : []),
+              ...(custom.length ? [{ value: 'custom', label: t('range') }] : []),
             ]}
           />
         </div>
