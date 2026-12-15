@@ -648,6 +648,9 @@ Open a term deposit and verify that it is unavailable for new expenses by defaul
 Use only fictional names and last four digits. Do not enter full payment credentials.
 
 To check reconciliation, choose **Reconcile** in **Accounts**.
+Check the default 12-month period and the two most recent snapshots option.
+With more than five snapshots, page back and select a month in the history.
+The history filter leaves the comparison dates unchanged.
 Check the group order against **Accounts**. Toggle a group by its total.
 Exclude a row and include it again. Verify that its input survives.
 Record three snapshots with different times. Check prefilled amounts and the

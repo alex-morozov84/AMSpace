@@ -22,6 +22,9 @@ export function BalanceChart({
   const bottom = min === max ? min - step : min
   const top = min === max ? max + step : max
   const ticks = [top, Math.round((top + bottom) / 2), bottom]
+  const compact = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 0 })
+  const labels = ticks.map((value) => compact.format(value / 100))
+  const distinct = new Set(labels).size === ticks.length
   const times = points.map((point) => Date.parse(point.instant ?? point.at + ':00Z'))
   const first = times[0]!
   const duration = times.at(-1)! - first
@@ -40,10 +43,13 @@ export function BalanceChart({
     )
     .join(' ')
   return (
-    <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2">
+    <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-1 gap-y-2 sm:gap-x-3">
       <div className="flex flex-col justify-between py-1 text-end text-xs text-muted-foreground tabular-nums">
         {ticks.map((value, index) => (
-          <span key={index}>{money(value, locale)}</span>
+          <span key={index}>
+            <span className="hidden sm:inline">{money(value, locale)}</span>
+            <span className="sm:hidden">{distinct ? labels[index] : money(value, locale)}</span>
+          </span>
         ))}
       </div>
       <svg

@@ -74,6 +74,19 @@ export function MonthlyReport({
     timeZone: 'UTC',
   })
   const active = grouped.find((item) => item.key === current)
+  function heading(month: string) {
+    const first = month + '-01'
+    const last = new Date(first + 'T00:00Z')
+    last.setUTCMonth(last.getUTCMonth() + 1, 0)
+    const { from, to } = filters.interval
+    if (chartOnly && from && to && (first < from || last.toISOString().slice(0, 10) > to)) {
+      return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).formatRange(
+        new Date((first < from ? from : first) + 'T00:00Z'),
+        last.toISOString().slice(0, 10) > to ? new Date(to + 'T00:00Z') : last
+      )
+    }
+    return monthHeading.format(new Date(first + 'T00:00Z'))
+  }
   const label = (key: string) => labels.format(new Date(key + '-01T00:00Z'))
   return (
     <>
@@ -123,10 +136,19 @@ export function MonthlyReport({
       </div>
       {active && (
         <section className="space-y-2">
-          <h3 className="font-semibold first-letter:uppercase">
-            {monthHeading.format(new Date(active.key + '-01T00:00Z'))}
-          </h3>
-          {filters.kind === 'income' || filters.kind === 'expense' ? (
+          <h3 className="font-semibold first-letter:uppercase">{heading(active.key)}</h3>
+          {chartOnly ? (
+            <dl className="grid grid-cols-2 gap-3 text-sm sm:flex sm:gap-10">
+              {visibleSeries.map(({ kind, label }) => (
+                <div key={kind}>
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd className="text-base font-semibold wrap-anywhere tabular-nums sm:text-lg">
+                    {exactMoney(active[kind], locale)}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          ) : filters.kind === 'income' || filters.kind === 'expense' ? (
             <p className="flex items-baseline gap-2">
               <span className="text-sm text-muted-foreground">{t('reportTotal')}</span>
               <span className="text-lg font-semibold tabular-nums">

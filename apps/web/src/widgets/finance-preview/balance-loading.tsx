@@ -10,18 +10,17 @@ export function BalanceSkeleton() {
         <Skeleton className="h-11 w-full sm:w-48" />
       </div>
       <Card className="gap-4 p-4 sm:p-6">
-        <div className="flex flex-wrap justify-between gap-2">
-          <Skeleton className="h-9 w-56" />
-          <Skeleton className="h-9 w-40" />
+        <div className="flex flex-col gap-2 sm:flex-row sm:justify-between">
+          <Skeleton className="h-11 w-full sm:h-9 sm:w-56" />
+          <Skeleton className="h-11 w-full sm:h-9 sm:w-80" />
         </div>
-        <Skeleton className="h-11 w-48" />
         <Skeleton className="h-40 sm:h-52" />
         <Skeleton className="h-4 w-2/3" />
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Skeleton className="h-16" />
-          <Skeleton className="h-16" />
+        <div className="grid grid-cols-2 gap-3 border-t pt-4 md:grid-cols-3">
+          <Skeleton className="h-20 w-full max-w-48" />
+          <Skeleton className="h-20 w-full max-w-48 justify-self-end md:col-start-3" />
+          <ComparisonSkeleton />
         </div>
-        <ComparisonSkeleton />
       </Card>
     </div>
   )
@@ -56,13 +55,10 @@ export function AccountsSkeleton() {
 
 export function ComparisonSkeleton() {
   return (
-    <div aria-hidden="true" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-      {[1, 2, 3, 4, 5, 6].map((row) => (
-        <div key={row} className="min-w-0 space-y-1 p-2">
-          <Skeleton className="h-4 w-20" />
-          <Skeleton className="h-5 w-24" />
-        </div>
-      ))}
-    </div>
+    <>
+      <Skeleton className="col-span-full h-20 md:col-span-1 md:col-start-2 md:row-start-1" />
+      <Skeleton className="col-span-full h-16" />
+      <Skeleton className="col-span-full h-10" />
+    </>
   )
 }

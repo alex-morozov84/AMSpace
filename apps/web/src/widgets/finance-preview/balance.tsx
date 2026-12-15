@@ -1,18 +1,14 @@
 import { type ComponentProps, type ReactNode, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
-import { PencilIcon } from 'lucide-react'
 
 import type { QueryOwner } from '@/shared/api/query-session'
 import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
 import { Disclosure } from '@/shared/ui/disclosure'
 
-import { AccountGroups, pointAccounts } from './account-groups'
-import { AccountIcon } from './account-summary'
 import { BalanceChart } from './balance-chart'
 import { AccountsEditor, SnapshotEditor } from './balance-editor'
 import { FieldSelect } from './controls'
-import { exactMoney } from './exact-money'
 import { JournalTable } from './journal'
 import {
   type Account,
@@ -24,7 +20,7 @@ import {
   type Point,
   totals,
 } from './model'
-import { includedTotal, partial } from './reconciliation'
+import { SnapshotHistory } from './snapshot-history'
 
 type Props = Omit<ComponentProps<typeof JournalTable>, 'group'> & {
   points: Point[]
@@ -52,7 +48,6 @@ export function BalancePanel({
   initialAt,
 }: Props) {
   const t = useTranslations('financePreview')
-  const locale = useLocale()
   const [editing, setEditing] = useState<Point | 'new'>()
   const [managing, setManaging] = useState(false)
   const hasActiveAccounts = accounts.some((account) => !account.archived)
@@ -69,15 +64,15 @@ export function BalancePanel({
         </Button>
       )}
       <Card className="p-4 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">{t('history')}</h2>
-          <div className="grid w-full gap-2 sm:flex sm:w-auto sm:flex-wrap">
-            {saveAccount && (
-              <Button variant="outline" className="max-sm:h-11" onClick={() => setManaging(true)}>
-                {t('manage')}
-              </Button>
-            )}
-            {!owner && (
+        {!owner && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold">{t('history')}</h2>
+            <div className="grid w-full gap-2 sm:flex sm:w-auto sm:flex-wrap">
+              {saveAccount && (
+                <Button variant="outline" className="max-sm:h-11" onClick={() => setManaging(true)}>
+                  {t('manage')}
+                </Button>
+              )}
               <Button
                 className="max-sm:h-11"
                 onClick={() => setEditing('new')}
@@ -85,75 +80,19 @@ export function BalancePanel({
               >
                 {t('newSnapshot')}
               </Button>
-            )}
+            </div>
           </div>
-        </div>
+        )}
         {!hasActiveAccounts && (
           <p className="text-sm text-muted-foreground">{t('noActiveAccounts')}</p>
         )}
-        <div className="grid min-w-0 divide-y">
-          {[...sorted].reverse().map((point) => (
-            <div key={point.id} className="relative min-w-0 py-1">
-              <Disclosure
-                animated
-                className="min-w-0 [&>summary]:min-h-11 [&>summary]:ps-2 [&>summary]:pe-14"
-                contentClassName="mx-1 mb-1 mt-1"
-                label={
-                  <span className="flex flex-1 flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-                    {momentLabel(point.at, locale)}
-                    <strong className="text-foreground tabular-nums">
-                      {exactMoney(includedTotal(accounts, point.balances), locale)}
-                    </strong>
-                  </span>
-                }
-              >
-                {owner && partial(accounts, point.balances) && (
-                  <p className="mb-2 text-xs text-muted-foreground">{t('reconcile.partial')}</p>
-                )}
-                <AccountGroups
-                  accounts={pointAccounts(
-                    accounts.filter(({ id }) => Object.hasOwn(point.balances, id)),
-                    point,
-                    groups
-                  )}
-                  groups={groups}
-                  expand
-                  balances={point.balances}
-                  renderAccount={(account) => (
-                    <div
-                      key={account.id}
-                      className="flex min-h-14 min-w-0 items-center gap-3 px-3 py-2 text-sm"
-                    >
-                      <AccountIcon type={account.accountType} />
-                      <span className="min-w-0 flex-1 font-medium wrap-anywhere">
-                        {account.name}
-                        {account.includeInTotal === false && (
-                          <span className="block text-xs text-muted-foreground">
-                            {t('reconcile.excluded')}
-                          </span>
-                        )}
-                      </span>
-                      <span className="max-w-[48%] text-end font-semibold wrap-anywhere tabular-nums">
-                        {money(point.balances[account.id]!, locale)}
-                      </span>
-                    </div>
-                  )}
-                />
-              </Disclosure>
-              <Button
-                type="button"
-                size="icon"
-                variant="ghost"
-                className="absolute end-1 top-1 size-11"
-                aria-label={t('editSnapshot')}
-                title={t('editSnapshot')}
-                onClick={() => setEditing(point)}
-              >
-                <PencilIcon aria-hidden="true" />
-              </Button>
-            </div>
-          ))}
-        </div>
+        <SnapshotHistory
+          points={sorted}
+          accounts={accounts}
+          groups={groups}
+          live={Boolean(owner)}
+          edit={setEditing}
+        />
       </Card>
       {!owner && sorted.length > 1 && <BalanceTrend points={sorted} />}
       {!owner && (

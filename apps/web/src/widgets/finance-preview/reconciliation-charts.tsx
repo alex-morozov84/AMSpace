@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowRightIcon } from 'lucide-react'
@@ -11,31 +10,30 @@ import { Skeleton } from '@/shared/ui/skeleton'
 import { BalanceChart } from './balance-chart'
 import { FieldSelect } from './controls'
 import { financeKey, loadMonthlyReport } from './journal-api'
-import { type Account, type AccountGroup, balanceTotal, money, type Point } from './model'
+import {
+  type Account,
+  type AccountGroup,
+  balanceTotal,
+  momentLabel,
+  money,
+  type Point,
+} from './model'
 import type { ReportBounds } from './reconciliation'
 import { reportRange } from './report-controls'
 import { MonthlyReport } from './reports'
 
-export function BalanceLine({
-  points,
-  accounts,
+export function AccountScope({
   groups,
-  start,
-  end,
-  pending,
-  choose,
+  accounts,
+  scope,
+  change,
 }: {
-  points: Point[]
-  accounts: Account[]
   groups: AccountGroup[]
-  start: string
-  end: string
-  pending?: string
-  choose: (id: string) => void
+  accounts: Account[]
+  scope: string
+  change: (v: string) => void
 }) {
-  const locale = useLocale()
   const t = useTranslations('financePreview')
-  const [scope, setScope] = useState('all')
   const items = [
     { value: 'all', label: t('reconcile.all') },
     ...groups.flatMap((g) => {
@@ -50,7 +48,28 @@ export function BalanceLine({
       ]
     }),
   ]
-  const key = items.some((i) => i.value === scope) ? scope : 'all'
+  return <FieldSelect compact label={t('account')} items={items} value={scope} change={change} />
+}
+export function BalanceLine({
+  points,
+  accounts,
+  scope,
+  start,
+  end,
+  pending,
+  choose,
+}: {
+  points: Point[]
+  accounts: Account[]
+  scope: string
+  start: string
+  end: string
+  pending?: string
+  choose: (id: string) => void
+}) {
+  const locale = useLocale()
+  const t = useTranslations('financePreview')
+  const key = scope
   const allowed = new Set(accounts.filter((a) => a.includeInTotal !== false).map((a) => a.id))
   const missing = new Set<string>()
   const shown = points.map((point) => {
@@ -67,14 +86,14 @@ export function BalanceLine({
   const selected = shown.find((p) => p.id === (pending ?? end))
   return (
     <div className="grid gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0 max-w-full sm:max-w-72">
-          <FieldSelect compact label={t('account')} items={items} value={key} change={setScope} />
-        </div>
-        {key !== 'all' && selected && !missing.has(selected.id) && (
+      {(pending || key !== 'all') && selected && !missing.has(selected.id) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm" role="status">
+          <span className="text-muted-foreground">
+            {t('reconcile.point', { date: momentLabel(selected.at, locale) })}
+          </span>
           <strong className="tabular-nums">{money(balanceTotal(selected), locale)}</strong>
-        )}
-      </div>
+        </div>
+      )}
       {missing.size === shown.length ? (
         <p className="text-sm text-muted-foreground">{t('reconcile.empty')}</p>
       ) : (
@@ -124,8 +143,7 @@ export function MonthlyFlow({
         trips={[]}
         edit={() => undefined}
       />
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="min-w-44 flex-1 text-xs text-muted-foreground">{t('partialMonths')}</p>
+      <div className="flex justify-end">
         <Button variant="ghost" className="min-h-11" onClick={() => details(bounds)}>
           {t('more')} <ArrowRightIcon aria-hidden="true" />
         </Button>
