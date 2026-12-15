@@ -13,6 +13,7 @@ import {
   financeSnapshotSchema,
 } from '@amcore/shared'
 
+import { ApiQuerySchema } from '../../common/schemas/api-query-schema.js'
 import { createSchemaDto } from '../../common/schemas/schema-dto.js'
 import { PRIVATE_NO_STORE_HEADERS, SchemaResponse } from '../../common/schemas/schema-response.js'
 import { Auth } from '../auth/decorators/auth.decorator.js'
@@ -98,6 +99,7 @@ export class FinanceBalancesController {
     summary:
       'Compare included balances and operations (start, end], including unassigned operations and optional adjacent differences (intervals=true)',
   })
+  @ApiQuerySchema(FinanceComparisonQueryDto.schema)
   @SchemaResponse({ type: FinanceComparisonDto, status: 200 })
   compare(
     @CurrentUser('sub') ownerId: string,

@@ -102,9 +102,7 @@ export class FinanceOperationsController {
   @RequestContextPolicy({ kind: 'personal' })
   @Header('Cache-Control', 'private, no-store')
   @ApiOperation({
-    summary: 'List categories present in personal operations',
-    description:
-      'reconciliation=true includes unassigned operations and accounts included in totals.',
+    summary: 'List categories present in all personal operations',
   })
   @SchemaResponse({ type: FinanceFilterOptionsDto, status: 200 })
   options(@CurrentUser('sub') ownerId: string): Promise<FinanceFilterOptionsDto> {

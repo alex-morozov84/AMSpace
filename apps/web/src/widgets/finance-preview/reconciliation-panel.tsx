@@ -54,7 +54,7 @@ export function Reconciliation(props: Props) {
   )
 }
 
-function PeriodReview({ points, groups, accounts, owner, details, edit }: Props) {
+function PeriodReview({ data, points, groups, accounts, owner, details, edit }: Props) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
   const [mode, setMode] = useState('line')
@@ -118,7 +118,8 @@ function PeriodReview({ points, groups, accounts, owner, details, edit }: Props)
         <div className="grid min-w-0 grid-cols-2 gap-2 sm:w-auto sm:max-w-[55%]">
           {mode === 'line' && (
             <AccountScope
-              accounts={accounts}
+              points={points}
+              accounts={data.accounts}
               groups={groups}
               scope={scope}
               change={(v) => {

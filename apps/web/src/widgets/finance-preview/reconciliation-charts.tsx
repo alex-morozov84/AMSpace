@@ -7,6 +7,7 @@ import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
 import { Skeleton } from '@/shared/ui/skeleton'
 
+import { scopeItems } from './account-labels'
 import { BalanceChart } from './balance-chart'
 import { FieldSelect } from './controls'
 import { financeKey, loadMonthlyReport } from './journal-api'
@@ -24,30 +25,19 @@ import { MonthlyReport } from './reports'
 
 export function AccountScope({
   groups,
+  points,
   accounts,
   scope,
   change,
 }: {
   groups: AccountGroup[]
+  points: Point[]
   accounts: Account[]
   scope: string
   change: (v: string) => void
 }) {
   const t = useTranslations('financePreview')
-  const items = [
-    { value: 'all', label: t('reconcile.all') },
-    ...groups.flatMap((g) => {
-      const members = accounts.filter((a) => (a.groupId ?? '') === g.id)
-      if (!members.length) return []
-      return [
-        { value: 'g-' + g.id, label: g.name },
-        ...members.map((a) => ({
-          value: a.id,
-          label: a.name.startsWith(g.name + ' / ') ? a.name : g.name + ' / ' + a.name,
-        })),
-      ]
-    }),
-  ]
+  const items = scopeItems(groups, accounts, points, t('reconcile.all'))
   return <FieldSelect compact label={t('account')} items={items} value={scope} change={change} />
 }
 export function BalanceLine({

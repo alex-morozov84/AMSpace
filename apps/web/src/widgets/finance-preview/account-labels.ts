@@ -1,5 +1,7 @@
 import type { AccountDirectory } from '@amcore/shared'
 
+import type { Account, AccountGroup, Point } from './model'
+
 const key = (name: string) => name.normalize('NFKC').toLowerCase()
 
 function uniqueLabel(taken: Set<string>, label: string) {
@@ -37,4 +39,27 @@ export function blocks(data: AccountDirectory, ungrouped: string) {
     ...group,
     items: data.accounts.filter((item) => !item.archived && item.groupId === group.id),
   }))
+}
+
+export function scopeItems(
+  groups: AccountGroup[],
+  accounts: Account[],
+  points: Point[],
+  all: string
+) {
+  const historical = new Set(points.flatMap((p) => Object.values(p.accountGroups ?? {})))
+  const taken = new Set([key(all)])
+  const items = [{ value: 'all', label: all }]
+  for (const group of groups) {
+    const members = accounts.filter((a) => (a.groupId ?? '') === group.id)
+    if (!members.length && !historical.has(group.id || null)) continue
+    items.push({ value: 'g-' + group.id, label: uniqueLabel(taken, group.name) })
+    for (const account of members) {
+      items.push({
+        value: account.id,
+        label: uniqueLabel(taken, group.name + ' / ' + account.name),
+      })
+    }
+  }
+  return items
 }

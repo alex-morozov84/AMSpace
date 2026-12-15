@@ -4,6 +4,7 @@ import type { FinanceComparison } from '@amcore/shared'
 
 import { ConflictException, NotFoundException } from '../../common/exceptions/index.js'
 
+import { lockFinanceCatalog } from './finance-catalog-rename.js'
 import { operationFilter } from './finance-operation-filter.js'
 import { FinanceSessionService } from './finance-session.service.js'
 
@@ -42,6 +43,8 @@ export class FinanceComparisonService {
     includeIntervals = false
   ): Promise<FinanceComparison> {
     return this.session.forOwner(ownerId, async (db) => {
+      // Keep includeInTotal stable across the balance and operation queries.
+      await lockFinanceCatalog(db, ownerId)
       const endpoints = await db.financeSnapshot.findMany({
         where: { ownerId, id: { in: [start, end] } },
         select: { id: true, capturedAt: true },

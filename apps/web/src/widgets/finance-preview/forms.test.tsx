@@ -11,7 +11,7 @@ import { currentUserKey } from '@/shared/api/query-session'
 import ru from '../../../messages/ru.json'
 
 import { AccountEditor } from './account-editor'
-import { accountLabels } from './account-labels'
+import { accountLabels, scopeItems } from './account-labels'
 import { AccountsEditor, SnapshotEditor } from './balance-editor'
 import { CatalogPrototype } from './catalog-prototype'
 import { OperationEditor } from './editor'
@@ -702,6 +702,34 @@ describe('finance preview forms', () => {
       'Other'
     )
     expect(rows.map((row) => row.name)).toEqual(['Home / Card (1)', 'Work / Card', 'Home / Card'])
+    const items = scopeItems(
+      [
+        { id: 'a', name: 'Home' },
+        { id: 'b', name: 'Work' },
+        { id: '', name: 'Other' },
+      ],
+      [
+        { id: '1', groupId: 'a', name: 'Card' },
+        { id: '2', groupId: 'a', name: 'Home / Card' },
+      ],
+      [
+        {
+          id: 'p',
+          at: '2026-01-01T10:00',
+          balances: { '1': 1, '2': 2 },
+          accountGroups: { '1': 'b', '2': null },
+        },
+      ],
+      'All'
+    )
+    expect(items.map((item) => item.label)).toEqual([
+      'All',
+      'Home',
+      'Home / Card',
+      'Home / Home / Card',
+      'Work',
+      'Other',
+    ])
   })
 
   it('protects a preselected account that becomes unavailable instead of silently detaching it', () => {
