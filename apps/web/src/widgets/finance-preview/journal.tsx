@@ -77,7 +77,7 @@ export function Metrics({
           [t('net'), income - expense],
         ] as const
       ).map(([label, amount], index) => (
-        <Card key={label} className="gap-1 p-3 sm:p-5">
+        <Card key={label} className="min-w-0 gap-1 px-1.5 py-3 wrap-anywhere sm:p-5">
           <span className="text-xs text-muted-foreground">{label}</span>
           <strong
             className={

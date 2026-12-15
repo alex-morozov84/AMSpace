@@ -83,6 +83,7 @@ export const financeOperationFiltersSchema = z.strictObject({
     .optional(),
   tag: z.union([z.uuid(), z.array(z.uuid()).min(1).max(20)]).optional(),
   review: z.literal('true').optional(),
+  reconciliation: z.literal('true').optional(),
   after: financeCursorSchema.shape.occurredAt.optional(),
   through: financeCursorSchema.shape.occurredAt.optional(),
 })

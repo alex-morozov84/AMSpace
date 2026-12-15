@@ -10,6 +10,8 @@ import { currentUserKey } from '@/shared/api/query-session'
 
 import ru from '../../../messages/ru.json'
 
+import { AccountEditor } from './account-editor'
+import { accountLabels, scopeItems } from './account-labels'
 import { AccountsEditor, SnapshotEditor } from './balance-editor'
 import { CatalogPrototype } from './catalog-prototype'
 import { OperationEditor } from './editor'
@@ -337,7 +339,7 @@ describe('finance preview forms', () => {
       />
     )
     const previous = screen.getByRole('textbox', { name: 'Cash / ' + t.sum })
-    expect(previous.getAttribute('placeholder')).toMatch(/^40\s*₽$/)
+    expect(previous).toHaveAccessibleDescription(/40\s*₽$/)
     expect(screen.getByRole('button', { name: t.save })).toBeDisabled()
     fireEvent.change(screen.getByRole('textbox', { name: t.note }), {
       target: { value: 'Новый комментарий' },
@@ -351,7 +353,11 @@ describe('finance preview forms', () => {
   it('updates the group subtotal and the overall total as balances are entered', () => {
     renderRussian(
       <SnapshotEditor
-        points={[]}
+        initialAt="2026-12-13T10:00"
+        points={[
+          { id: 'old', at: '2026-10-10T10:00', balances: { card: 10000, deposit: 20000 } },
+          { id: 'next', at: '2026-12-14T10:00', balances: { card: 50000 } },
+        ]}
         groups={[{ id: 'group', name: 'Яндекс' }]}
         accounts={[
           { id: 'card', name: 'Карта', groupId: 'group' },
@@ -366,11 +372,22 @@ describe('finance preview forms', () => {
       fireEvent.change(screen.getByRole('textbox', { name: name + ' / ' + t.sum }), {
         target: { value },
       })
+    expect(screen.getByRole('textbox', { name: 'Карта / ' + t.sum })).toHaveValue('100')
+    expect(screen.getByRole('textbox', { name: 'Вклад / ' + t.sum })).toHaveValue('200')
+    expect(screen.getByRole('textbox', { name: 'Наличные / ' + t.sum })).toHaveValue('')
+    fill('Карта', '101')
+    expect(screen.getByText(/^Введено: 301/)).toBeVisible()
     fill('Карта', '100')
-    fill('Вклад', '200')
+    const card = screen.getByRole('checkbox', { name: 'Карта' })
+    fireEvent.click(card)
+    expect(screen.getByText(/^Введено: 200/)).toBeVisible()
+    fireEvent.click(card)
+    expect(screen.getByRole('textbox', { name: 'Карта / ' + t.sum })).toHaveValue('100')
     expect(screen.getByRole('button', { name: /Яндекс/ })).toHaveTextContent('300')
     expect(screen.getByText(/^Введено: 300/)).toBeVisible()
+    expect(screen.getByRole('button', { name: t.save })).toBeDisabled()
     fill('Наличные', '20')
+    expect(screen.getByRole('button', { name: t.save })).toBeEnabled()
     expect(screen.getByText(/^Всего: 320/)).toBeVisible()
   })
 
@@ -432,8 +449,9 @@ describe('finance preview forms', () => {
     fireEvent.change(screen.getByRole('textbox', { name: t.amount }), { target: { value: '100' } })
     fireEvent.change(screen.getByLabelText(t.chooseFiles), { target: { files: [file] } })
     const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: /Выберите источник/ }))
-    fireEvent.change(await screen.findByPlaceholderText(t.sources.search), {
+    const sourceInput = screen.getByRole('combobox', { name: /От кого/ })
+    await user.click(sourceInput)
+    fireEvent.change(sourceInput, {
       target: { value: 'Studio' },
     })
     await user.click(
@@ -459,6 +477,7 @@ describe('finance preview forms', () => {
       at: '2025-08-13T10:00',
       instant: '2025-08-13T07:00:00.000Z',
       category: { value: 'Проект Север' },
+      account: 'cash',
       merchant: { value: 'Legacy' },
       description: 'Работа',
       note: 'Смета',
@@ -467,6 +486,7 @@ describe('finance preview forms', () => {
     renderRussian(
       <OperationEditor
         state={{ kind: 'income', operation: old }}
+        directoryMissing
         accounts={[]}
         trips={[]}
         catalogs={{ expense: [], income: ['Фриланс'], merchant: [] }}
@@ -653,6 +673,124 @@ describe('finance preview forms', () => {
     fireEvent.click(add)
     expect(await screen.findByText(t.requiredName)).toBeVisible()
     expect(name).toHaveAccessibleDescription(t.requiredName)
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('keeps literal account names distinct from generated group labels', () => {
+    const base = {
+      archived: false,
+      accountType: 'cash' as const,
+      details: {},
+      allowIncome: true,
+      allowExpense: true,
+    }
+    const rows = accountLabels(
+      {
+        groups: [
+          { id: 'a', name: 'Home' },
+          { id: 'b', name: 'Work' },
+        ],
+        accounts: [
+          { ...base, id: '1', groupId: 'a', name: 'Card' },
+          { ...base, id: '2', groupId: 'b', name: 'Card' },
+          { ...base, id: '3', groupId: null, name: 'Home / Card' },
+        ],
+        snapshots: [],
+        revision: '0'.repeat(64),
+        ungroupedAt: 2,
+      },
+      'Other'
+    )
+    expect(rows.map((row) => row.name)).toEqual(['Home / Card (1)', 'Work / Card', 'Home / Card'])
+    const items = scopeItems(
+      [
+        { id: 'a', name: 'Home' },
+        { id: 'b', name: 'Work' },
+        { id: '', name: 'Other' },
+      ],
+      [
+        { id: '1', groupId: 'a', name: 'Card' },
+        { id: '2', groupId: 'a', name: 'Home / Card' },
+      ],
+      [
+        {
+          id: 'p',
+          at: '2026-01-01T10:00',
+          balances: { '1': 1, '2': 2 },
+          accountGroups: { '1': 'b', '2': null },
+        },
+      ],
+      'All'
+    )
+    expect(items.map((item) => item.label)).toEqual([
+      'All',
+      'Home',
+      'Home / Card',
+      'Home / Home / Card',
+      'Work',
+      'Other',
+    ])
+  })
+
+  it('protects a preselected account that becomes unavailable instead of silently detaching it', () => {
+    const save = vi.fn()
+    renderRussian(
+      <OperationEditor
+        state={{ kind: 'expense', account: 'cash' }}
+        accounts={[]}
+        trips={[]}
+        catalogs={{ expense: [], income: [], merchant: [] }}
+        favorites={{ expense: [], income: [], merchant: [] }}
+        toggleFavorite={vi.fn()}
+        close={vi.fn()}
+        save={save}
+        createAttachment={vi.fn()}
+        discardAttachment={vi.fn()}
+      />
+    )
+    expect(screen.getByText(t.directory.unavailable)).toBeVisible()
+    const submit = screen.getByRole('button', { name: t.save })
+    expect(submit).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: t.noAccount }))
+    expect(submit).toBeEnabled()
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('keeps new account settings intact and disables an unchanged or reverted edit', () => {
+    const original = {
+      id: crypto.randomUUID(),
+      groupId: null,
+      name: 'Cash',
+      archived: false,
+      accountType: 'cash' as const,
+      allowExpense: true,
+      allowIncome: true,
+      details: { note: 'Home' },
+    }
+    const save = vi.fn()
+    renderRussian(
+      <AccountEditor
+        original={original}
+        data={{
+          accounts: [original],
+          groups: [],
+          snapshots: [],
+          ungroupedAt: 0,
+          revision: '0'.repeat(64),
+        }}
+        save={save}
+        error={null}
+        busy={false}
+        close={vi.fn()}
+      />
+    )
+    const submit = screen.getByRole('button', { name: t.save })
+    expect(submit).toBeDisabled()
+    const name = screen.getByRole('textbox', { name: t.name })
+    fireEvent.change(name, { target: { value: 'Wallet' } })
+    expect(submit).toBeEnabled()
+    fireEvent.change(name, { target: { value: ' Cash ' } })
+    expect(submit).toBeDisabled()
     expect(save).not.toHaveBeenCalled()
   })
 

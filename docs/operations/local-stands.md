@@ -638,8 +638,27 @@ in to check that detail improves without closing the gallery. Download and
 compare the file with the uploaded original. A PDF uses the file icon and its
 existing open action.
 
-To check reconciliation, open **Balances**, add an account and record two
-snapshots with different times. Record one expense between those times.
+On the database-backed profiles, open **Accounts**. Create two groups and
+give one account in each group the same name. Check that the operation form
+distinguishes the groups. Use the plus in a group and verify that the form
+preselects it. Choose **Reorder** and drag the grips directly in the list.
+Check that accounts stay within their group. Select a row to choose a position
+without dragging. Cancel once, then save an order and verify it after reload.
+Open a term deposit and verify that it is unavailable for new expenses by default.
+Use only fictional names and last four digits. Do not enter full payment credentials.
+
+To check reconciliation, choose **Reconcile** in **Accounts**.
+Check the default 12-month period and the two most recent snapshots option.
+With more than five snapshots, page back and select a month in the history.
+The history filter leaves the comparison dates unchanged.
+Check the group order against **Accounts**. Toggle a group by its total.
+Exclude a row and include it again. Verify that its input survives.
+Record three snapshots with different times. Check prefilled amounts and the
+live difference before saving. Record an expense without an account between
+the first two snapshots. Exclude an account from the total, check its operations
+remain in the journal and restore the setting. Compare the first and last points.
+Verify the adjacent differences add up to the result. Check that the monthly
+chart and its report use the same interval. Record one expense between two snapshots.
 Select both snapshots and expand the operations. Check the balance change
 against income minus expenses. The initial moment is excluded. The final
 moment is included.

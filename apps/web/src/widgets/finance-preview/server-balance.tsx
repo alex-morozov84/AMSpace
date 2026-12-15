@@ -1,5 +1,6 @@
 import { useTranslations } from 'next-intl'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeftIcon } from 'lucide-react'
 
 import { ClientErrorCode, ClientStateError } from '@/shared/api/error-codes'
 import {
@@ -10,17 +11,21 @@ import {
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
 
+import { accountLabels, ungroupedName } from './account-labels'
 import { BalancePanel } from './balance'
 import { BalanceSkeleton } from './balance-loading'
-import { loadBalances, saveAccount, saveAccountGroup, savePoint } from './balances-api'
+import { loadBalances, savePoint } from './balances-api'
 import { financeKey, moscowMinute } from './journal-api'
-import type { Account, AccountGroup, Operation, Point } from './model'
-import { ServerComparison } from './server-comparison'
-
+import type { Operation, Point } from './model'
+import type { ReportBounds } from './reconciliation'
+import { Reconciliation } from './reconciliation-panel'
+import { navigateFinancePanel } from './use-finance-panel'
 export function ServerBalance({
   owner,
   edit,
+  details,
 }: {
+  details: (range: ReportBounds) => void
   owner: QueryOwner
   edit: (row: Operation) => void
 }) {
@@ -33,37 +38,19 @@ export function ServerBalance({
   })
 
   const save = useMutation({
-    mutationFn: async (
-      command: { account: Account } | { group: AccountGroup } | { point: Point }
-    ) => {
+    mutationFn: async (point: Point) => {
       const captured = captureQuerySession(client)
-      const group = 'group' in command ? await saveAccountGroup(owner, command.group) : undefined
-      if ('account' in command) await saveAccount(owner, command.account)
-      if ('point' in command) await savePoint(owner, command.point)
-      if (!isCurrentQuerySession(client, captured)) {
+      await savePoint(owner, point)
+      if (!isCurrentQuerySession(client, captured))
         throw new ClientStateError(ClientErrorCode.AUTH_CONTINUATION_CHANGED)
-      }
-      return group
     },
-    onSuccess: (group, command) => {
-      if (group) {
-        client.setQueryData<typeof query.data>(
-          key,
-          (previous) =>
-            previous && {
-              ...previous,
-              groups: [...(previous.groups ?? []).filter(({ id }) => id !== group.id), group],
-            }
-        )
-      }
+    onSuccess: () => {
       void client.invalidateQueries({ queryKey: key })
-      if ('point' in command) {
-        void client.invalidateQueries({ queryKey: [...financeKey(owner), 'comparison'] })
-      }
+      void client.invalidateQueries({ queryKey: [...financeKey(owner), 'comparison'] })
     },
   })
 
-  if (query.isError)
+  if (query.isError && !query.data)
     return (
       <div className="space-y-2">
         <ApiErrorAlert error={query.error} />
@@ -74,7 +61,13 @@ export function ServerBalance({
     )
   if (!query.data) return <BalanceSkeleton />
 
-  const accounts = query.data.accounts
+  const data = query.data
+  const accounts = accountLabels(data, t('noAccountGroup'))
+  const groups = [...query.data.groups]
+  groups.splice(query.data.ungroupedAt, 0, {
+    id: '',
+    name: ungroupedName(query.data, t('noAccountGroup')),
+  })
   const points: Point[] = query.data.snapshots.map((point) => ({
     id: point.id,
     at: moscowMinute(new Date(point.capturedAt)),
@@ -89,26 +82,40 @@ export function ServerBalance({
   }))
 
   return (
-    <BalancePanel
-      points={points}
-      accounts={accounts}
-      groups={query.data.groups}
-      rows={[]}
-      trips={[]}
-      edit={edit}
-      saveAccount={async (account) => {
-        await save.mutateAsync({ account })
-      }}
-      saveGroup={async (group) => {
-        await save.mutateAsync({ group })
-      }}
-      savePoint={async (point) => {
-        await save.mutateAsync({ point })
-      }}
-      initialAt={moscowMinute(new Date())}
-      comparison={
-        <ServerComparison owner={owner} points={points} accounts={accounts} edit={edit} />
-      }
-    />
+    <>
+      {query.isError && <ApiErrorAlert error={query.error} />}
+      <Button
+        variant="ghost"
+        className="-ms-3 mb-2 min-h-11"
+        onClick={() => navigateFinancePanel('accounts')}
+      >
+        <ArrowLeftIcon aria-hidden="true" />
+        {t('directory.back')}
+      </Button>
+      <BalancePanel
+        owner={owner}
+        points={points}
+        accounts={query.data.accounts}
+        groups={groups}
+        rows={[]}
+        trips={[]}
+        edit={edit}
+        savePoint={async (point) => {
+          await save.mutateAsync(point)
+        }}
+        comparison={(add) => (
+          <Reconciliation
+            data={data}
+            add={add}
+            details={details}
+            groups={groups}
+            owner={owner}
+            points={points}
+            accounts={accounts}
+            edit={edit}
+          />
+        )}
+      />
+    </>
   )
 }

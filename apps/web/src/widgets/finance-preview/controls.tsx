@@ -401,7 +401,7 @@ export function ChoicePicker({
   )
 }
 
-function ChoicePopup({
+export function ChoicePopup({
   label,
   catalogLabel,
   emptyCategory,

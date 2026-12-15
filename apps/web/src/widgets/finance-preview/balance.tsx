@@ -1,12 +1,11 @@
 import { type ComponentProps, type ReactNode, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
-import { PencilIcon } from 'lucide-react'
 
+import type { QueryOwner } from '@/shared/api/query-session'
 import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
 import { Disclosure } from '@/shared/ui/disclosure'
 
-import { AccountGroups, pointAccounts } from './account-groups'
 import { BalanceChart } from './balance-chart'
 import { AccountsEditor, SnapshotEditor } from './balance-editor'
 import { FieldSelect } from './controls'
@@ -21,14 +20,16 @@ import {
   type Point,
   totals,
 } from './model'
+import { SnapshotHistory } from './snapshot-history'
 
 type Props = Omit<ComponentProps<typeof JournalTable>, 'group'> & {
   points: Point[]
   savePoint: (point: Point) => void | Promise<void>
-  saveAccount: (account: Account) => void | Promise<void>
+  saveAccount?: (account: Account) => void | Promise<void>
   groups?: AccountGroup[]
   saveGroup?: (group: AccountGroup) => Promise<void>
-  comparison?: ReactNode
+  owner?: QueryOwner
+  comparison?: (add: ReactNode) => ReactNode
   initialAt?: string
 }
 
@@ -43,91 +44,63 @@ export function BalancePanel({
   groups = [],
   saveGroup,
   comparison,
+  owner,
   initialAt,
 }: Props) {
   const t = useTranslations('financePreview')
-  const locale = useLocale()
   const [editing, setEditing] = useState<Point | 'new'>()
   const [managing, setManaging] = useState(false)
   const hasActiveAccounts = accounts.some((account) => !account.archived)
   const sorted = [...points].sort((a, b) => a.at.localeCompare(b.at))
   return (
     <div className="space-y-4">
+      {comparison?.(
+        <Button
+          className="max-sm:h-11"
+          onClick={() => setEditing('new')}
+          disabled={!hasActiveAccounts}
+        >
+          {t('newSnapshot')}
+        </Button>
+      )}
       <Card className="p-4 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">{t('history')}</h2>
-          <div className="grid w-full gap-2 sm:flex sm:w-auto sm:flex-wrap">
-            <Button variant="outline" className="max-sm:h-11" onClick={() => setManaging(true)}>
-              {t('manage')}
-            </Button>
-            <Button
-              className="max-sm:h-11"
-              onClick={() => setEditing('new')}
-              disabled={!hasActiveAccounts}
-            >
-              {t('newSnapshot')}
-            </Button>
+        {!owner && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold">{t('history')}</h2>
+            <div className="grid w-full gap-2 sm:flex sm:w-auto sm:flex-wrap">
+              {saveAccount && (
+                <Button variant="outline" className="max-sm:h-11" onClick={() => setManaging(true)}>
+                  {t('manage')}
+                </Button>
+              )}
+              <Button
+                className="max-sm:h-11"
+                onClick={() => setEditing('new')}
+                disabled={!hasActiveAccounts}
+              >
+                {t('newSnapshot')}
+              </Button>
+            </div>
           </div>
-        </div>
+        )}
         {!hasActiveAccounts && (
           <p className="text-sm text-muted-foreground">{t('noActiveAccounts')}</p>
         )}
-        <div className="grid gap-1.5 sm:grid-cols-2">
-          {[...sorted].reverse().map((point) => (
-            <div key={point.id} className="flex items-start gap-1 rounded-lg border p-1">
-              <Disclosure
-                animated
-                className="min-w-0 flex-1 p-2"
-                label={
-                  <span className="flex flex-1 flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-                    {momentLabel(point.at, locale)}
-                    <strong className="text-foreground tabular-nums">
-                      {money(balanceTotal(point), locale)}
-                    </strong>
-                  </span>
-                }
-              >
-                <AccountGroups
-                  accounts={pointAccounts(
-                    accounts.filter(({ id }) => Object.hasOwn(point.balances, id)),
-                    point
-                  )}
-                  groups={groups}
-                  balances={point.balances}
-                  renderAccount={(account) => (
-                    <div
-                      key={account.id}
-                      className="flex flex-wrap justify-between gap-x-2 gap-y-1 text-sm"
-                    >
-                      <span>{account.name}</span>
-                      <span className="tabular-nums">
-                        {money(point.balances[account.id]!, locale)}
-                      </span>
-                    </div>
-                  )}
-                />
-              </Disclosure>
-              <Button
-                type="button"
-                size="icon"
-                variant="ghost"
-                className="max-sm:size-11"
-                aria-label={t('editSnapshot')}
-                title={t('editSnapshot')}
-                onClick={() => setEditing(point)}
-              >
-                <PencilIcon aria-hidden="true" />
-              </Button>
-            </div>
-          ))}
-        </div>
+        <SnapshotHistory
+          points={sorted}
+          accounts={accounts}
+          groups={groups}
+          live={Boolean(owner)}
+          edit={setEditing}
+        />
       </Card>
-      <BalanceTrend points={sorted} />
-      {comparison ?? (
+      {!owner && sorted.length > 1 && <BalanceTrend points={sorted} />}
+      {!owner && (
         <Compare points={sorted} rows={rows} accounts={accounts} trips={trips} edit={edit} />
       )}
       {editing && (
         <SnapshotEditor
+          owner={owner}
           point={editing === 'new' ? undefined : editing}
           initialAt={initialAt}
           points={points}
@@ -140,7 +113,7 @@ export function BalancePanel({
           }}
         />
       )}
-      {managing && (
+      {managing && saveAccount && (
         <AccountsEditor
           accounts={accounts}
           groups={groups}
@@ -216,7 +189,9 @@ function BalanceTrend({ points }: { points: Point[] }) {
       </div>
       {point && (
         <>
-          <BalanceChart points={shown} active={point.id} locale={locale} select={setActive} />
+          {shown.length > 1 && (
+            <BalanceChart points={shown} active={point.id} locale={locale} select={setActive} />
+          )}
           <p className="text-sm tabular-nums">
             <strong>{money(balanceTotal(point), locale)}</strong>
             <span className="ms-2 text-muted-foreground">{momentLabel(point.at, locale)}</span>

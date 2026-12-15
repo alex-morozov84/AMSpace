@@ -1,7 +1,6 @@
 import {
-  financeAccountGroupSchema,
-  financeAccountSchema,
-  financeBalancesSchema,
+  type AccountChange,
+  accountDirectorySchema,
   financeComparisonSchema,
   financeSnapshotSchema,
 } from '@amcore/shared'
@@ -10,15 +9,21 @@ import { apiClient } from '@/shared/api'
 import type { QueryOwner } from '@/shared/api/query-session'
 
 import { moscowInstant, sessionHeaders } from './journal-api'
-import type { Account, AccountGroup, Point } from './model'
+import type { Point } from './model'
 
 import 'client-only'
 
 const path = '/finance/balances'
 
 export async function loadBalances(owner: QueryOwner, signal: AbortSignal) {
-  return financeBalancesSchema.parse(
-    await apiClient.get(path, { headers: sessionHeaders(owner), signal })
+  return accountDirectorySchema.parse(
+    await apiClient.get(path + '/directory', { headers: sessionHeaders(owner), signal })
+  )
+}
+
+export async function changeAccounts(owner: QueryOwner, command: AccountChange) {
+  return accountDirectorySchema.parse(
+    await apiClient.put(path + '/directory', command, { headers: sessionHeaders(owner) })
   )
 }
 
@@ -28,31 +33,12 @@ export async function loadComparison(
   end: string,
   signal: AbortSignal
 ) {
-  const query = new URLSearchParams({ start, end })
+  const query = new URLSearchParams({ start, end, intervals: 'true' })
   return financeComparisonSchema.parse(
     await apiClient.get(path + '/comparison?' + query, {
       headers: sessionHeaders(owner),
       signal,
     })
-  )
-}
-
-export async function saveAccount(owner: QueryOwner, account: Account) {
-  return financeAccountSchema.parse(
-    await apiClient.put(
-      path + '/account',
-      {
-        ...account,
-        archived: account.archived ?? false,
-      },
-      { headers: sessionHeaders(owner) }
-    )
-  )
-}
-
-export async function saveAccountGroup(owner: QueryOwner, group: AccountGroup) {
-  return financeAccountGroupSchema.parse(
-    await apiClient.put(path + '/group', group, { headers: sessionHeaders(owner) })
   )
 }
 

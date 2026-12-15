@@ -3,6 +3,7 @@ import { useFormState, useWatch } from 'react-hook-form'
 import { useLocale, useTranslations } from 'next-intl'
 import { z } from 'zod'
 
+import type { QueryOwner } from '@/shared/api/query-session'
 import { useLocalizedForm } from '@/shared/hooks/use-localized-form'
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
@@ -20,11 +21,14 @@ import { Label } from '@/shared/ui/label'
 import { toast } from '@/shared/ui/toast'
 
 import { AccountGroups, pointAccounts } from './account-groups'
+import { AccountIcon } from './account-summary'
+import { LiveDifference } from './balance-estimate'
 import { FieldSelect } from './controls'
 import { DateField } from './date-fields'
 import { exactMoney } from './exact-money'
-import { moscowInstant } from './journal-api'
+import { moscowInstant, moscowMinute } from './journal-api'
 import { type Account, type AccountGroup, currentMoment, money, type Point } from './model'
+import { includedTotal, partial } from './reconciliation'
 
 const pointSchema = z.object({
   at: z.iso.datetime({ local: true, precision: -1 }),
@@ -32,20 +36,29 @@ const pointSchema = z.object({
 })
 const accountSchema = z.object({ name: z.string().trim().min(1).max(80) })
 function amount(value: string) {
-  return /^-?\d+([.,]\d{1,2})?$/.test(value)
-    ? Math.round(Number(value.replace(',', '.')) * 100)
-    : NaN
+  if (!/^-?\d+([.,]\d{1,2})?$/.test(value)) return NaN
+  const [whole, fraction = ''] = value.split(/[.,]/)
+  return Number(whole + fraction.padEnd(2, '0'))
+}
+
+function inputAmount(value?: number) {
+  if (value === undefined) return ''
+  const digits = String(Math.abs(value)).padStart(3, '0')
+  const cents = digits.slice(-2)
+  return (value < 0 ? '-' : '') + digits.slice(0, -2) + (cents === '00' ? '' : '.' + cents)
 }
 
 export function SnapshotEditor({
+  owner,
   point,
   initialAt,
-  points,
-  accounts,
-  groups = [],
+  points: sourcePoints,
+  accounts: sourceAccounts,
+  groups: sourceGroups = [],
   close,
   save,
 }: {
+  owner?: QueryOwner
   point?: Point
   initialAt?: string
   points: Point[]
@@ -56,17 +69,23 @@ export function SnapshotEditor({
 }) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
-  const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(
-      point
-        ? Object.entries(point.balances).map(([key, value]) => [key, String(value / 100)])
-        : accounts.filter((account) => !account.archived).map((account) => [account.id, ''])
-    )
+  const [{ points, accounts, groups, openedAt }] = useState(() => ({
+    points: sourcePoints,
+    accounts: sourceAccounts,
+    groups: sourceGroups,
+    openedAt: owner ? moscowMinute(new Date()) : currentMoment(),
+  }))
+  const [draft, setDraft] = useState<Record<string, string>>({})
+  const [excluded, setExcluded] = useState<Set<string>>(
+    () =>
+      new Set(
+        accounts.filter((a) => (point ? !(a.id in point.balances) : a.archived)).map((a) => a.id)
+      )
   )
   const [error, setError] = useState<'invalidBalance' | 'duplicatePoint'>()
   const [apiError, setApiError] = useState<unknown>()
   const form = useLocalizedForm(pointSchema, {
-    defaultValues: { at: point?.at ?? initialAt ?? currentMoment(), note: point?.note ?? '' },
+    defaultValues: { at: point?.at ?? initialAt ?? openedAt, note: point?.note ?? '' },
   })
   const { isDirty, isSubmitting } = useFormState({ control: form.control })
   const at = useWatch({ control: form.control, name: 'at' })
@@ -77,31 +96,39 @@ export function SnapshotEditor({
       ? Date.parse(moscowInstant(at))
       : NaN
   let mostRecent = -Infinity
-  let previousBalances: Point['balances'] | undefined
+  let prior: Point | undefined
   for (const item of points) {
     if (item.id === point?.id) continue
     const instant = Date.parse(item.instant ?? moscowInstant(item.at))
     if (instant > mostRecent && instant < cutoff) {
       mostRecent = instant
-      previousBalances = item.balances
+      prior = item
     }
   }
+  const previousBalances = prior?.balances
+  const defaults = point ? point.balances : previousBalances
+  const values = Object.fromEntries(
+    accounts.map(({ id }) => [id, draft[id] ?? inputAmount(defaults?.[id])])
+  )
   const balances = Object.fromEntries(
-    Object.entries(values).map(([key, value]) => [key, amount(value)])
+    Object.entries(values)
+      .filter(([id]) => !excluded.has(id))
+      .map(([key, value]) => [key, amount(value)])
   )
   const amounts = Object.values(balances)
   const entered = amounts.filter(Number.isSafeInteger)
   const complete = amounts.length > 0 && amounts.every(Number.isSafeInteger)
+  const current = includedTotal(accounts, balances)
   const canSave =
     !point ||
     isDirty ||
     amounts.length !== Object.keys(point.balances).length ||
     Object.entries(balances).some(([id, value]) => point.balances[id] !== value)
   function toggle(id: string, included: boolean) {
-    setValues((previous) => {
-      if (included) return { ...previous, [id]: '' }
-      const next = { ...previous }
-      delete next[id]
+    setExcluded((previous) => {
+      const next = new Set(previous)
+      if (included) next.delete(id)
+      else next.add(id)
       return next
     })
   }
@@ -114,14 +141,14 @@ export function SnapshotEditor({
     >
       <DialogContent
         closeLabel={t('close')}
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
+        className="flex max-h-[calc(100dvh-1.5rem)] flex-col gap-3 overflow-hidden max-sm:max-w-[calc(100%-1rem)] max-sm:p-3 sm:max-w-2xl"
       >
         <DialogHeader>
           <DialogTitle>{t(point ? 'editSnapshot' : 'newSnapshot')}</DialogTitle>
           <DialogDescription>{t('snapshotHint')}</DialogDescription>
         </DialogHeader>
         <form
-          className="grid gap-3"
+          className="flex min-h-0 flex-col gap-3"
           onSubmit={form.handleSubmit(async (details) => {
             if (!canSave) return
             setApiError(undefined)
@@ -153,96 +180,133 @@ export function SnapshotEditor({
             }
           })}
         >
-          <div className="grid grid-cols-2 gap-2">
-            <DateField
-              label={t('date')}
-              value={at.slice(0, 10)}
-              change={(date) => form.setValue('at', date + at.slice(10), { shouldDirty: true })}
-            />
-            <Label className="grid gap-1.5">
-              {t('time')}
-              <Input
-                type="time"
-                required
-                value={at.slice(11)}
-                onChange={(event) =>
-                  form.setValue('at', at.slice(0, 11) + event.currentTarget.value, {
-                    shouldDirty: true,
-                  })
-                }
+          <div className="min-h-0 overflow-y-auto overscroll-contain">
+            <fieldset disabled={isSubmitting} className="grid min-w-0 gap-4 p-1">
+              <div className="grid grid-cols-2 gap-3">
+                <DateField
+                  label={t('date')}
+                  value={at.slice(0, 10)}
+                  change={(date) => form.setValue('at', date + at.slice(10), { shouldDirty: true })}
+                />
+                <Label className="grid gap-1.5">
+                  {t('time')}
+                  <Input
+                    type="time"
+                    required
+                    value={at.slice(11)}
+                    onChange={(event) =>
+                      form.setValue('at', at.slice(0, 11) + event.currentTarget.value, {
+                        shouldDirty: true,
+                      })
+                    }
+                  />
+                </Label>
+              </div>
+              <AccountGroups
+                accounts={pointAccounts(
+                  accounts.filter(
+                    (account) => !account.archived || account.id in (point?.balances ?? {})
+                  ),
+                  point,
+                  groups
+                )}
+                groups={groups}
+                balances={balances}
+                expand
+                forceOpen={error === 'invalidBalance'}
+                renderAccount={(account) => {
+                  const previous = previousBalances?.[account.id]
+                  const entered = balances[account.id]
+                  const delta =
+                    previous === undefined || entered === undefined ? NaN : entered - previous
+                  return (
+                    <div
+                      key={account.id}
+                      className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(7rem,37%)] items-center gap-2 px-3 py-2 max-[500px]:grid-cols-1 max-[500px]:gap-1 sm:grid-cols-[minmax(0,1fr)_12rem]"
+                    >
+                      <Label className="min-h-11 min-w-0 gap-2">
+                        <Checkbox
+                          className="data-checked:border-[var(--primary)] data-checked:bg-[var(--primary)] data-checked:text-[var(--primary-foreground)]"
+                          checked={!excluded.has(account.id)}
+                          onCheckedChange={(checked) => {
+                            toggle(account.id, checked)
+                            setError(undefined)
+                          }}
+                        />
+                        <AccountIcon type={account.accountType} />
+                        <span className="min-w-0 wrap-anywhere">
+                          {account.name}
+                          {account.includeInTotal === false && (
+                            <span className="block text-xs font-normal text-muted-foreground">
+                              {t('reconcile.excluded')}
+                            </span>
+                          )}
+                        </span>
+                      </Label>
+                      <div className="grid min-w-0 gap-1 text-end">
+                        <Input
+                          className="h-11 text-end tabular-nums"
+                          aria-invalid={
+                            error === 'invalidBalance' &&
+                            !excluded.has(account.id) &&
+                            !Number.isSafeInteger(entered)
+                          }
+                          aria-label={account.name + ' / ' + t('sum')}
+                          aria-describedby={
+                            previous === undefined ? undefined : 'previous-' + account.id
+                          }
+                          inputMode="decimal"
+                          disabled={excluded.has(account.id)}
+                          value={values[account.id] ?? ''}
+
+                          onChange={(event) => {
+                            const next = event.target.value
+                            setDraft((current) => ({ ...current, [account.id]: next }))
+                            setError(undefined)
+                          }}
+                        />
+                        {previous !== undefined && (
+                          <span
+                            id={'previous-' + account.id}
+                            className="text-xs text-muted-foreground"
+                          >
+                            {t('previousAmount', { amount: money(previous, locale) })}
+                          </span>
+                        )}
+                        {Number.isSafeInteger(delta) && (
+                          <span className="text-xs font-medium tabular-nums">
+                            {t('balanceDelta', {
+                              amount: (delta > 0 ? '+' : '') + money(delta, locale),
+                            })}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )
+                }}
               />
-            </Label>
+              <Label className="grid gap-1.5">
+                {t('note')}
+                <Input {...form.register('note')} />
+              </Label>
+            </fieldset>
           </div>
-          <AccountGroups
-            accounts={pointAccounts(
-              accounts.filter(
-                (account) => !account.archived || account.id in (point?.balances ?? {})
-              ),
-              point
-            )}
-            groups={groups}
-            balances={balances}
-            expand
-            forceOpen={error === 'invalidBalance'}
-            renderAccount={(account) => {
-              const previous = previousBalances?.[account.id]
-              const entered = balances[account.id]
-              const delta =
-                previous === undefined || entered === undefined ? NaN : entered - previous
-              return (
-                <div key={account.id} className="grid grid-cols-2 items-start gap-2">
-                  <Label className="min-h-9 gap-2">
-                    <Checkbox
-                      className="data-checked:border-[var(--primary)] data-checked:bg-[var(--primary)] data-checked:text-[var(--primary-foreground)]"
-                      checked={account.id in values}
-                      onCheckedChange={(checked) => {
-                        toggle(account.id, checked)
-                        setError(undefined)
-                      }}
-                    />
-                    {account.name}
-                  </Label>
-                  <div className="grid gap-1">
-                    <Input
-                      aria-label={account.name + ' / ' + t('sum')}
-                      inputMode="decimal"
-                      disabled={!(account.id in values)}
-                      value={values[account.id] ?? ''}
-                      placeholder={previous === undefined ? undefined : money(previous, locale)}
-                      onChange={(event) => {
-                        const next = event.target.value
-                        setValues((current) => ({ ...current, [account.id]: next }))
-                        setError(undefined)
-                      }}
-                    />
-                    {previous !== undefined && (
-                      <span className="text-xs text-muted-foreground">
-                        {t('previousAmount', { amount: money(previous, locale) })}
-                      </span>
-                    )}
-                    {Number.isSafeInteger(delta) && (
-                      <span className="text-xs font-medium tabular-nums">
-                        {t('balanceDelta', {
-                          amount: (delta > 0 ? '+' : '') + money(delta, locale),
-                        })}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              )
-            }}
-          />
-          <Label className="grid gap-1.5">
-            {t('note')}
-            <Input {...form.register('note')} />
-          </Label>
+          {owner && prior?.instant && complete && Number.isFinite(cutoff) && (
+            <LiveDifference
+              owner={owner}
+              prior={prior}
+              accounts={accounts}
+              through={new Date(cutoff).toISOString()}
+              current={current}
+            />
+          )}
+          {owner && partial(accounts, balances) && (
+            <p className="text-xs text-muted-foreground">{t('reconcile.partial')}</p>
+          )}
           {entered.length > 0 && (
-            <p className="font-semibold tabular-nums">
+            <p className="shrink-0 text-end font-semibold wrap-anywhere tabular-nums">
               {t(complete ? 'total' : 'balancePartialTotal', {
-                amount: exactMoney(
-                  entered.reduce((sum, value) => sum + BigInt(value), BigInt(0)),
-                  locale
-                ),
+                amount: exactMoney(current, locale),
               })}
             </p>
           )}
@@ -252,8 +316,21 @@ export function SnapshotEditor({
             </p>
           )}
           <ApiErrorAlert error={apiError} />
-          <DialogFooter className="border-t-0">
-            <Button type="submit" disabled={!canSave || isSubmitting} className="max-sm:h-12">
+          <DialogFooter className="flex-row justify-end border-t-0">
+            <Button
+              type="button"
+              disabled={isSubmitting}
+              variant="outline"
+              className="min-h-11"
+              onClick={close}
+            >
+              {t('cancel')}
+            </Button>
+            <Button
+              type="submit"
+              disabled={!complete || !canSave || isSubmitting}
+              className="min-h-11"
+            >
               {t('save')}
             </Button>
           </DialogFooter>

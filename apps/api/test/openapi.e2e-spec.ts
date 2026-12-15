@@ -255,6 +255,8 @@ const EXPECTED: Record<string, Expected> = {
   'post /organizations/{orgId}/portal/invitations': { status: '202', kind: 'json' },
   'patch /organizations/{orgId}/portal/members/{userId}': { status: '204', kind: 'none' },
   'get /finance/balances/comparison': { status: '200', kind: 'json' },
+  'get /finance/balances/directory': { status: '200', kind: 'json' },
+  'put /finance/balances/directory': { status: '200', kind: 'json' },
   'get /finance/balances': { status: '200', kind: 'json' },
   'put /finance/balances/account': { status: '200', kind: 'json' },
   'put /finance/balances/group': { status: '200', kind: 'json' },
@@ -1701,6 +1703,14 @@ describe('OpenAPI success surface (e2e)', () => {
   })
 
   it('documents opt-in tags on finance operation rows', () => {
+    expect(document.paths['/finance/balances/comparison']?.get?.parameters).toContainEqual(
+      expect.objectContaining({ in: 'query', name: 'intervals', required: false })
+    )
+    for (const suffix of ['', '/totals', '/monthly-report']) {
+      expect(document.paths['/finance/operations' + suffix]?.get?.parameters).toContainEqual(
+        expect.objectContaining({ in: 'query', name: 'reconciliation', required: false })
+      )
+    }
     const operation = document.paths['/finance/operations']?.get
     expect(operation?.parameters).toContainEqual(
       expect.objectContaining({

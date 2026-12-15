@@ -2,6 +2,8 @@ import { Body, Controller, Get, Header, Put, Query } from '@nestjs/common'
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger'
 
 import {
+  accountChangeSchema,
+  accountDirectorySchema,
   AuthType,
   financeAccountGroupSchema,
   financeAccountSchema,
@@ -11,6 +13,7 @@ import {
   financeSnapshotSchema,
 } from '@amcore/shared'
 
+import { ApiQuerySchema } from '../../common/schemas/api-query-schema.js'
 import { createSchemaDto } from '../../common/schemas/schema-dto.js'
 import { PRIVATE_NO_STORE_HEADERS, SchemaResponse } from '../../common/schemas/schema-response.js'
 import { Auth } from '../auth/decorators/auth.decorator.js'
@@ -23,6 +26,8 @@ import {
 import { FinanceBalancesService } from './finance-balances.service.js'
 import { FinanceComparisonService } from './finance-comparison.service.js'
 
+class AccountChangeDto extends createSchemaDto(accountChangeSchema) {}
+class AccountDirectoryDto extends createSchemaDto(accountDirectorySchema) {}
 class FinanceAccountDto extends createSchemaDto(financeAccountSchema) {}
 class FinanceAccountGroupDto extends createSchemaDto(financeAccountGroupSchema) {}
 class FinanceSnapshotDto extends createSchemaDto(financeSnapshotSchema) {}
@@ -53,19 +58,54 @@ export class FinanceBalancesController {
     return this.balances.list(ownerId)
   }
 
+  @Get('directory')
+  @RequestContextPolicy({ kind: 'personal' })
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({
+    summary:
+      'Read ordered personal accounts, favorites, inclusion in totals, settings, revision and snapshots',
+  })
+  @ApiResponse({ status: 200, headers: PRIVATE_NO_STORE_HEADERS })
+  @SchemaResponse({ type: AccountDirectoryDto, status: 200 })
+  directory(@CurrentUser('sub') ownerId: string): Promise<AccountDirectoryDto> {
+    return this.balances.directory(ownerId)
+  }
+
+  @Put('directory')
+  @RequestContextPolicy({ kind: 'personal' })
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({
+    summary: 'Save an account, group or complete active order against the current revision',
+  })
+  @ApiResponse({ status: 200, headers: PRIVATE_NO_STORE_HEADERS })
+  @ApiResponse({ status: 400, description: 'Invalid account settings or order' })
+  @ApiResponse({ status: 404, description: 'Account group unavailable' })
+  @ApiResponse({ status: 409, description: 'Stale revision, invalid membership or duplicate name' })
+  @SchemaResponse({ type: AccountDirectoryDto, status: 200 })
+  change(
+    @CurrentUser('sub') ownerId: string,
+    @Body({ schema: AccountChangeDto.schema }) body: AccountChangeDto
+  ): Promise<AccountDirectoryDto> {
+    return this.balances.directory(ownerId, body)
+  }
+
   @Get('comparison')
   @RequestContextPolicy({ kind: 'personal' })
   @Header('Cache-Control', 'private, no-store')
   @ApiResponse({ status: 200, headers: PRIVATE_NO_STORE_HEADERS })
   @ApiResponse({ status: 404, description: 'One or more snapshots are unavailable' })
   @ApiResponse({ status: 409, description: 'Snapshots are not in chronological order' })
-  @ApiOperation({ summary: 'Compare personal snapshots and operations between their exact times' })
+  @ApiOperation({
+    summary:
+      'Compare included balances and operations (start, end], including unassigned operations and optional adjacent differences (intervals=true)',
+  })
+  @ApiQuerySchema(FinanceComparisonQueryDto.schema)
   @SchemaResponse({ type: FinanceComparisonDto, status: 200 })
   compare(
     @CurrentUser('sub') ownerId: string,
     @Query({ schema: FinanceComparisonQueryDto.schema }) query: FinanceComparisonQueryDto
   ): Promise<FinanceComparisonDto> {
-    return this.comparison.compare(ownerId, query.start, query.end)
+    return this.comparison.compare(ownerId, query.start, query.end, query.intervals === 'true')
   }
 
   @Put('account')

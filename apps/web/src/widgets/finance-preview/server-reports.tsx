@@ -11,11 +11,18 @@ import { Card } from '@/shared/ui/card'
 import { exactMoney } from './exact-money'
 import { type Filters, monthInterval } from './filters'
 import { JournalTable } from './journal'
-import { asJournalRow, financeKey, listOperations, loadMonthlyReport } from './journal-api'
+import {
+  asJournalRow,
+  financeKey,
+  listOperations,
+  loadMonthlyReport,
+  moscowMinute,
+} from './journal-api'
 import { JournalSkeleton, ReportSkeleton } from './loading'
-import type { Account, Operation, Trip } from './model'
+import { type Account, momentLabel, type Operation, type Trip } from './model'
 import { journalCard } from './operations-layout'
-import { defaultReportFilters, ReportControls } from './report-controls'
+import type { ReportBounds } from './reconciliation'
+import { defaultReportFilters, ReportControls, reportRange } from './report-controls'
 import { MonthlyReport } from './reports'
 import { asOperationFilters, filterCategories } from './server-filters'
 
@@ -27,16 +34,20 @@ type Props = {
 }
 
 export function ServerReports({
+  initialBounds,
   owner,
   accounts,
   trips,
   edit,
   options,
-}: Props & { options?: FinanceFilterOptions }) {
+}: Props & { options?: FinanceFilterOptions; initialBounds?: ReportBounds }) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
-  const [filters, setFilters] = useState(defaultReportFilters)
-  const search = asOperationFilters(filters)
+  const [bounds, setBounds] = useState(initialBounds)
+  const [filters, setFilters] = useState(() =>
+    initialBounds ? reportRange(initialBounds) : defaultReportFilters()
+  )
+  const search = reportSearch(filters, bounds)
   const report = useQuery({
     queryKey: [...financeKey(owner), 'operations', 'monthly', search],
     queryFn: ({ signal }) => loadMonthlyReport(owner, search, signal),
@@ -45,12 +56,38 @@ export function ServerReports({
     <Card className={journalCard} aria-busy={report.isPending}>
       <ReportControls
         value={filters}
-        change={setFilters}
+        change={(next) => {
+          if (
+            next.period !== filters.period ||
+            next.interval.from !== filters.interval.from ||
+            next.interval.to !== filters.interval.to
+          )
+            setBounds(undefined)
+          setFilters(next)
+        }}
         accounts={accounts}
         trips={trips}
         availableCategories={(kind) => filterCategories(options, kind)}
         tagOwner={owner}
       />
+      {bounds && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+          <span>
+            {t('reconcile.fromReport')} ·{' '}
+            {momentLabel(moscowMinute(new Date(bounds.after)), locale)} →{' '}
+            {momentLabel(moscowMinute(new Date(bounds.through)), locale)}
+          </span>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setBounds(undefined)
+              setFilters(defaultReportFilters())
+            }}
+          >
+            {t('reconcile.reset')}
+          </Button>
+        </div>
+      )}
       {report.isError && <ApiErrorAlert error={report.error} />}
       {report.isPending && <ReportSkeleton filters={filters} />}
       {Boolean(report.data?.tagBreakdown?.length) && (
@@ -86,6 +123,7 @@ export function ServerReports({
           aggregate={report.data.months}
           detail={(month) => (
             <MonthOperations
+              bounds={bounds}
               owner={owner}
               filters={filters}
               month={month}
@@ -101,7 +139,20 @@ export function ServerReports({
   )
 }
 
+function reportSearch(filters: Filters, bounds?: ReportBounds) {
+  const search = asOperationFilters(filters)
+  if (bounds) {
+    search.reconciliation = 'true'
+    if (!search.after || Date.parse(search.after) < Date.parse(bounds.after))
+      search.after = bounds.after
+    if (!search.through || Date.parse(search.through) > Date.parse(bounds.through))
+      search.through = bounds.through
+  }
+  return search
+}
+
 export function MonthOperations({
+  bounds: exactBounds,
   owner,
   filters,
   month,
@@ -113,6 +164,7 @@ export function MonthOperations({
   filterTag,
 }: Props & {
   filters: Filters
+  bounds?: ReportBounds
   month: string
   tripId?: string
   tripGroups?: FinanceTripMonth[]
@@ -126,7 +178,7 @@ export function MonthOperations({
       : bounds.from
   const to =
     filters.interval.to && filters.interval.to < bounds.to! ? filters.interval.to : bounds.to
-  const search = asOperationFilters({ ...filters, interval: { from, to } })
+  const search = reportSearch({ ...filters, interval: { from, to } }, exactBounds)
   if (tripId) search.tripId = tripId
   const rows = useInfiniteQuery({
     queryKey: [...financeKey(owner), 'operations', 'month-rows', search],
