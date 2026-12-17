@@ -95,6 +95,15 @@ export async function applyCatalogRename(
   ) {
     throw new ConflictException('Finance catalog changed')
   }
+  if (
+    impact.merge &&
+    (await db.financeDeductionLink.findFirst({
+      where: { ownerId, OR: [{ expenseCategoryId: source.id }, { incomeCategoryId: source.id }] },
+      select: { expenseCategoryId: true },
+    }))
+  ) {
+    throw new ConflictException('Remove or transfer deduction links before merging this category')
+  }
   await db.$executeRaw`UPDATE "finance"."operations" SET ${field} = ${impact.destination} WHERE ${condition}`
   const related =
     input.group === 'income'

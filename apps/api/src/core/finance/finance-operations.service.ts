@@ -20,7 +20,7 @@ import { operationFilter } from './finance-operation-filter.js'
 import { FinanceSessionService } from './finance-session.service.js'
 import { resolveIncomeSource, sourceRef } from './finance-sources.js'
 import { operationTags, replaceOperationTags } from './finance-tags.js'
-const pageSize = 100
+export const financeOperationPageSize = 100
 function toOperation(
   row: Omit<OperationRow, 'sourceId'> & {
     source?: { id: string; name: string } | null
@@ -95,46 +95,57 @@ async function checkAccount(
   if (!account) throw new NotFoundException('Finance account')
 }
 
+export async function listFinanceOperations(
+  db: Prisma.TransactionClient,
+  filter: Prisma.FinanceOperationWhereInput,
+  query: Pick<FinanceOperationListQuery, 'before' | 'beforeId' | 'includeSource' | 'includeTags'>
+): Promise<FinanceOperationList> {
+  const cursor = query.before && query.beforeId
+  const rows = await db.financeOperation.findMany({
+    where: {
+      AND: [
+        filter,
+        ...(cursor
+          ? [
+              {
+                OR: [
+                  { occurredAt: { lt: new Date(query.before!) } },
+                  { occurredAt: new Date(query.before!), id: { lt: query.beforeId } },
+                ],
+              },
+            ]
+          : []),
+      ],
+    },
+    include: {
+      source: query.includeSource ? sourceRef : false,
+      tags: operationTags,
+      attachments: {
+        where: { state: 'ready' },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      },
+    },
+    orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
+    take: financeOperationPageSize + 1,
+  })
+  const last =
+    rows.length > financeOperationPageSize ? rows[financeOperationPageSize - 1] : undefined
+  return {
+    items: rows
+      .slice(0, financeOperationPageSize)
+      .map((row) => toOperation(row, query.includeTags === 'true')),
+    next: last ? { occurredAt: last.occurredAt.toISOString(), id: last.id } : null,
+  }
+}
+
 @Injectable()
 export class FinanceOperationsService {
   constructor(private readonly session: FinanceSessionService) {}
 
   list(ownerId: string, query: FinanceOperationListQuery): Promise<FinanceOperationList> {
-    return this.session.forOwner(ownerId, async (db) => {
-      const cursor = query.before && query.beforeId
-      const rows = await db.financeOperation.findMany({
-        where: {
-          AND: [
-            operationFilter(ownerId, query),
-            ...(cursor
-              ? [
-                  {
-                    OR: [
-                      { occurredAt: { lt: new Date(query.before!) } },
-                      { occurredAt: new Date(query.before!), id: { lt: query.beforeId } },
-                    ],
-                  },
-                ]
-              : []),
-          ],
-        },
-        include: {
-          source: query.includeSource ? sourceRef : false,
-          tags: operationTags,
-          attachments: {
-            where: { state: 'ready' },
-            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-          },
-        },
-        orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
-        take: pageSize + 1,
-      })
-      const last = rows.length > pageSize ? rows[pageSize - 1] : undefined
-      return {
-        items: rows.slice(0, pageSize).map((row) => toOperation(row, query.includeTags === 'true')),
-        next: last ? { occurredAt: last.occurredAt.toISOString(), id: last.id } : null,
-      }
-    })
+    return this.session.forOwner(ownerId, (db) =>
+      listFinanceOperations(db, operationFilter(ownerId, query), query)
+    )
   }
 
   create(

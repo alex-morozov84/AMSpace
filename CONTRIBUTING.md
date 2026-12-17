@@ -196,6 +196,7 @@ a consequential change and parallel pairs. It also explains
 For AMSpace account changes, check [account migration and rollback](docs/product/decisions/finance-operation-ownership.md#данные-счетов-и-обновление)
 and use the [finance sample profile](docs/operations/local-stands.md#review-the-amspace-finance-interface)
 with invented data. Verify duplicate names across groups, archived history and the unassigned operation path.
+For AMSpace income reports, check the [Finance API and migration order](docs/product/decisions/finance-operation-ownership.md#api-отчёта-о-доходах).
 
 ## Report a finding to AMCore
 

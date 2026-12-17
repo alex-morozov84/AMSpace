@@ -170,6 +170,7 @@ model User {
   financeSnapshots FinanceSnapshot[]
   financeTrips FinanceTrip[]
   financeCatalogChoices FinanceCatalogChoice[]
+  financeDeductionLinks FinanceDeductionLink[]
 
   @@map("users")
   @@schema("core")

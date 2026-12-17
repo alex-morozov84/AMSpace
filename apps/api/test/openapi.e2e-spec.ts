@@ -273,6 +273,8 @@ const EXPECTED: Record<string, Expected> = {
   'get /finance/catalog': { status: '200', kind: 'json' },
   'get /finance/catalog/entries': { status: '200', kind: 'json' },
   'get /finance/catalog/recent': { status: '200', kind: 'json' },
+  'get /finance/catalog/deduction-links': { status: '200', kind: 'json' },
+  'put /finance/catalog/deduction-links': { status: '200', kind: 'json' },
   'get /finance/catalog/groups': { status: '200', kind: 'json' },
   'put /finance/catalog/groups': { status: '200', kind: 'json' },
   'delete /finance/catalog/groups': { status: '204', kind: 'none' },
@@ -296,6 +298,8 @@ const EXPECTED: Record<string, Expected> = {
     kind: 'none',
   },
   'get /finance/operations/filter-options': { status: '200', kind: 'json' },
+  'get /finance/operations/income-report': { status: '200', kind: 'json' },
+  'get /finance/operations/income-report/operations': { status: '200', kind: 'json' },
   'get /finance/operations/monthly-report': { status: '200', kind: 'json' },
   'get /finance/operations/totals': { status: '200', kind: 'json' },
   'get /finance/operations': { status: '200', kind: 'json' },
@@ -1686,6 +1690,20 @@ describe('OpenAPI success surface (e2e)', () => {
 
   it('documents the conflict response when saving an unavailable catalog favorite', () => {
     expect(document.paths['/finance/catalog/favorite']?.put?.responses?.['409']).toBeDefined()
+  })
+
+  it('documents the income report scope and catalog link conflicts', () => {
+    const report = document.paths['/finance/operations/income-report']
+    expect(report?.get?.parameters).toContainEqual(
+      expect.objectContaining({ name: 'accountScope', required: true, in: 'query' })
+    )
+    expect(
+      document.paths['/finance/operations/income-report/operations']?.get?.parameters
+    ).toContainEqual(expect.objectContaining({ name: 'month', required: true, in: 'query' }))
+    expect(
+      document.paths['/finance/catalog/deduction-links']?.put?.responses?.['409']
+    ).toBeDefined()
+    expect(document.paths['/finance/catalog/groups']?.delete?.responses?.['409']).toBeDefined()
   })
 
   it('documents the optional category group kind without changing the default for old clients', () => {

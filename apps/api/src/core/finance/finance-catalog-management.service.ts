@@ -110,6 +110,14 @@ export class FinanceCatalogManagementService {
   removeGroup(ownerId: string, id: string, kind: 'income' | 'expense' = 'expense'): Promise<void> {
     return this.write(ownerId, async (db) => {
       await requireGroup(db, ownerId, id, kind)
+      if (
+        await db.financeDeductionLink.findFirst({
+          where: { ownerId, incomeGroupId: id },
+          select: { expenseCategoryId: true },
+        })
+      ) {
+        throw new ConflictException('Remove or transfer deduction links before deleting this group')
+      }
       await db.financeCatalogChoice.updateMany({
         where: { ownerId, group: kind, groupId: id },
         data: { groupId: null },
