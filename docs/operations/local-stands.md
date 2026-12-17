@@ -705,7 +705,7 @@ To check a tag deleted while an expense waits offline:
 Use the report profiles on separate managed stands. They prepare fictional
 finance records through the API after ordinary participant sign-in. The two
 profiles have the same dates, categories and accounts. They differ in the
-amounts of the two March receipts of income and the contents of the attached
+amounts of the two March income payments and the contents of the attached
 March 12 PDF. The March 24 operation has no file.
 
 1. From the report worktree, build shared and start the first profile in a terminal.
@@ -717,21 +717,20 @@ March 12 PDF. The March 24 operation has no file.
    pnpm stand preview --id t023-base-1 --profile amspace-finance-report-1 --settings-policy preserve
    ```
 
-2. Check for `Finance report sample 1: API, period handoff and private receipt verified`
-   or the corresponding message for sample 2. Open the printed finance URL as
-   the allowed participant. In **Accounts**, open **Reconciliation** and choose
-   **Income and expenses**. Open the period in reports. Select March and open the
-   PDF on the March 12 operation. The PDF opens from private storage on the same
-   portal. The fixture uses no external receipt link.
+2. Check for `Finance report sample 1: API and private receipt verified`
+   or the corresponding message for sample 2. The profile checks data and PDF bytes
+   through the signed-in browser. For a separate screen check, open the printed finance
+   URL as the allowed participant. In the current **Accounts** view, open
+   **Reconciliation** and choose **Income and expenses**. Open the period in reports,
+   select March and open the PDF on the March 12 operation. It comes from private
+   storage on the same portal.
 3. Stop Watch in its terminal before restarting the same ID with the same profile.
    Restart reuses the data and verifies it again. It does not reset edits.
    Use a new stand ID for original data after changing the sample operations.
    Check the source revision and Watch with `pnpm stand status --id t023-base-1`.
 
-This check uses the existing report screen for the reconciliation handoff,
-date changes and the attachment action. It reads the new API in the signed-in
-browser to verify the two datasets. The screen does not yet show the new
-income summary. The focused hook tests verify selection, request retry and
+The profiles can prepare either report implementation. Their checks use
+the same API. The focused hook tests verify selection, request retry and
 late-response isolation separately:
 
 ```sh

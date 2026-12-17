@@ -3,7 +3,6 @@ import { URLSearchParams } from 'node:url'
 
 import { reportSample } from './amspace-finance-report-samples.mjs'
 
-const root = '/api/finance/operations'
 const report = 'operations/income-report'
 const filename = 'test-receipt-march-12.pdf'
 
@@ -58,97 +57,4 @@ export async function checkFinanceReportData(api, dataset) {
   )
   const receipt = Buffer.from(await api(reportSample.receiptPath))
   assert.ok(receipt.includes('Amount: ' + amount + ' RUB'))
-  return receipt
-}
-
-function waitForRead(page, path, match) {
-  return page.waitForResponse(
-    (response) => {
-      const url = new URL(response.url())
-      return (
-        response.ok() &&
-        response.request().method() === 'GET' &&
-        url.pathname === path &&
-        match(url.searchParams)
-      )
-    },
-    { timeout: 60000 }
-  )
-}
-
-export function waitForDirectFinanceReport(page) {
-  return waitForRead(
-    page,
-    root + '/monthly-report',
-    (params) =>
-      !params.has('reconciliation') &&
-      Date.parse(params.get('through')) - Date.parse(params.get('after')) >= 365 * 86400000
-  )
-}
-
-async function openReconciledReport(page, route, copy) {
-  await page.goto(route + '?tab=balance')
-  const expected = waitForRead(
-    page,
-    root + '/monthly-report',
-    (params) =>
-      params.get('reconciliation') === 'true' &&
-      Date.parse(params.get('after')) === Date.parse(reportSample.after) &&
-      Date.parse(params.get('through')) === Date.parse(reportSample.through)
-  )
-  await Promise.all([
-    expected,
-    page.getByRole('button', { name: copy.reconcile.flow, exact: true }).click(),
-  ])
-  await page.getByRole('button', { name: copy.reconcile.more, exact: true }).click()
-  await page.getByText(copy.reconcile.fromReport, { exact: false }).waitFor()
-}
-
-async function openReceipt(page, copy, locale, receipt) {
-  const month = new Intl.DateTimeFormat(locale, {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date('2026-03-01T00:00:00.000Z'))
-  const march = page.getByRole('button', { name: new RegExp('^' + month + ',') })
-  await march.click()
-  await page.getByRole('button', { name: copy.previewFile.replace('{name}', filename) }).click()
-  const file = page.getByRole('link', { name: copy.openAttachment, exact: true })
-  await file.waitFor()
-  const href = await file.getAttribute('href')
-  assert.ok(href?.startsWith('blob:'))
-  const opened = await file.evaluate(async (anchor) => {
-    const response = await fetch(anchor.href)
-    return Array.from(new Uint8Array(await response.arrayBuffer()))
-  })
-  assert.deepEqual(Buffer.from(opened), receipt)
-  const [popup] = await Promise.all([page.waitForEvent('popup'), file.click()])
-  await popup.close()
-  await page.keyboard.press('Escape')
-  assert.equal(await march.getAttribute('aria-pressed'), 'true')
-}
-
-export async function checkFinanceReportBrowser(page, route, copy, locale, receipt) {
-  const problems = []
-  const onError = (error) => problems.push(error.message)
-  page.on('pageerror', onError)
-  try {
-    await openReconciledReport(page, route, copy)
-    await openReceipt(page, copy, locale, receipt)
-    const period = page.getByRole('combobox', { name: copy.period, exact: true })
-    await period.click()
-    const changed = waitForRead(
-      page,
-      root + '/monthly-report',
-      (params) =>
-        params.get('reconciliation') === 'true' && !params.has('after') && !params.has('through')
-    )
-    await Promise.all([
-      changed,
-      page.getByRole('option', { name: copy.allTime, exact: true }).click(),
-    ])
-    assert.deepEqual(problems, [])
-  } finally {
-    page.off('pageerror', onError)
-  }
 }
