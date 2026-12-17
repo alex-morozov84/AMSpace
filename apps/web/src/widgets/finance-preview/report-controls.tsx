@@ -8,6 +8,8 @@ import type { ReportBounds } from './reconciliation'
 import { defaultReportFilters } from './report-period'
 import type { filterCategories } from './server-filters'
 
+export { defaultReportFilters } from './report-period'
+
 export function ReportControls({
   value,
   change,
