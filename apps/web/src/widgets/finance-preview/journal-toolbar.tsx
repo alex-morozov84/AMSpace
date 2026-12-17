@@ -15,11 +15,19 @@ import { useSelectedFinanceTags } from './tag-resource'
 type Props = Omit<ComponentProps<typeof FilterBar>, 'presentation' | 'availableCategories'> & {
   categories?: (kind: string) => string[]
   reset?: () => void
+  defaultPeriod?: string
   textSearch?: boolean
   download?: () => void
 }
 
-export function JournalToolbar({ categories, reset, download, textSearch, ...fields }: Props) {
+export function JournalToolbar({
+  categories,
+  reset,
+  defaultPeriod = 'today',
+  download,
+  textSearch,
+  ...fields
+}: Props) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
   const searchId = useId()
@@ -71,7 +79,8 @@ export function JournalToolbar({ categories, reset, download, textSearch, ...fie
       : []),
   ]
   const showReset =
-    Boolean(reset || fields.report) && (chips.length > 0 || value.query || value.period !== 'today')
+    Boolean(reset || fields.report) &&
+    (chips.length > 0 || value.query || value.period !== defaultPeriod)
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-2 sm:flex lg:flex-1 lg:flex-wrap lg:gap-y-2.5">
       <h2 className="sr-only">{t(fields.report ? 'reports' : 'operations')}</h2>

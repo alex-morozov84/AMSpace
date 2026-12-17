@@ -20,7 +20,7 @@ import {
   type Point,
 } from './model'
 import type { ReportBounds } from './reconciliation'
-import { reportRange } from './report-controls'
+import { reportRange } from './report-period'
 import { MonthlyReport } from './reports'
 
 export function AccountScope({
