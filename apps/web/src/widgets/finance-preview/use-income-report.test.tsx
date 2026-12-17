@@ -146,6 +146,10 @@ it('preserves exact period and account scope across detail, retry and explicit d
       categoryId: category,
     })
   )
+  act(() => result.current.setAccountScope('all'))
+  expect(result.current.period).toEqual(april)
+  expect(result.current.accountScope).toBe('all')
+  await waitFor(() => expect(result.current.report?.scope.accountScope).toBe('all'))
   act(() => result.current.reset())
   expect(result.current.period).toEqual(exact)
   expect(result.current.isDefault).toBe(true)

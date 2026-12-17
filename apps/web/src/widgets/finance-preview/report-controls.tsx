@@ -1,9 +1,10 @@
 import type { QueryOwner } from '@/shared/api/query-session'
 
-import type { Filters } from './filters'
+import { type Filters, journalFilters } from './filters'
 import { moscowMinute } from './journal-api'
 import { JournalToolbar } from './journal-toolbar'
 import type { Account, Trip } from './model'
+import type { ReportBounds } from './reconciliation'
 import { defaultReportFilters } from './report-period'
 import type { filterCategories } from './server-filters'
 
@@ -28,7 +29,6 @@ export function ReportControls({
       accounts={accounts}
       value={value}
       change={change ?? (() => undefined)}
-      defaultPeriod={defaultReportFilters().period}
       reset={change ? () => change(defaultReportFilters()) : undefined}
       currentMonth={moscowMinute(new Date()).slice(0, 7)}
       categories={availableCategories}
@@ -37,4 +37,12 @@ export function ReportControls({
       report
     />
   )
+}
+
+export function reportRange({ after, through }: ReportBounds) {
+  const interval = {
+    from: moscowMinute(new Date(after)).slice(0, 10),
+    to: moscowMinute(new Date(through)).slice(0, 10),
+  }
+  return { ...journalFilters(), period: 'days', interval, customRange: interval }
 }
