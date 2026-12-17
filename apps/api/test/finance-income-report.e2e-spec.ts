@@ -30,6 +30,11 @@ describe('Finance income report (e2e)', () => {
     request(context.app.getHttpServer()).get(path).auth(credential, { type: 'bearer' })
   const put = (path: string) =>
     request(context.app.getHttpServer()).put(path).auth(token, { type: 'bearer' })
+  const patchEntry = (body: object) =>
+    request(context.app.getHttpServer())
+      .patch(catalog + '/entries')
+      .auth(token, { type: 'bearer' })
+      .send(body)
 
   async function signIn(email: string) {
     const response = await signInFixtureAccount(context.app, { email, password: 'StrongP@ss123' })
@@ -253,6 +258,77 @@ describe('Finance income report (e2e)', () => {
       .expect(400)
   })
 
+  it('recalculates earlier reports after a category moves without rewriting payments', async () => {
+    const db = context.prisma
+    const original = await group('Previous projects')
+    const destination = await group('New projects')
+    const project = await choice('Transferred project', 'income', original.id)
+    const remaining = await choice('Retained project', 'income', original.id)
+    const peer = await choice('Existing project', 'income', destination.id)
+    const direct = await choice('Direct project tax', 'expense')
+    const common = await choice('Original group tax', 'expense')
+    const rows = [
+      payment(project.value, march, 3000),
+      payment(remaining.value, march, 1000),
+      payment(peer.value, march, 2000),
+      payment(direct.value, march, 200, 'expense'),
+      payment(common.value, march, 400, 'expense'),
+    ]
+    await db.financeOperation.createMany({ data: rows })
+    await link(direct.id, { kind: 'category', id: project.id }).expect(200)
+    await link(common.id, { kind: 'group', id: original.id }).expect(200)
+
+    const snapshot = () =>
+      db.financeOperation.findMany({
+        where: { ownerId, id: { in: rows.map(({ id }) => id) } },
+        orderBy: { id: 'asc' },
+      })
+    const before = await snapshot()
+    const summary = (groupId: string, categoryId?: string) =>
+      get(report)
+        .query({ ...scope, groupId, ...(categoryId && { categoryId }) })
+        .expect(200)
+
+    expect((await summary(original.id)).body.totals).toMatchObject({
+      grossMinor: '4000',
+      directDeductionMinor: '200',
+      groupDeductionMinor: '400',
+      netMinor: '3400',
+    })
+    expect((await summary(original.id, project.id)).body.totals).toMatchObject({
+      grossMinor: '3000',
+      directDeductionMinor: '200',
+      groupDeductionMinor: '300',
+      netMinor: '2500',
+    })
+    expect((await summary(destination.id)).body.totals.netMinor).toBe('2000')
+
+    await patchEntry({ id: project.id, groupId: destination.id }).expect(204)
+
+    expect((await summary(original.id)).body.totals).toMatchObject({
+      grossMinor: '1000',
+      directDeductionMinor: '0',
+      groupDeductionMinor: '400',
+      netMinor: '600',
+    })
+    expect((await summary(destination.id)).body.totals).toMatchObject({
+      grossMinor: '5000',
+      directDeductionMinor: '200',
+      groupDeductionMinor: '0',
+      netMinor: '4800',
+    })
+    expect((await summary(destination.id, project.id)).body.totals).toMatchObject({
+      grossMinor: '3000',
+      directDeductionMinor: '200',
+      groupDeductionMinor: '0',
+      netMinor: '2800',
+    })
+    await get(report)
+      .query({ ...scope, groupId: original.id, categoryId: project.id })
+      .expect(404)
+    expect(await snapshot()).toEqual(before)
+  })
+
   it('isolates ownership, preserves renames and archives, and rejects stale or destructive link edits', async () => {
     const db = context.prisma
     const foreign = await signIn('finance-report-guest@example.test')
@@ -310,12 +386,8 @@ describe('Finance income report (e2e)', () => {
     await put(catalog + '/rename')
       .send(merge)
       .expect(409)
-    const patch = () =>
-      request(context.app.getHttpServer())
-        .patch(catalog + '/entries')
-        .auth(token, { type: 'bearer' })
-    await patch().send({ id: a.id, rename: merge }).expect(409)
-    await patch().send({ id: a.id, archived: true }).expect(204)
+    await patchEntry({ id: a.id, rename: merge }).expect(409)
+    await patchEntry({ id: a.id, archived: true }).expect(204)
     const links = await get(catalog + '/deduction-links').expect(200)
     expect(
       links.body.items.filter(
