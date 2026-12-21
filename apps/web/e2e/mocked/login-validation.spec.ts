@@ -46,13 +46,17 @@ test.describe('login form before hydration', () => {
       .getByRole('textbox', { name: authCopy.auth.email, exact: true })
       .fill('login-fixture@example.invalid')
     await page.getByLabel(authCopy.auth.password, { exact: true }).fill('SyntheticPassword1')
-    const submission = page.waitForRequest(
-      (request) => request.isNavigationRequest() && new URL(request.url()).pathname === login
-    )
-    await page.getByRole('button', { name: authCopy.auth.login, exact: true }).click()
-    const request = await submission
+    const submit = page.getByRole('button', { name: authCopy.auth.login, exact: true })
+    await expect(submit).toBeDisabled()
+    // Exercise the native transport independently of the pre-hydration button guard.
+    const [request] = await Promise.all([
+      page.waitForRequest((request) => request.isNavigationRequest()),
+      submit.evaluate((button: HTMLButtonElement) => button.form!.requestSubmit()),
+    ])
+    const target = new URL(request.url())
     expect(request.method()).toBe('POST')
-    expect(new URL(request.url()).search).toBe('')
+    expect(target.pathname).toBe(login)
+    expect(target.search).toBe('')
   })
 })
 
