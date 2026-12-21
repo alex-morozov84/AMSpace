@@ -309,8 +309,8 @@ importers:
         specifier: ^12.0.2
         version: 12.0.2(@nestjs/common@12.7.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(passport@0.7.0)
       '@nestjs/platform-fastify':
-        specifier: 12.7.2
-        version: 12.7.2(@fastify/multipart@10.1.10)(@fastify/static@10.1.12)(@fastify/view@12.0.1)(@nestjs/common@12.7.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.7.3)(rxjs@7.8.2)
+        specifier: 12.7.3
+        version: 12.7.3(@fastify/multipart@10.1.10)(@fastify/static@10.1.12)(@fastify/view@12.0.1)(@nestjs/common@12.7.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.7.3)(rxjs@7.8.2)
       '@nestjs/schedule':
         specifier: ^12.0.4
         version: 12.0.4(@nestjs/common@12.7.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.7.3)
@@ -2745,8 +2745,8 @@ packages:
       '@nestjs/core': ^12.0.0
       rxjs: ^7.1.0
 
-  '@nestjs/platform-fastify@12.7.2':
-    resolution: {integrity: sha512-XvepBstRlV2qZOjGBFQ8Plopbecgr4JreTu8dOoxGG/f/QOk/UlfF4ox4yevnFbpQPd9v1E0xU4nR02hZnLQnQ==}
+  '@nestjs/platform-fastify@12.7.3':
+    resolution: {integrity: sha512-c7joGQE5u+eAUfRoY1IE4t4h1vNOabj7Bf4dNPC7i4HV5IQ2jldR29LzIm8ciS5syKYq9c3opKNx6X8v+dEQ9A==}
     peerDependencies:
       '@fastify/multipart': ^10.1.0
       '@fastify/static': ^10.1.10
@@ -12456,7 +12456,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@nestjs/platform-fastify@12.7.2(@fastify/multipart@10.1.10)(@fastify/static@10.1.12)(@fastify/view@12.0.1)(@nestjs/common@12.7.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.7.3)(rxjs@7.8.2)':
+  '@nestjs/platform-fastify@12.7.3(@fastify/multipart@10.1.10)(@fastify/static@10.1.12)(@fastify/view@12.0.1)(@nestjs/common@12.7.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.7.3)(rxjs@7.8.2)':
     dependencies:
       '@fastify/cors': 11.4.3
       '@fastify/formbody': 9.0.2
