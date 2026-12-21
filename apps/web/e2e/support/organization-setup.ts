@@ -24,12 +24,16 @@ export function setupCommand(
 export function consumeSetupMail(email: string): { text: string; html: string } {
   return invoke('setup-mail-consume', { to: email })
 }
+export function accessAccountStatus(userId: string) {
+  return invoke('setup-command', { command: 'account-status', userId })
+}
 function invoke(script: string, input: unknown) {
   const m = activeTarget()
   if (
     ![
       'organization-setup',
       'amspace-t001',
+      'organization-access',
       'organization-provisioning',
       'product-admin-closed-signup',
       'support-mail-path',

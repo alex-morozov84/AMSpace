@@ -4,6 +4,7 @@ import {
   ProductAdminRecovery,
   requireProductAdmin,
 } from '@/_app/product-admin'
+import { sessionAdmission } from '@/shared/ui/session-admission.server'
 
 export const dynamic = 'force-dynamic'
 export default async function SelectedOrganization({
@@ -14,7 +15,10 @@ export default async function SelectedOrganization({
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
   const { id } = await params
-  await requireProductAdmin({ page: 'organization', orgId: id }, await searchParams)
+  const access = await sessionAdmission(
+    requireProductAdmin({ page: 'organization', orgId: id }, await searchParams)
+  )
+  if (!access.admitted) return access.fallback
   return (
     <>
       <PortalAdministration organizationId={id} />

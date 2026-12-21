@@ -1,12 +1,12 @@
 # ===========================================
 # Base — pinned runtime + package manager
 # ===========================================
-# Node 24 + pnpm 12.26.0 to match the repo's engines/packageManager (the root
+# Node 24 + pnpm 12.30.1 to match the repo's engines/packageManager (the root
 # package.json's `packageManager` drives the corepack version regardless of what
 # is prepared here, so they must agree — a Node 20 base broke pnpm 11).
-FROM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS base
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS base
 
-RUN corepack enable && corepack prepare pnpm@12.26.0 --activate
+RUN corepack enable && corepack prepare pnpm@12.30.1 --activate
 
 # pnpm store in a BuildKit cache mount shared with the api image and every other
 # build on the machine (see apps/api/Dockerfile for the rationale). Not baked
@@ -63,12 +63,12 @@ ENV NEXT_DEPLOYMENT_ID=${NEXT_DEPLOYMENT_ID}
 # Optional build-only Node options, e.g. --max-old-space-size=3072 on a small host with
 # swap: V8 sizes its default heap from physical RAM. Scoped to this RUN, never the runner.
 ARG BUILD_NODE_OPTIONS=""
-RUN BUILD_SOURCE_COMMIT="$BUILD_SOURCE_COMMIT" NODE_OPTIONS="$BUILD_NODE_OPTIONS" pnpm --filter web build
+RUN BUILD_SOURCE_COMMIT="$BUILD_SOURCE_COMMIT" NODE_OPTIONS="$BUILD_NODE_OPTIONS" pnpm --filter web build:body
 
 # ===========================================
 # Runner — minimal, self-contained, non-root
 # ===========================================
-FROM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS runner
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS runner
 
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1

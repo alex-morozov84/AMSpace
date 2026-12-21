@@ -12,6 +12,9 @@ or authorize a migration of unrelated consumers.
 ## Start from the data owner
 
 Read [Data ownership for interactive pages](../../../docs/frontend/api-consumption.md#data-ownership-for-interactive-pages).
+When connecting data to a view, update and verify its
+[loading skeletons](../../../docs/frontend/architecture-and-conventions.md#loading-skeletons).
+For suggestion pickers, distinguish [search outcomes](../../../docs/frontend/shared-ui-and-shadcn.md#searchable-selection-and-timestamps).
 Choose per resource, not once for the entire page:
 
 | Need                                                                      | Pattern                 | Starting point                                             |
@@ -53,6 +56,9 @@ Reuse the host's QueryClientProvider. Standalone consumers must supply one.
   [personal data and session changes](../../../docs/frontend/api-consumption.md#personal-data-and-session-changes).
   Reuse the confirmed owner and key factories. User ID alone does not identify
   a session. Do not replace the stable current-user bootstrap key.
+- For a rate-limited session read, follow
+  [session recovery](../../../docs/frontend/api-consumption.md#recover-a-rate-limited-session-read).
+  Reuse page admission and the current-user Query where each applies.
 - Keep mutations attached to their initiating session. Late results must not
   alter a replacement session's cache. Reuse existing ownership helpers;
   cancellation does not undo a server write.

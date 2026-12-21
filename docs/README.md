@@ -1,5 +1,7 @@
 # AMCore Documentation
 
+[Connect your agent instructions or explore an existing product](amcore.md). See the [frontend guide index](frontend/README.md) for web tasks.
+
 [Run a configured product locally](operations/local-stands.md#develop-a-configured-product). See also [managed development, previews and browser tests](operations/local-stands.md). Agents use managed commands for local DB writes and previews.
 
 The documentation map. The root [`README.md`](../README.md) is the project
@@ -28,6 +30,9 @@ The product's [context](../PROJECT_CONTEXT.md#team-process) points to its chosen
 
 | I want to…                                                                               | Go to                                                                                                                                   |
 | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Change your password from your profile                                                   | [Email authentication](auth/email-auth.md#change-a-password-from-your-profile)                                                          |
+| Coordinate heavy local builds and tests across projects                                  | [Local resource queue](operations/local-resources.md)                                                                                   |
+| Move the password form to your product settings                                          | [Updating a fork](operations/updating-a-fork.md#use-or-move-the-password-form-in-a-fork)                                                |
 | Store or extend typed ordinary runtime settings                                          | [`backend/settings.md`](backend/settings.md)                                                                                            |
 | Protect a public contact form                                                            | [Runnable contact form example](backend/public-contact-forms.md)                                                                        |
 | Validate API requests and filter typed responses                                         | [`backend/schema-validation.md`](backend/schema-validation.md)                                                                          |
@@ -43,6 +48,7 @@ The product's [context](../PROJECT_CONTEXT.md#team-process) points to its chosen
 | Add a route/page on the frontend the AMCore way                                          | [`frontend/architecture-and-conventions.md`](frontend/architecture-and-conventions.md#the-recipe--adding-a-route)                       |
 | Add local or URL-backed frontend search                                                  | [`frontend/search/README.md`](frontend/search/README.md)                                                                                |
 | Know which import/styling rules are enforced                                             | [`frontend/fsd-boundaries-and-guardrails.md`](frontend/fsd-boundaries-and-guardrails.md)                                                |
+| Pick photos, open the camera or attach documents in a form                               | [FilePicker and image preparation](frontend/photo-attachments.md)                                                                       |
 | Reuse or add a shared UI primitive (shadcn)                                              | [`frontend/shared-ui-and-shadcn.md`](frontend/shared-ui-and-shadcn.md)                                                                  |
 | Choose data ownership or consume media/notifications/AI                                  | [`frontend/api-consumption.md`](frontend/api-consumption.md)                                                                            |
 | Add a third-party script/style origin, or run CSP in report-only                         | [`frontend/browser-security-and-csp.md`](frontend/browser-security-and-csp.md)                                                          |
@@ -65,6 +71,7 @@ The product's [context](../PROJECT_CONTEXT.md#team-process) points to its chosen
 | Add UI copy, a locale, or an error message                                               | [`frontend/i18n-and-errors.md`](frontend/i18n-and-errors.md)                                                                            |
 | Choose which languages your product serves, or turn the Console off or move it           | [`PROJECT_CONTEXT.md` → Build Settings](../PROJECT_CONTEXT.md#build-settings)                                                           |
 | Configure auth, OAuth, sessions                                                          | [`auth/`](auth/README.md)                                                                                                               |
+| Configure browser and PWA session lifetimes or recover access                            | [Session profiles and recovery](auth/sessions.md#browser-session-lifetimes)                                                             |
 | Deploy, recover and maintain operator MFA                                                | [`auth/mfa-deployment.md`](auth/mfa-deployment.md)                                                                                      |
 | Set up RBAC / authorization                                                              | [`auth/rbac.md`](auth/rbac.md)                                                                                                          |
 | Understand authentication when Redis is slow or down (`503`, deadlines, recovery)        | [`auth/redis-outage.md`](auth/redis-outage.md)                                                                                          |
@@ -123,6 +130,7 @@ It covers repository choice, release support, merge delivery and recovery.
 - [Frontend architecture & conventions](frontend/architecture-and-conventions.md).
 - [Frontend search](frontend/search/README.md).
 - [Boundaries & guardrails](frontend/fsd-boundaries-and-guardrails.md).
+- [Choose standard AMCore or Impeccable for screen design](frontend/ui-design.md).
 - [Brand, theme, and design tokens](frontend/brand-theme-and-tokens.md).
 - [Shared UI & shadcn](frontend/shared-ui-and-shadcn.md).
 - [i18n & error localization](frontend/i18n-and-errors.md).
@@ -172,6 +180,7 @@ there, not here.
 - Add search → [Frontend search](frontend/search/README.md)
 - Add an environment variable → [Backend architecture & conventions · Adding an environment variable](backend/architecture-and-conventions.md#adding-an-environment-variable)
 - Add an external service / infra dependency → [Backend architecture & conventions · Adding an external service / infra dependency](backend/architecture-and-conventions.md#adding-an-external-service--infra-dependency)
+- Enable browser sign-in with Passkeys → [Use Passkeys in a fork](auth/passkeys.md)
 - Add an OAuth provider → [Auth · OAuth](auth/oauth.md#adding-a-new-provider)
 - Add a notification definition → [Notifications · Add a notification definition](notifications/README.md#add-a-notification-definition)
 - Version or replay notifications → [Notification versioning](notifications/versioning.md)

@@ -2,10 +2,11 @@
 
 import { useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
-import { LogOut, Settings, UserRound } from 'lucide-react'
+import { LogOut, Settings, Shield, UserRound } from 'lucide-react'
 
 import { useCurrentUser, UserAvatar } from '@/entities/user'
 import { useLogout } from '@/features/auth-logout'
+import type { AuthActionBase } from '@/shared/api/auth-api'
 import { Button } from '@/shared/ui/button'
 import {
   DropdownMenu,
@@ -33,10 +34,19 @@ export function AccountMenu({
   requestLogout,
   logoutDisabled,
   settingsHref,
+  passwordOptions,
+  securityHref = '/account/security',
 }: {
   requestLogout?: (proceed: () => void) => void
   logoutDisabled?: boolean
   settingsHref?: string
+  securityHref?: string
+  passwordOptions?: {
+    actionBase: AuthActionBase
+    loginHref: string
+    signInAgainHref: string
+    forgotPasswordHref: string
+  }
   logoutOptions?: { submit(contextSession?: string): Promise<unknown>; loginHref: string }
 } = {}) {
   const t = useTranslations('account')
@@ -88,6 +98,14 @@ export function AccountMenu({
             </DropdownMenuItem>
           )}
           <DropdownMenuItem
+            render={<RouteProgressLink href={securityHref} />}
+            nativeButton={false}
+            className={accountActionClass}
+          >
+            <Shield className="size-4" />
+            {t('securityLink')}
+          </DropdownMenuItem>
+          <DropdownMenuItem
             className={accountActionClass}
             onClick={() => {
               const proceed = () => logout.mutate(data?.contextSession)
@@ -102,7 +120,12 @@ export function AccountMenu({
         </DropdownMenuContent>
       </DropdownMenu>
       {!settingsHref && (
-        <ProfileDialog open={profileOpen} onOpenChange={setProfileOpen} finalFocus={trigger} />
+        <ProfileDialog
+          open={profileOpen}
+          onOpenChange={setProfileOpen}
+          finalFocus={trigger}
+          {...passwordOptions}
+        />
       )}
     </>
   )

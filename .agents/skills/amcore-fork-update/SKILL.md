@@ -22,6 +22,8 @@ When this file and the guide disagree, follow the guide and report the differenc
 
 ## Create a product
 
+During setup offer to [connect custom agent instructions](../../../docs/amcore.md) separately if needed.
+
 Offer [product setup in chat](../../../docs/frontend/brand-theme-and-tokens.md#configure-a-product-with-an-agent)
 when the user asks to create a product. Retain the initial request while the
 wizard collects identity, team process, Git delivery and CI choices. Follow the fork guide for
@@ -33,18 +35,26 @@ Follow these guide sections in order:
    an open product may use a GitHub Fork; a product that may become closed uses an
    independent copy. A private product without the security features uses `flexible`.
 2. [Initialize once, from the supported source tag](../../../docs/operations/updating-a-fork.md#initialize-once-from-the-supported-source-tag):
-   verify the tag and full SHA, initialize before any product commit, check
-   `initialized_from_amcore_version`, then deliver.
+   verify the tag and full SHA. Before initializing, [discuss who gets access](../../../docs/product-admin/adoption.md#choose-a-recipe)
+   or record what the owner wants to defer. Initialize before any product commit, check
+   `initialized_from_amcore_version`, then deliver. Hand off the remaining
+   [team access checks](../../../docs/product-admin/adoption.md#set-up-and-verify-team-access).
 3. [Prepare every clone](../../../docs/operations/updating-a-fork.md#prepare-every-clone-including-an-agent-clone),
    including your own agent clone.
 
 ## Update a product
 
+In the first update assessment, [check the active instructions](../../../docs/amcore.md#when-updating).
+If missing, offer the team a separate choice to connect this product's checks
+and permitted previews. Name the source or ask who owns the template.
+This advice needs no write access and remains useful if integration must stop.
+After merging and regenerating instructions, verify team choices and report changes.
+
 1. Prepare the clone as above. Then follow
    [Update to a selected release](../../../docs/operations/updating-a-fork.md#update-to-a-selected-release)
    step by step. Read every intervening release note first.
 2. Resolve conflicts with [the conflict table](../../../docs/operations/updating-a-fork.md#resolve-common-conflicts).
-   Preserve the product’s team process and queue references. Never take a whole
+   Preserve the product’s team process, queue references, [UI design choice](../../../docs/frontend/ui-design.md) and DESIGN.md. Never take a whole
    side for identity, permission, data or the lockfile.
 3. For any migration change, follow
    [Preserve database history](../../../docs/operations/updating-a-fork.md#preserve-database-history-and-rehearse-data-changes)

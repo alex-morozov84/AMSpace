@@ -4,18 +4,19 @@ import { join } from 'node:path'
 import { createInvitationOperationId, SERVED_LOCALES } from '@amcore/shared'
 import { expect, type Route, test } from '@playwright/test'
 
+import { productPath } from '../shared/product-settings'
 import { activeTarget } from '../support/managed-target.mjs'
 import { resetBrowserProbeDomainBudget } from '../support/mfa-domain-fixture.mjs'
 import { prepareOrganization, preparePortalOwner } from '../support/organization-fixture'
 import { preparePasswordAccount } from '../support/password-account'
 
 import { directApi } from './credential-containment.helpers'
-import { signInPreparedBrowserAccount } from './helpers'
 import {
   browserCredentialRequest,
   ensureAdministrationSession,
   logoutViaApi,
   productAdministrationOrigin,
+  signInPreparedBrowserAccount,
   TEST_PASSWORD,
   uniqueEmail,
 } from './helpers'
@@ -248,17 +249,26 @@ for (const locale of SERVED_LOCALES)
           })
         ).status()
       ).toBe(200)
+    const authorityLost = () =>
+      separateAdministration
+        ? expect(page).toHaveURL(new URL(productPath('/login', locale), staffOrigin).href)
+        : expect(page.getByText(t.denied, { exact: true })).toBeVisible()
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await expect(page.getByText(t.denied, { exact: true })).toBeVisible()
+    await authorityLost()
     finish()
     const response = await browserResponse
-    expect(response).not.toBeNull()
-    expect(response!.status()).toBe(202)
-    expect(await response!.finished()).toBeNull()
-    expect(await response!.json()).toEqual({
-      binding: heldRequest.headers()['x-amcore-context-session'],
-      data: { status: 'invited' },
-    })
+    if (separateAdministration && !response) {
+      // Retiring the staff document can cancel the old browser transport.
+      expect(heldRequest.failure()).not.toBeNull()
+    } else {
+      expect(response).not.toBeNull()
+      expect(response!.status()).toBe(202)
+      expect(await response!.finished()).toBeNull()
+      expect(await response!.json()).toEqual({
+        binding: heldRequest.headers()['x-amcore-context-session'],
+        data: { status: 'invited' },
+      })
+    }
     if (separateAdministration) {
       const denied = await browserCredentialRequest(
         context.request,
@@ -271,8 +281,9 @@ for (const locale of SERVED_LOCALES)
       expect(denied.status()).toBe(403)
     }
     // Transport/body completion does not certify the hidden manager continuation.
-    await expect(page.getByText(t.denied, { exact: true })).toBeVisible()
+    await authorityLost()
     await expect(dialog).toHaveCount(0)
     await expect(page.getByRole('row').filter({ hasText: email })).toHaveCount(0)
-    await expect(invite).toBeDisabled()
+    if (separateAdministration) await expect(invite).toHaveCount(0)
+    else await expect(invite).toBeDisabled()
   })

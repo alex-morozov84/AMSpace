@@ -1,6 +1,7 @@
 import type {
   AvatarResponse,
   CatalogueLocale,
+  ChangePasswordInput,
   ForgotPasswordInput,
   LoginInput,
   MfaBrowserSignInPending,
@@ -13,6 +14,7 @@ import type {
   VerifyEmailInput,
 } from '@amcore/shared'
 
+import { getErrorCode } from './errors'
 import { apiClient } from './http-client'
 
 interface UserEnvelope {
@@ -41,40 +43,73 @@ export class PendingBrowserFlowError extends Error {
   }
 }
 
+export class ActiveBrowserSessionError extends Error {
+  constructor(
+    public readonly base: AuthActionBase | '/console/auth',
+    public readonly contextSession: string
+  ) {
+    super('BROWSER_SESSION_ACTIVE')
+  }
+}
+
+/** The server rejected the neutral preparation before receiving form credentials. */
+export class BrowserPreparationChangedError extends Error {
+  constructor(cause: unknown) {
+    super('BROWSER_PREPARATION_CHANGED', { cause })
+  }
+}
+
+export interface BrowserSignInEntry {
+  returnEntryId?: string
+  entryKind?: 'console'
+  locale?: CatalogueLocale
+}
+
+export async function startBrowserSignIn(
+  base: AuthActionBase | '/console/auth',
+  entry: BrowserSignInEntry & { intent: 'sign-in' | 'register' | 'recover' | 'passive' },
+  signal?: AbortSignal
+): Promise<string> {
+  const bootstrap = await apiClient
+    .post<
+      | { attemptId: string }
+      | { kind: 'resume_required'; flowBinding: string }
+      | { kind: 'session_active'; contextSession: string }
+    >(`${base}/browser-context`, entry, { signal })
+    .catch((error: unknown) => {
+      if (getErrorCode(error) === 'AUTH_CONTEXT_CHANGED')
+        throw new BrowserPreparationChangedError(error)
+      throw error
+    })
+  if ('kind' in bootstrap) {
+    if (bootstrap.kind === 'session_active')
+      throw new ActiveBrowserSessionError(base, bootstrap.contextSession)
+    throw new PendingBrowserFlowError(bootstrap.flowBinding)
+  }
+  return bootstrap.attemptId
+}
+
 async function passwordSignIn(
   base: AuthActionBase,
   data: LoginInput,
-  entry?: {
-    entryId: string
-    returnEntryId?: string
-    entryKind?: 'console'
-    locale?: CatalogueLocale
-    passwordStart?: true
-  }
+  entry?: BrowserSignInEntry
 ): Promise<BrowserLoginResponse> {
-  const bootstrap = await apiClient.post<
-    { attemptId: string } | { kind: 'resume_required'; flowBinding: string }
-  >(`${base}/browser-context`, entry ?? {})
-  if ('kind' in bootstrap) throw new PendingBrowserFlowError(bootstrap.flowBinding)
+  const attemptId = await startBrowserSignIn(base, { ...entry, intent: 'sign-in' })
   return apiClient.post<BrowserLoginResponse>(`${base}/login`, data, {
-    headers: { 'x-amcore-login-attempt': bootstrap.attemptId },
+    headers: { 'x-amcore-login-attempt': attemptId },
   })
 }
 
-export function authActions(
-  base: AuthActionBase,
-  entry?: {
-    entryId: string
-    returnEntryId?: string
-    entryKind?: 'console'
-    locale: CatalogueLocale
-  }
-) {
+export function authActions(base: AuthActionBase, entry?: BrowserSignInEntry) {
   return {
     login: (data: LoginInput) => passwordSignIn(base, data, entry),
     logout: (contextSession?: string) =>
       apiClient.post<MessageResponse>(`${base}/logout`, undefined, {
         headers: contextSession ? { 'x-amcore-context-session': contextSession } : {},
+      }),
+    changePassword: (data: ChangePasswordInput, contextSession: string) =>
+      apiClient.post<void>(`${base}/change-password`, data, {
+        headers: { 'x-amcore-context-session': contextSession },
       }),
     forgotPassword: (data: ForgotPasswordInput) =>
       apiClient.post<MessageResponse>(`${base}/forgot-password`, data),
@@ -89,19 +124,18 @@ export function authActions(
 /**
  * All calls go through this app's own same-origin `/api/*` Route Handlers
  * (ADR-068), never `apps/api` directly — no access token ever reaches this
- * client. `login`/`register` return `{ user }` only, by design: the BFF
- * mints the session server-side and sets `amcore_session` itself.
+ * client. Completed login and registration return a user envelope. Login
+ * can also return 202 with a restricted MFA flow instead of a session.
  */
 export const authApi = {
   register: async (data: RegisterInput): Promise<UserEnvelope> => {
-    const bootstrap = await apiClient.post<{ attemptId: string }>('/auth/browser-context', {})
+    const attemptId = await startBrowserSignIn('/auth', { intent: 'register' })
     return apiClient.post<UserEnvelope>('/auth/register', data, {
-      headers: { 'x-amcore-login-attempt': bootstrap.attemptId },
+      headers: { 'x-amcore-login-attempt': attemptId },
     })
   },
 
-  login: (data: LoginInput): Promise<BrowserLoginResponse> =>
-    passwordSignIn('/auth', data, { entryId: crypto.randomUUID(), passwordStart: true }),
+  login: (data: LoginInput): Promise<BrowserLoginResponse> => passwordSignIn('/auth', data),
 
   logout: (contextSession?: string): Promise<MessageResponse> =>
     apiClient.post<MessageResponse>('/auth/logout', undefined, {

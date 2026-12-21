@@ -6,6 +6,7 @@ import { PinoLogger } from 'nestjs-pino'
 
 import type {
   CatalogueLocale,
+  ChangePasswordInput,
   InvitedRegisterInput,
   LoginPublication,
   RegisterInput,
@@ -24,10 +25,10 @@ import {
 
 import { AppException } from '../../common/exceptions/index.js'
 import { EnvService } from '../../env/env.service.js'
-import type { User } from '../../generated/prisma/client.js'
+import type { Prisma, User } from '../../generated/prisma/client.js'
 import { EmailService } from '../../infrastructure/email/index.js'
 import { StorageService } from '../../infrastructure/storage/index.js'
-import { PrismaService } from '../../prisma/index.js'
+import { acquireSharedXactLock, PrismaService } from '../../prisma/index.js'
 import {
   type BrowserFrontendContext,
   resolveFrontendPlacement,
@@ -60,7 +61,13 @@ import {
   writeRegistrationPublication,
 } from './mfa/mfa-registration-publication.js'
 import { lockMfaAccounts } from './mfa/mfa-transaction.js'
+import { PasskeyMailService } from './passkeys/passkey-mail.service.js'
 import { PasswordStepUpService } from './password-step-up.service.js'
+import {
+  capturePasswordStepUp,
+  lockPasswordStepUp,
+  samePasswordSnapshot,
+} from './password-step-up-authority.js'
 import { prepareRegistrationMail, type RegistrationMail } from './registration-mail.js'
 import { SessionService } from './session.service.js'
 import { TokenService } from './token.service.js'
@@ -124,7 +131,8 @@ export class AuthService {
     private readonly logger: PinoLogger,
     private readonly invitation: InvitationContinuationService,
     private readonly storage: StorageService,
-    private readonly passwordStepUp: PasswordStepUpService
+    private readonly passwordStepUp: PasswordStepUpService,
+    private readonly passkeyMail?: PasskeyMailService
   ) {
     this.logger.setContext(AuthService.name)
   }
@@ -144,6 +152,7 @@ export class AuthService {
     }
     if (requestInfo.frontend?.frontend === 'admin' || !this.env.get('AUTH_PUBLIC_SIGNUP_ENABLED'))
       throw new AppException('Public signup is disabled', 403, AuthErrorCode.PUBLIC_SIGNUP_DISABLED)
+    await assertPasswordSignup(this.prisma)
     const email = this.emailIdentity.normalizeForStorage(input.email)
     const emailCanonical = this.emailIdentity.canonicalize(input.email)
 
@@ -180,6 +189,9 @@ export class AuthService {
             requestInfo.registrationBrowser,
             registrationUserId
           )
+          // Serialize with the operator command even before the policy row exists.
+          await acquireSharedXactLock(tx, 'passkey-policy')
+          await assertPasswordSignup(tx)
           const user = await tx.user.create({
             data: {
               ...(requestInfo.registrationBrowser ? { id: registrationUserId } : {}),
@@ -466,6 +478,12 @@ export class AuthService {
 
     const user = await this.prisma.user.findUnique({ where: { emailCanonical } })
     if (!user) return // Silent fail — prevent email enumeration
+    if (user.passkeyRegistration && !user.passwordHash && this.passkeyMail) {
+      const destination = frontend?.frontend ?? 'site'
+      const origin = resolveFrontendPlacement(this.env)[destination]
+      await this.passkeyMail.loss(emailCanonical, origin, destination)
+      return
+    }
 
     const { token } = await this.tokenManager.generatePasswordResetToken(user.id, frontend)
 
@@ -524,6 +542,10 @@ export class AuthService {
         await lockMfaAccounts(tx, [userId])
         await lockAuthMailTokens(tx, userId)
         await this.tokenManager.consumeLocked(tx, token, 'password-reset', frontend)
+        const user = await tx.user.findUniqueOrThrow({ where: { id: userId } })
+        if (user.passkeyRegistration && !user.passwordHash)
+          throw new AppException('Use account recovery', 401, AuthErrorCode.TOKEN_INVALID)
+        if (user.passkeyRegistration) await tx.passkeyMailIntent.deleteMany({ where: { userId } })
         await tx.user.update({ where: { id: userId }, data: { passwordHash, emailVerified: true } })
         await advanceAccountSecurity(tx, userId)
       },
@@ -555,6 +577,65 @@ export class AuthService {
     }
 
     this.logger.info({ userId }, 'Password reset successfully')
+  }
+
+  async changePassword(
+    principal: RequestPrincipal,
+    input: ChangePasswordInput,
+    ip: string
+  ): Promise<void> {
+    const source = capturePasswordStepUp(principal)
+    const options = { maxWait: 2000, timeout: 4000 }
+    const before = await this.prisma.$transaction((tx) => lockPasswordStepUp(tx, source), options)
+    const { id, emailCanonical, passwordHash } = before.user
+    if (!passwordHash)
+      throw new AppException('No local password', 403, AuthErrorCode.STEP_UP_METHOD_UNAVAILABLE)
+
+    await this.loginRateLimiter.check(emailCanonical, ip)
+    if (!(await argon2.verify(passwordHash, input.currentPassword))) {
+      await this.loginRateLimiter.consume(emailCanonical, ip)
+      throw new AppException('Invalid current password', 403, AuthErrorCode.INVALID_CREDENTIALS)
+    }
+    await this.loginRateLimiter.reset(emailCanonical, ip)
+    const newHash = await argon2.hash(input.newPassword)
+    const changedAt = await this.prisma.$transaction(async (tx) => {
+      const current = await lockPasswordStepUp(tx, source, 'change-password').catch(
+        (error: unknown) => {
+          if (error instanceof AppException && error.errorCode === AuthErrorCode.STEP_UP_REQUIRED)
+            throw new AppException('Session changed', 409, AuthErrorCode.SESSION_CHANGED)
+          throw error
+        }
+      )
+      if (!samePasswordSnapshot(before, current))
+        throw new AppException('Session changed', 409, AuthErrorCode.SESSION_CHANGED)
+      await tx.user.update({ where: { id }, data: { passwordHash: newHash } })
+      await this.tokenManager.invalidateLocked(tx, id, 'password-reset')
+      await advanceAccountSecurity(tx, id)
+      return current.at
+    }, options)
+    await this.finishPasswordChange(id, changedAt, randomUUID())
+  }
+
+  private async finishPasswordChange(
+    userId: string,
+    changedAt: Date,
+    operationId: string
+  ): Promise<void> {
+    try {
+      await this.sessionService.deleteRevokedByUserId(userId)
+    } catch {
+      this.logger.warn({ userId }, 'Revoked session cleanup failed after password change')
+    }
+    try {
+      await this.notifications.notify({
+        recipientUserId: userId,
+        type: 'account.password_changed',
+        payload: { changedAt: changedAt.toISOString() },
+        idempotencyKey: `account.password_changed:${operationId}`,
+      })
+    } catch {
+      this.logger.warn({ userId }, 'Failed to emit password-changed notification')
+    }
   }
 
   /** Verify email address using token */
@@ -627,6 +708,7 @@ export class AuthService {
     id: string
     email: string
     emailVerified: boolean
+    passwordHash: string | null
     name: string | null
     avatarKey: string | null
     phone: string | null
@@ -639,6 +721,7 @@ export class AuthService {
       id: user.id,
       email: user.email,
       emailVerified: user.emailVerified,
+      hasPassword: Boolean(user.passwordHash),
       name: user.name,
       avatarUrl: avatarUrlOf(this.storage, user.avatarKey),
       phone: user.phone,
@@ -648,4 +731,16 @@ export class AuthService {
       lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
     }
   }
+}
+
+async function assertPasswordSignup(
+  db: Pick<Prisma.TransactionClient, 'passkeyPolicy'>
+): Promise<void> {
+  const policy = await db.passkeyPolicy.findUnique({ where: { id: 'platform' } })
+  if (policy?.enabled && policy.registrationMode === 'passkey')
+    throw new AppException(
+      'Public signup requires a Passkey',
+      403,
+      AuthErrorCode.PUBLIC_SIGNUP_DISABLED
+    )
 }

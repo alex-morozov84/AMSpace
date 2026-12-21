@@ -23,11 +23,20 @@ import type { OAuthProvider } from '../src/core/auth/oauth/providers/oauth-provi
 import { TokenService } from '../src/core/auth/token.service.js'
 import { TokenManagerService } from '../src/core/auth/token-manager.service.js'
 import { invitationSecretHash } from '../src/core/invitations/invitation-credential.js'
+import { INITIAL_ORGANIZATION_KEY } from '../src/core/organizations/establishment-result.js'
+import { portalRoleId } from '../src/core/organizations/portal-access.service.js'
 import { EnvService } from '../src/env/env.service.js'
 
 import { prepareAccount } from './account-fixture'
-import { cleanDatabase, type E2ETestContext, setupE2ETest, teardownE2ETest } from './helpers.js'
+import {
+  cleanDatabase,
+  cleanOrgData,
+  type E2ETestContext,
+  setupE2ETest,
+  teardownE2ETest,
+} from './helpers.js'
 import { prepareInvitedSignup } from './invited-signup.fixture'
+import { loginDomainOperator } from './operator-auth.fixture.js'
 
 const password = '<fake-valid-http-password-Long123!>'
 const key = '<fake-password-http-browser-transport-key-at-least-32>'
@@ -61,6 +70,7 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
     await teardownE2ETest(context)
   }, 120000)
   beforeEach(async () => {
+    await cleanOrgData(context.prisma)
     await cleanDatabase(context.prisma, context.cache, context.throttlerStorage)
     await context.prisma.browserAuthContext.deleteMany()
     await context.prisma.mfaProtocol.upsert({
@@ -77,13 +87,22 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
   async function prepareUser() {
     return (await prepareAccount(context.app, { email, password })).id
   }
-  async function registrationProposal() {
+  async function browserProposal(audience: 'product' | 'staff' = 'product') {
     const bootstrap = await request(context.app.getHttpServer())
       .post('/auth/browser-publications/bootstrap')
       .set(BROWSER_AUTH_HEADERS.key, key)
-      .set(BROWSER_AUTH_HEADERS.audience, 'product')
+      .set(BROWSER_AUTH_HEADERS.audience, audience)
       .send({})
       .expect(200)
+    return {
+      [BROWSER_AUTH_HEADERS.key]: key,
+      [BROWSER_AUTH_HEADERS.audience]: audience,
+      [BROWSER_AUTH_HEADERS.binding]: bootstrap.body.binding,
+      [BROWSER_AUTH_HEADERS.contextId]: bootstrap.body.view.contextId,
+      [BROWSER_AUTH_HEADERS.generation]: String(bootstrap.body.view.generation),
+    }
+  }
+  async function registrationProposal() {
     const intent = {
       continuation: mfaCredential(),
       vaultBinding: mfaCredential(),
@@ -92,11 +111,7 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
     return {
       intent,
       headers: {
-        [BROWSER_AUTH_HEADERS.key]: key,
-        [BROWSER_AUTH_HEADERS.audience]: 'product',
-        [BROWSER_AUTH_HEADERS.binding]: bootstrap.body.binding,
-        [BROWSER_AUTH_HEADERS.contextId]: bootstrap.body.view.contextId,
-        [BROWSER_AUTH_HEADERS.generation]: String(bootstrap.body.view.generation),
+        ...(await browserProposal()),
         'x-mfa-continuation': intent.continuation,
         'x-mfa-vault-binding': intent.vaultBinding,
         'x-amcore-login-attempt': intent.operationId,
@@ -722,6 +737,261 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
     }
   )
 
+  it('preserves pending MFA when signup is closed and retires it before allowed signup', async () => {
+    await enrolled()
+    const { headers } = await registrationProposal()
+    const started = await login().set(headers).send({ email, password }).expect(202)
+    expect(started.body).toMatchObject({ state: 'verify_required' })
+    headers[BROWSER_AUTH_HEADERS.generation] = String(started.body.browser.generation)
+    const retire = () =>
+      pendingCall(context, 'publication/retire', started.body.continuation)
+        .set({ ...headers, 'x-mfa-continuation': started.body.continuation })
+        .send({
+          purpose: 'login',
+          operationId: randomUUID(),
+          openSignIn: true,
+          forRegistration: true,
+        })
+    await retire().expect(403)
+    expect(await context.prisma.mfaFlow.count({ where: { state: 'open' } })).toBe(1)
+
+    const get = jest.mocked(context.app.get(EnvService).get)
+    const previous = get.getMockImplementation()!
+    get.mockImplementation((name) =>
+      name === 'AUTH_PUBLIC_SIGNUP_ENABLED' ? (true as never) : previous(name)
+    )
+    try {
+      await retire()
+        .expect(200)
+        .expect(({ body }) => expect(body).toEqual({ state: 'retired' }))
+      await request(context.app.getHttpServer())
+        .post('/auth/register')
+        .set({
+          ...headers,
+          'x-mfa-continuation': mfaCredential(),
+          'x-mfa-vault-binding': mfaCredential(),
+          'x-amcore-login-attempt': randomUUID(),
+        })
+        .send({ email: 'after-mfa@example.test', password })
+        .expect(201)
+    } finally {
+      get.mockImplementation(previous)
+    }
+  })
+
+  async function publishBrowserLogin(secret: string, previousStep = false) {
+    const headers = await browserProposal()
+    const started = await login().set(headers).send({ email, password }).expect(202)
+    headers[BROWSER_AUTH_HEADERS.generation] = String(started.body.browser.generation)
+    const pending = (path: string) =>
+      pendingCall(context, path, started.body.continuation).set(headers)
+    const now = await mfaDatabaseClock(context.prisma)
+    const code = await generate({
+      secret,
+      epoch: Math.floor(now.getTime() / 1000) - (previousStep ? 30 : 0),
+    })
+    await pending('verify')
+      .send({
+        purpose: 'login',
+        operationId: randomUUID(),
+        proof: { method: 'totp', code },
+      })
+      .expect(200)
+      .expect(({ body }) => expect(body.outcome).toBe('verified'))
+    const proof = { purpose: 'login', operationId: randomUUID(), vaultBinding: mfaCredential() }
+    const issued = await pending('complete').send(proof).expect(200)
+    await pending('publication/acknowledge')
+      .send({
+        ...proof,
+        accessToken: issued.body.accessToken,
+        receipt: issued.body.publication.receipt,
+      })
+      .expect(200)
+    const familyId = issued.body.publication.familyId as string
+    const cookies: unknown = issued.headers['set-cookie']
+    const cookie = Array.isArray(cookies)
+      ? cookies.find(
+          (value): value is string =>
+            typeof value === 'string' && value.startsWith('refresh_token=')
+        )
+      : undefined
+    if (!cookie) throw new Error('Browser login issued no refresh cookie')
+    return {
+      familyId,
+      profile: () => me(issued.body.accessToken).set(headers),
+      refresh: () =>
+        request(context.app.getHttpServer())
+          .post('/auth/refresh')
+          .set(headers)
+          .set('Cookie', cookie.split(';')[0]!),
+      accessSeconds: () => {
+        const { exp, iat } = JSON.parse(
+          Buffer.from(issued.body.accessToken.split('.')[1], 'base64url').toString('utf8')
+        ) as { exp: number; iat: number }
+        return exp - iat
+      },
+    }
+  }
+
+  it.each(['idle', 'maximum'] as const)(
+    'denies operator browser access at the %s deadline with a freshly issued AT',
+    async (deadline) => {
+      const { secret } = await enrolled()
+      const browser = await publishBrowserLogin(secret)
+      const where = { id: browser.familyId }
+      const family = await context.prisma.authSessionFamily.findUniqueOrThrow({ where })
+      expect(browser.accessSeconds()).toBe(600)
+      expect(family.absoluteUntil!.getTime() - family.expiresAt.getTime()).toBe(23 * 3_600_000)
+      await browser.profile().expect(200)
+      const boundary = await mfaDatabaseClock(context.prisma)
+      await context.prisma.authSessionFamily.update({
+        where,
+        data: {
+          expiresAt: boundary,
+          ...(deadline === 'maximum' && { absoluteUntil: boundary }),
+        },
+      })
+      await context.prisma.session.updateMany({
+        where: { familyId: browser.familyId, revokedAt: null },
+        data: { expiresAt: boundary },
+      })
+      await browser.profile().expect(401)
+      await browser.refresh().expect(401)
+    }
+  )
+
+  it('revokes an operator browser family on real role change and applies the ordinary profile on login', async () => {
+    const actorEmail = 'role-change.actor@example.test'
+    const actor = await prepareAccount(context.app, { email: actorEmail, password })
+    await context.prisma.user.update({
+      where: { id: actor.id },
+      data: { systemRole: 'SUPER_ADMIN' },
+    })
+    const { id, secret } = await enrolled()
+    const authority = await loginDomainOperator(context, { email: actorEmail, password })
+    // Demotion retains the account's factor. Use distinct accepted steps on each side.
+    const browser = await publishBrowserLogin(secret, true)
+    await browser.profile().expect(200)
+    expect(browser.accessSeconds()).toBe(600)
+    await request(context.app.getHttpServer())
+      .patch(`/admin/users/${id}`)
+      .set('Authorization', `Bearer ${authority.body.accessToken}`)
+      .send({ systemRole: 'USER' })
+      .expect(200)
+    expect(
+      (
+        await context.prisma.authSessionFamily.findUniqueOrThrow({
+          where: { id: browser.familyId },
+        })
+      ).revokedAt
+    ).toBeInstanceOf(Date)
+    await browser.profile().expect(401)
+    await browser.refresh().expect(401)
+
+    const ordinary = await publishBrowserLogin(secret)
+    await ordinary.profile().expect(200)
+    expect(ordinary.accessSeconds()).toBe(900)
+    const family = await context.prisma.authSessionFamily.findUniqueOrThrow({
+      where: { id: ordinary.familyId },
+    })
+    expect(family.absoluteUntil!.getTime() - family.expiresAt.getTime()).toBe(150 * 86_400_000)
+  })
+
+  async function grantStaffOwner() {
+    const db = context.prisma
+    const userId = await prepareUser()
+    const organization = await db.organization.create({
+      data: { name: 'AMSpace', slug: randomUUID() },
+    })
+    const member = await db.orgMember.create({ data: { organizationId: organization.id, userId } })
+    const role = await db.role.create({
+      data: {
+        id: portalRoleId(organization.id, 'owner'),
+        name: 'AMSpace Owner',
+        isSystem: true,
+        organizationId: organization.id,
+      },
+    })
+    const grant = await db.memberRole.create({ data: { memberId: member.id, roleId: role.id } })
+    await db.organizationBootstrapResult.create({
+      data: {
+        key: INITIAL_ORGANIZATION_KEY,
+        canonicalInputHash: 'a'.repeat(64),
+        organizationId: organization.id,
+        userId,
+        memberId: member.id,
+        adminRoleId: role.id,
+        adminGrantId: grant.id,
+      },
+    })
+    return () => db.memberRole.delete({ where: { id: grant.id } })
+  }
+
+  async function startStaffOwnerLogin() {
+    const revoke = await grantStaffOwner()
+    const headers = await browserProposal('staff')
+    const started = await login().set(headers).send({ email, password }).expect(202)
+    headers[BROWSER_AUTH_HEADERS.generation] = String(started.body.browser.generation)
+    const proof = { purpose: 'login', operationId: randomUUID(), vaultBinding: mfaCredential() }
+    const complete = () =>
+      pendingCall(context, 'complete', started.body.continuation).set(headers).send(proof)
+    const publish = (issued: Awaited<ReturnType<typeof complete>>) => {
+      const publication = issued.body.publication
+      return pendingCall(context, 'publication/acknowledge', publication.continuation)
+        .set(headers)
+        .send({
+          ...proof,
+          operationId: publication.operationId,
+          accessToken: issued.body.accessToken,
+          receipt: publication.receipt,
+        })
+    }
+    return { revoke, complete, publish, headers }
+  }
+
+  it('denies staff session issuance after the owner grant is removed', async () => {
+    const staff = await startStaffOwnerLogin()
+    await staff.revoke()
+    await staff.complete().expect(403)
+    expect(await context.prisma.authSessionFamily.count()).toBe(0)
+  })
+
+  it('denies staff session publication after the owner grant is removed', async () => {
+    const staff = await startStaffOwnerLogin()
+    const issued = await staff.complete().expect(200)
+    await staff.revoke()
+    await staff.publish(issued).expect(403)
+    const family = await context.prisma.authSessionFamily.findUniqueOrThrow({
+      where: { id: issued.body.publication.familyId },
+    })
+    expect(family.publicationState).toBe('pending')
+  })
+
+  it('denies staff session use and refresh after the owner grant is removed', async () => {
+    const staff = await startStaffOwnerLogin()
+    const issued = await staff.complete().expect(200)
+    await staff.publish(issued).expect(200)
+    await me(issued.body.accessToken).set(staff.headers).expect(200)
+    await staff.revoke()
+    await me(issued.body.accessToken).set(staff.headers).expect(403)
+    const cookies: unknown = issued.headers['set-cookie']
+    const cookie = Array.isArray(cookies)
+      ? cookies.find(
+          (value): value is string =>
+            typeof value === 'string' && value.startsWith('refresh_token=')
+        )
+      : undefined
+    if (!cookie) throw new Error('Staff login did not issue a refresh cookie')
+    await request(context.app.getHttpServer())
+      .post('/auth/refresh')
+      .set(staff.headers)
+      .set('Cookie', cookie.split(';')[0]!)
+      .expect(403)
+    expect(
+      await context.prisma.session.count({ where: { familyId: issued.body.publication.familyId } })
+    ).toBe(1)
+  })
+
   it('reserves and publishes an ordinary browser family without a human MFA receipt', async () => {
     await prepareUser()
     const bootstrap = await request(context.app.getHttpServer())
@@ -760,6 +1030,11 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
         receipt: null,
       })
       .expect(200)
+    const lateRetire = await pendingCall(context, 'publication/retire', publication.continuation)
+      .set(headers)
+      .send({ purpose: 'login', operationId: publication.operationId, openSignIn: true })
+      .expect(200)
+    expect(lateRetire.body).toEqual({ state: 'changed' })
     const admission = jest.spyOn(context.app.get(MfaAuthorityReader), 'admitProjection')
     const access = await me(issued.body.accessToken).set(headers)
     const checkedBinding = admission.mock.calls.at(-1)?.[2]
@@ -772,6 +1047,51 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
       }),
     })
     await me(issued.body.accessToken).expect(401)
+
+    const familyId = publication.familyId as string
+    const family = await context.prisma.authSessionFamily.findUniqueOrThrow({
+      where: { id: familyId },
+    })
+    const day = 86_400_000
+    expect(family.absoluteUntil!.getTime() - family.expiresAt.getTime()).toBe(150 * day)
+    const cookie = (response: { headers: Record<string, unknown> }) =>
+      (response.headers['set-cookie'] as string[])
+        .find((value) => value.startsWith('refresh_token='))!
+        .split(';')[0]!
+    const refresh = (refreshCookie: string) =>
+      request(context.app.getHttpServer())
+        .post('/auth/refresh')
+        .set(headers)
+        .set('Cookie', refreshCookie)
+    const renewed = await refresh(cookie(issued)).expect(200)
+    const renewedUntil = Date.parse(renewed.headers['x-amcore-session-idle-expires-at'] as string)
+    expect(renewedUntil).toBeGreaterThanOrEqual(family.expiresAt.getTime())
+    const now = await mfaDatabaseClock(context.prisma)
+    const nearMaximum = new Date(now.getTime() + 60_000)
+    await expect(
+      context.prisma.authSessionFamily.update({
+        where: { id: familyId },
+        data: { absoluteUntil: nearMaximum },
+      })
+    ).rejects.toThrow()
+    // Move the deadline relative to the database clock, without waiting 180 days.
+    await context.prisma.authSessionFamily.update({
+      where: { id: familyId },
+      data: { absoluteUntil: nearMaximum, expiresAt: nearMaximum },
+    })
+    const capped = await refresh(cookie(renewed)).expect(200)
+    expect(capped.headers['x-amcore-session-idle-expires-at']).toBe(nearMaximum.toISOString())
+    const boundary = await mfaDatabaseClock(context.prisma)
+    await context.prisma.authSessionFamily.update({
+      where: { id: familyId },
+      data: { absoluteUntil: boundary, expiresAt: boundary },
+    })
+    await context.prisma.session.updateMany({
+      where: { familyId, revokedAt: null },
+      data: { expiresAt: boundary },
+    })
+    await me(capped.body.accessToken).set(headers).expect(401)
+    await refresh(cookie(capped)).expect(401)
   })
 
   it('rejects mixed, wrong-purpose and oversized continuation commands without consuming the backup code', async () => {

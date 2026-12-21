@@ -1,11 +1,26 @@
 ---
 name: amcore-frontend-page
-description: Add or redesign an AMCore page, product card or user journey, or change interactions such as editing and saving. Label-only edits and isolated shared primitives follow AGENTS.md.
+description: Add or redesign an AMCore page, product card or user journey, or change interactions such as editing and saving. Label-only edits and isolated shared primitives use focused web verification.
 ---
 
 # AMCore frontend pages
 
-Read PROJECT_CONTEXT.md and applicable checkout instructions.
+Read PROJECT_CONTEXT.md and applicable checkout instructions. For screen changes beyond a
+label or isolated spacing fix, apply [amcore-ui-design](../amcore-ui-design/SKILL.md)
+before development and before showing the result.
+
+When replacing a fork's portal home page, check the [passkey setup suggestion](../../../docs/auth/passkeys.md#keep-the-setup-suggestion-on-your-home-page).
+Place it after session admission and verify enabled and disabled behavior if the fork uses it.
+
+For new screens, layout changes and connecting real data, follow
+[Loading skeletons](../../../docs/frontend/architecture-and-conventions.md#loading-skeletons)
+before editing and verify each wait in the running screen. For searchable
+choices or optional fields, start with [Disclosure](../../../docs/frontend/shared-ui-and-shadcn.md#expandable-details)
+and the [catalogue example](../../../docs/frontend/shared-ui-and-shadcn.md#try-the-catalogue).
+
+When adding a field or button, use the [shared sizing rule and running example](../../../docs/frontend/shared-ui-and-shadcn.md#put-a-field-and-button-on-the-same-row).
+For adjacent controls, check equal visible height and touch targets on narrow
+and wide screens.
 
 For photo lists or galleries, propose copies sized to the screen. Check whether
 the photos require a user session and follow [Show photos from private storage](../../../docs/media/private-photos.md)
@@ -19,7 +34,7 @@ and the [FSD boundaries](../../../docs/frontend/fsd-boundaries-and-guardrails.md
 Reuse existing controls and semantic tokens. Keep the route, FSD slice
 and data ownership in place for appearance-only changes. Preserve import
 boundaries and use public entry points when adding imports. A label-only edit
-follows the checkout's AGENTS.md.
+uses [focused verification](../../../docs/frontend/testing.md), as does an isolated shared primitive. For a requested preview follow the [handoff guide](../../../docs/operations/local-stands.md#handoff-a-preview-with-a-phone-qr).
 
 Use [component organization](../../../docs/frontend/architecture-and-conventions.md#component-organization)
 before extracting a component. Justify it by independent behavior, state or
@@ -43,7 +58,7 @@ Follow that guide when a custom popup must participate in the same close order.
 
 Read the [route recipe](../../../docs/frontend/architecture-and-conventions.md#the-recipe--adding-a-route)
 and [UI/UX checklist](../../../docs/frontend/ux-checklist.md). For changed Next
-routing, rendering or metadata, read the installed Next docs named by AGENTS.md.
+routing, rendering or metadata, read the installed Next docs in the [framework checklist](../../../CONTRIBUTING.md#before-submitting-a-pr).
 
 1. Name the user, page purpose and visible result. Choose public or private with
    [indexing guidance](../../../docs/frontend/seo.md). Verify current session and

@@ -3,22 +3,22 @@
 # ===========================================
 # Debian slim (glibc), not Alpine (musl): the API depends on `sharp`/libvips for
 # media processing. Slim ships sharp's prebuilt glibc binary with bundled libvips
-# out of the box and matches the glibc CI runners. node:24 + pnpm@12.26.0 align
+# out of the box and matches the glibc CI runners. node:24 + pnpm@12.30.1 align
 # with the repo's `engines` / `packageManager`. A CI-gated smoke test
 # (.github/workflows/ci.yml) verifies a real sharp WebP encode plus module
 # resolution inside the final runner image.
-FROM node:24-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS base
+FROM node:24-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS base
 
-# The pinned base still carries vulnerable Perl; refresh it from Debian security
-# updates in every API target until the base image includes the patched package.
-RUN apt-get update && apt-get install -y --no-install-recommends --only-upgrade perl-base && \
+# Apply Debian security updates to the installed Perl, glibc and util-linux packages.
+RUN apt-get update && apt-get install -y --no-install-recommends --only-upgrade perl-base \
+        libc6 libc-bin bsdutils libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux util-linux-extra && \
     rm -rf /var/lib/apt/lists/*
 
 # Update the whole npm distribution; ADD verifies the pinned upstream archive.
 ADD --checksum=sha256:228bd64aaef23270dbdbd2cf3d5ef5c467602ef38c4066246cef1984adab9a67 https://registry.npmjs.org/npm/-/npm-12.2.1.tgz /tmp/npm.tgz
 RUN npm install --global --ignore-scripts /tmp/npm.tgz && \
     test "$(npm --version)" = "12.2.1" && rm /tmp/npm.tgz && \
-    corepack enable && corepack prepare pnpm@12.26.0 --activate
+    corepack enable && corepack prepare pnpm@12.30.1 --activate
 
 # The pnpm content-addressed store lives in a BuildKit cache mount (see the
 # `--mount=type=cache,id=pnpm-store` steps below), not in an image layer. It
@@ -77,14 +77,15 @@ RUN groupadd --system --gid 1001 nodejs && \
 USER nestjs
 WORKDIR /app/apps/api
 RUN corepack install && pnpm --version
-CMD ["sh", "-c", "pnpm --filter @amcore/shared build && exec pnpm --filter api exec nest start --watch --no-shell"]
+# The paired managed Watch API checks the same project for both roles.
+CMD ["sh", "-c", "if [ \"$AMCORE_MANAGED_WORKER_SKIP_TYPE_CHECK\" = 1 ]; then set -- --no-type-check; fi; pnpm --filter @amcore/shared build && exec pnpm --filter api exec nest start --watch --no-shell \"$@\""]
 
 FROM source AS build
 ARG BUILD_SOURCE_COMMIT
 # Optional build-only Node options (see apps/web/Dockerfile); scoped to this RUN.
 ARG BUILD_NODE_OPTIONS=""
 RUN BUILD_SOURCE_COMMIT="$BUILD_SOURCE_COMMIT" NODE_OPTIONS="$BUILD_NODE_OPTIONS" \
-    pnpm --filter api build
+    pnpm --filter api build:body
 
 # Produce a self-contained production bundle (flat node_modules with all deps,
 # including the workspace `@amcore/shared`, resolvable from the bundle root).
@@ -132,16 +133,17 @@ RUN find /prod/api/node_modules/.pnpm -maxdepth 1 \( \
 # ===========================================
 # The official standalone pnpm distribution includes node-gyp. Copy it whole,
 # matching the preparation stage's glibc; no package manager enters runtime.
-FROM ghcr.io/pnpm/pnpm:12.26.0@sha256:a786cedd8eb12b4952d107fc1fd803b1f5dbd09bbe6b3ff324bdbabcb582e842 AS migrator-pnpm
+FROM ghcr.io/pnpm/pnpm:12.30.1@sha256:3124aecab7198bf53e203bad0cb9bb21e07840bffaad6482737bc7ec28c4a448 AS migrator-pnpm
 
 # Share resolutions with the workspace, without running its build or hooks.
-FROM node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS migrator-dependencies
+FROM node:24.24.0-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7 AS migrator-dependencies
 
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates perl-base libatomic1 && \
+    apt-get install -y --only-upgrade libc6 libc-bin && \
     rm -rf /var/lib/apt/lists/*
 COPY --from=migrator-pnpm /opt/pnpm /opt/pnpm
-RUN ln -sf /opt/pnpm/pnpm /usr/local/bin/pnpm && test "$(pnpm --version)" = "12.26.0"
+RUN ln -sf /opt/pnpm/pnpm /usr/local/bin/pnpm && test "$(pnpm --version)" = "12.30.1"
 ENV pnpm_config_store_dir=/pnpm/store
 ENV pnpm_config_cache_dir=/pnpm/cache
 ENV pnpm_config_frozen_lockfile=true
@@ -160,13 +162,13 @@ RUN --mount=type=cache,id=migrator-pnpm-store,target=/pnpm/store \
     HUSKY=0 pnpm --filter @amcore/migrator --fail-if-no-match deploy --prod /prod/migrator
 
 # Do not inherit build tooling, installer caches, or the API dependency graph.
-FROM node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS migrator
+FROM node:24.24.0-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7 AS migrator
 
 WORKDIR /app/apps/api
 ENV NODE_ENV=production
-# Pull the Debian zstd security fix while the pinned base still ships the old library.
+# Apply Debian security updates while the pinned base ships older packages.
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates perl-base tini && \
-    apt-get install -y --only-upgrade libzstd1 && \
+    apt-get install -y --only-upgrade libzstd1 libc6 libc-bin passwd login.defs && \
     rm -rf /var/lib/apt/lists/* && \
     rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn* && \
     rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
@@ -189,7 +191,7 @@ CMD ["./node_modules/.bin/prisma", "migrate", "deploy"]
 # Shipping Corepack's bundled pnpm would also
 # drag its vulnerable bundled `undici` into the image (CVE-2026-12151) and bloat
 # the attack surface for no runtime benefit.
-FROM node:24-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS runner
+FROM node:24-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS runner
 
 WORKDIR /app
 
@@ -198,7 +200,9 @@ ENV NODE_ENV=production
 # TLS clients (S3, email providers, OAuth, HTTPS webhooks) need the system CA
 # bundle; the Rust-free Prisma client no longer needs a bundled query engine.
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates perl-base && \
-    apt-get install -y --only-upgrade libpam0g libpam-runtime libpam-modules libpam-modules-bin zlib1g libzstd1 && \
+    apt-get install -y --only-upgrade libpam0g libpam-runtime libpam-modules libpam-modules-bin zlib1g libzstd1 \
+        libc6 libc-bin bsdutils libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux util-linux-extra \
+        passwd login && \
     rm -rf /var/lib/apt/lists/*
 
 # Non-root user (Debian: groupadd/useradd; uid 1001 per k8s convention).

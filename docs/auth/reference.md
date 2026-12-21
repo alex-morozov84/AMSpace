@@ -82,7 +82,9 @@ alone:
   Protected accounts receive 503 in prepared deployments. See
   [password and publication transport](mfa-foundation.md#password-and-publication-transport)
   for publication acknowledgement and deployment requirements.
-- **`POST /auth/logout` returns `204` without a legacy cookie.**
+- **Direct API logout can return `204` without a refresh cookie.**
+  Without the cookie it retires no independent session.
+  [Browser logout](email-auth.md#logout) has a separate same-origin contract.
   Browser-bound credentials additionally require their actual private browser
   generation. Changed authority returns terminal `409 SESSION_CHANGED`, without
   falling back to legacy logout. See the [session authority](mfa-foundation.md#session-admission).
@@ -213,6 +215,10 @@ not the top-level field). See [API Keys](./api-keys.md) for the scope grammar.
 
 ## Environment variables
 
+The bundled web app uses six settings for its ordinary and platform
+[browser session profiles](./sessions.md#browser-session-lifetimes).
+Direct API token lifetimes use the JWT settings below.
+
 ### Required
 
 | Variable       | Description                                          |
@@ -224,15 +230,22 @@ not the top-level field). See [API Keys](./api-keys.md) for the scope grammar.
 
 ### Optional (with defaults)
 
-| Variable                          | Default              | Description                                                    |
-| --------------------------------- | -------------------- | -------------------------------------------------------------- |
-| `AUTH_PUBLIC_SIGNUP_ENABLED`      | `false`              | AMSpace requires invitations; explicit `true` prevents startup |
-| `JWT_ACCESS_EXPIRATION`           | `15m`                | Access-token lifetime                                          |
-| `JWT_REFRESH_DAYS`                | `7`                  | Refresh-token lifetime (days)                                  |
-| `PASSWORD_RESET_EXPIRY_MINUTES`   | `15`                 | Reset-link lifetime                                            |
-| `EMAIL_VERIFICATION_EXPIRY_HOURS` | `48`                 | Verification-link lifetime                                     |
-| `STEP_UP_MAX_AGE_SECONDS`         | `600`                | Recent-auth window for step-up-guarded ops                     |
-| `SUPPORT_EMAIL`                   | `support@amcore.com` | Support/contact address for transactional email                |
+| Variable                          | Default              | Description                                                                                    |
+| --------------------------------- | -------------------- | ---------------------------------------------------------------------------------------------- |
+| `AUTH_PUBLIC_SIGNUP_ENABLED`      | `false`              | AMSpace requires invitations; explicit `true` prevents startup                                 |
+| `JWT_ACCESS_EXPIRATION`           | `15m`                | Direct API access-token lifetime                                                               |
+| `JWT_REFRESH_DAYS`                | `7`                  | Direct API server lifetime in days. [Cookie expiry](concepts.md#cookies-and-cors) stays fixed. |
+| `PASSWORD_RESET_EXPIRY_MINUTES`   | `15`                 | Reset-link lifetime                                                                            |
+| `EMAIL_VERIFICATION_EXPIRY_HOURS` | `48`                 | Verification-link lifetime                                                                     |
+| `STEP_UP_MAX_AGE_SECONDS`         | `600`                | Recent-auth window for step-up-guarded ops                                                     |
+| `SUPPORT_EMAIL`                   | `support@amcore.com` | Support/contact address for transactional email                                                |
+
+### Passkeys
+
+`PASSKEYS_CONFIGURED` defaults to `false`. An installation using Passkeys sets
+it on API, worker, and web. The database policy and exact origin still govern
+which site offers sign-in. Keep the environment setting when turning off an
+installed policy so that recovery remains available. See [Passkeys](passkeys.md).
 
 ### MFA keyring
 

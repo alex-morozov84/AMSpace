@@ -8,18 +8,22 @@ AMCore is a backend-first application starter for SaaS products, internal tools 
 
 | Capability       | What you get                                                                                                                                                                                                                                |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| API and access   | Authentication, organizations, permissions, scoped API keys and background jobs.                                                                                                                                                            |
+| API and access   | [Authentication](docs/auth/README.md), organizations, permissions, scoped API keys and background jobs.                                                                                                                                     |
 | Product features | Avatar upload and deletion are built in. Use the [media tools](docs/media/README.md) to build your own gallery screens and workflows. The starter also provides storage, notifications and a foundation for AI assistants.                  |
 | Frontend         | Localized sign-in, organization administration, shared UI, themes and enforced import and styling rules.                                                                                                                                    |
 | Operations       | An optional [Operations Console](docs/operations-console/README.md) for platform operators, plus guides for deployment, monitoring and recovery. Product administration has its [own integration guide](docs/product-admin/integration.md). |
 
+[Use AMCore with your own agent instructions](docs/amcore.md) to find checks and preview options without running setup.
+
 **Creating a product?** Follow [Create and update a product](docs/operations/updating-a-fork.md) to select and verify the latest supported release. Use the checkout below for local evaluation.
+
+**Already moved your product?** [Check who can sign in and invite staff](docs/product-admin/adoption.md#check-existing-access) without running setup again.
 
 ## Quick Start
 
-For day-to-day development, [run the managed local stand](docs/operations/local-stands.md#develop-a-configured-product). From the project root, run `pnpm local` and open the printed URL. The managed stand uses Docker Compose 5.5.0 or newer and applies source edits automatically. Use `pnpm stand preview` to prepare a local acceptance scenario with the same automatic updates.
+For day-to-day development, [run the managed local stand](docs/operations/local-stands.md#develop-a-configured-product). From the project root, run `pnpm local` and open the printed URL. The managed stand uses Docker Compose 5.5.0 or newer and applies source edits automatically. Use `pnpm stand preview` to prepare a local acceptance scenario with the same automatic updates. Check heavy operations across working copies with [`pnpm resources`](docs/operations/local-resources.md).
 
-For a product based on AMCore, start with [product initialization](docs/frontend/brand-theme-and-tokens.md#configure-a-new-product). See the [team workflow](docs/contributing/team-workflow.md) for task setup and review.
+For a product based on AMCore, start with [product initialization](docs/frontend/brand-theme-and-tokens.md#configure-a-new-product). You can [choose a screen design workflow](docs/frontend/ui-design.md) now or on your first screen. See the [team workflow](docs/contributing/team-workflow.md) for task setup and review.
 
 ### Evaluate with Docker only
 
@@ -61,7 +65,8 @@ requires your own deployment steps. Public indexing requires [explicit configura
 
 ## Documentation and support
 
-Use the [documentation map](docs/README.md) to find a guide. See [CONTRIBUTING.md](CONTRIBUTING.md)
+Use the [documentation map](docs/README.md) to find a guide, including how to
+[enable Passkeys](docs/auth/passkeys.md) in a fork. See [CONTRIBUTING.md](CONTRIBUTING.md)
 for development and contributions. Report bugs in [GitHub issues](https://github.com/alex-morozov84/AMCore/issues)
 and vulnerabilities privately through [SECURITY.md](SECURITY.md).
 

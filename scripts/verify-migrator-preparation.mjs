@@ -1,3 +1,5 @@
+import { runEntry } from './resources/command.mjs'
+import { withDockerAttempt } from './resources/scope.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync, existsSync, realpathSync } from 'node:fs'
 import { join, resolve, relative, isAbsolute, sep } from 'node:path'
@@ -14,6 +16,7 @@ import {
   label,
 } from './migrator-preparation/resources.mjs'
 import { safeError } from './migrator-lifecycle/safety.mjs'
+const binaryHash = process.env.AMCORE_PNPM_BINARY_SHA256
 const [argument, second] = process.argv.slice(2)
 const requested = argument === '--cleanup' ? second : argument
 assert.ok(requested && isAbsolute(requested), 'Use an absolute output directory')
@@ -34,7 +37,14 @@ if (argument === '--cleanup') {
     argument && !second,
     'Usage: node scripts/verify-migrator-preparation.mjs /absolute/new/output; or --cleanup /absolute/output'
   )
-  await run(output)
+  await runEntry('migrator-preparation', () =>
+    withDockerAttempt(async () => {
+      if (!(await run(output))) throw new Error('Migrator Docker cleanup is unconfirmed')
+    })
+  ).catch((error) => {
+    console.error(error.message)
+    process.exitCode = error.exitCode ?? 1
+  })
 }
 async function run(output) {
   let f
@@ -50,6 +60,7 @@ async function run(output) {
     return [signal, fn]
   })
   try {
+    if (binaryHash !== undefined) assert.match(binaryHash, /^[a-f0-9]{64}$/)
     f = await resources(output)
     const directory = context(output)
     const arch = docker(f, ['info', '--format', '{{.Architecture}}']).trim()
@@ -126,7 +137,17 @@ async function run(output) {
         image,
         'sh',
         '-ec',
-        'cd /prod/migrator; ./node_modules/.bin/prisma --version; /opt/pnpm/pnpm --version; sha256sum /opt/pnpm/pnpm; ldd /opt/pnpm/pnpm',
+        `cd /prod/migrator
+         ./node_modules/.bin/prisma --version
+         test "$(readlink -f "$(command -v pnpm)")" = /opt/pnpm/pnpm
+         pnpm --version
+         sha256sum /opt/pnpm/pnpm
+         if [ -n "$1" ]; then printf '%s  /opt/pnpm/pnpm\\n' "$1" | sha256sum -c -; fi
+         libraries="$(ldd /opt/pnpm/pnpm)"
+         echo "$libraries"
+         if echo "$libraries" | grep -q 'not found'; then exit 1; fi`,
+        'verify-pnpm',
+        binaryHash ?? '',
       ])
       writeFileSync(
         join(output, `${sample}-artifact.json`),
@@ -190,6 +211,7 @@ async function run(output) {
       verdict: 'CHECKS_PASSED',
       architecture: native,
       independentBuilders: 2,
+      pnpmBinarySha256: binaryHash,
       positiveControl: true,
       packages: results[0].packages.length,
       engines: results[0].engines,
@@ -203,9 +225,11 @@ async function run(output) {
     failures.push(error)
     console.error(JSON.stringify({ verdict: 'FAIL', output, error: safeError(error) }))
   }
+  let cleaned = true
   try {
     if (f) await cleanup(f)
   } catch (error) {
+    cleaned = false
     failures.push(error)
     console.error(JSON.stringify({ verdict: 'CLEANUP_ERROR', output, error: safeError(error) }))
   }
@@ -218,4 +242,5 @@ async function run(output) {
     writeFileSync(join(output, 'result.json'), JSON.stringify(result, null, 2) + '\n')
     console.log(JSON.stringify(result))
   }
+  return cleaned
 }

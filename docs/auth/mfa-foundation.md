@@ -2,7 +2,9 @@
 
 AMCore provides account-owned multi-factor authentication (MFA). Operators and
 already protected accounts use a local password plus an authenticator code or
-unused backup code. Ordinary accounts keep their existing sign-in policy.
+unused backup code. An enabled [Passkey policy](passkeys.md) also allows a browser
+Passkey as the first sign-in and sensitive-action proof. Initial setup, factor
+replacement, code rotation and trusted recovery retain their password rules. Ordinary accounts keep their existing sign-in policy.
 Browser credentials stay in the BFF vault; native API clients receive their own
 credentials after completing the same account policy.
 
@@ -134,6 +136,11 @@ contracts. The deployment activation boundary still applies.
 
 ## Session admission
 
+After a temporary limit, the web app may repeat a
+[session read](../frontend/api-consumption.md#recover-a-rate-limited-session-read).
+Each attempt verifies current authority. The session vault owns token rotation
+and applies its existing limits and publication rules.
+
 A parameterized primary SQL projection reads account, family, browser context and
 current database time together. The JWT strategy can retain that projection only
 for its enclosing request's selected principal. Admission consumes it once; role
@@ -164,8 +171,9 @@ selecting another credential or entering automatic refresh retry.
 Sensitive and command admission uses the signed family, even after refresh rotates
 or removes a historical token row. That row cannot become an alternative authority.
 
-Protected sensitive actions require independently fresh password and TOTP or
-backup-code proofs. Each proof lasts at most ten minutes. A shorter route window
+Protected sensitive actions require two independently fresh proofs. Use the local
+password or an eligible Passkey for the first proof. Use TOTP or an unused backup
+code for the second proof. Each proof lasts at most ten minutes. A shorter route window
 also applies. `403 STEP_UP_REQUIRED` includes `details.requiredProofs` naming only
 the missing or stale proofs. A legacy `lastAuthAt` update cannot satisfy MFA.
 Ordinary accounts retain password freshness. Prepared state refuses protected grants.
@@ -191,8 +199,8 @@ Browser logout additionally advances the exact browser generation and retires it
 pending flows. A stale generation or mismatched old refresh cookie cannot log out
 a later account. An independent API family's logout does not change browser state.
 A worker-only `mfa-retention` job runs every five minutes. Each pass attempts at
-most fourteen batches of100 rows across its seven cleanup buckets. It scrubs expired flow data, retains nonsecret receipts
-for at least24 hours and deletes a flow only after its receipts are gone. It never
+most fourteen batches of 100 rows across its seven cleanup buckets. It scrubs expired flow data, retains nonsecret receipts
+for at least 24 hours and deletes a flow only after its receipts are gone. It never
 deletes a bound factor or resets replay state. Family and browser records retain
 their issuance deadlines and references. Read-time expiry applies before cleanup.
 Scheduled evidence reports removed/examined counts, remaining backlog and failures;
@@ -256,11 +264,16 @@ accepts only a previously issued server-administrator ticket with the local pass
 Responses use `Cache-Control: private, no-store`. The generic authenticated proxy
 denies all `/auth/mfa` upstream paths.
 
-Before password submission, `/api/auth/browser-context` creates a neutral browser
-anchor and a separate pending attempt. Product administration uses its own BFF
-entry and selected audience. Browser JSON contains an attempt identifier and
-nonsecret context status. The browser keeps the binding in an HttpOnly cookie.
-See [session lifetime](sessions.md#how-sessions-work) for the product binding
+Before submitting credentials, the web app checks the existing browser session.
+Preparation can preserve a live session, resume an unfinished sign-in, or
+create a neutral browser binding and a pending attempt. Product administration uses its own BFF
+entry and selected audience. A new attempt returns an identifier and nonsecret
+context status. For ordinary explicit sign-in, a live session returns
+`session_active` and an unfinished sign-in can return `resume_required`. Stop before submitting new credentials on
+either outcome. Follow [browser recovery](sessions.md#recover-a-browser-session)
+or the separate [invitation flow](invites.md#browser-bff-contract).
+The browser keeps the binding in an HttpOnly cookie.
+See [browser session lifetimes](sessions.md#browser-session-lifetimes) for the binding
 and session deadlines. The pending-attempt cookie remains session-only and
 `SameSite=Strict`. A protected account receives
 no ordinary session until its required proofs and publication complete.
@@ -275,13 +288,11 @@ or credentials and restores no old MFA, invitation or return proof. Fresh creden
 and publication remain separate.
 
 The ordinary product sign-in form can prepare a new neutral binding after an
-authoritative refusal, including when an old session cookie remains. A live
-attempt keeps its existing continuation. On a clean first sign-in, the form
-prepares the binding and sends the password in the first submission. During
-recovery from a lost or insufficient binding, the first submission may stop
-after preparing the binding. Submit the password again when the form asks,
-and follow the normal MFA requirements. A missing record grants no identity.
-A temporary `503` leaves the check unconfirmed.
+authoritative refusal, including when an old session cookie remains. The form
+prepares the binding and sends the password in one submission when it can
+start a fresh sign-in. A live session stays active. An unfinished sign-in can
+resume from its existing continuation. Follow the normal MFA requirements.
+A missing record grants no identity. A temporary `503` leaves the check unconfirmed.
 
 The **Sign in again** screen uses its explicit entry and preserves a live binding.
 It can publish a session only through the usual proof and admission checks.
