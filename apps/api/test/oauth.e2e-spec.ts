@@ -235,11 +235,17 @@ describe('OAuth (e2e)', () => {
     })
 
     it('exchanges a ticket and lets an OAuth-only account set its first password by email', async () => {
-      const { state, cookie } = await startInvitedOAuth('google', 'oauth-user@example.com')
-
+      const email = 'oauth-user@example.com'
+      const account = await prepareAccount(app, { email, password: 'StrongP@ss123' })
+      await prisma.user.update({
+        where: { id: account.id },
+        data: { passwordHash: null, emailVerified: true },
+      })
+      const state = 'valid-state-exchange'
+      await seedState(state, { provider: 'google', codeVerifier: 'test-verifier', mode: 'login' })
       const callbackRes = await request(app.getHttpServer())
         .get(`/auth/oauth/google/callback?code=auth-code&state=${state}`)
-        .set('Cookie', cookie)
+        .set('Cookie', OAUTH_STATE_COOKIE)
         .expect(302)
 
       expect(await prisma.session.count()).toBe(0)
@@ -262,7 +268,6 @@ describe('OAuth (e2e)', () => {
         .set('Authorization', authorization)
         .expect(200)
       expect(profile.body.user.hasPassword).toBe(false)
-      const email = 'oauth-user@example.com'
       const password = 'FixtureFirstPassword123'
       const deliver = jest
         .spyOn(app.get(EmailService), 'sendPasswordResetEmail')
