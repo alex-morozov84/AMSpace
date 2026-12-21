@@ -104,12 +104,7 @@ describe('Auth (e2e)', () => {
     const password = 'FixtureOldPassword123'
     const nextPassword = 'FixtureNewPassword456'
 
-    async function register() {
-      return request(app.getHttpServer())
-        .post('/auth/register')
-        .send({ email, password })
-        .expect(201)
-    }
+    const signIn = () => signInFixtureAccount(app, { email, password })
 
     function change(token: string, currentPassword: string, newPassword = nextPassword) {
       return request(app.getHttpServer())
@@ -119,7 +114,7 @@ describe('Auth (e2e)', () => {
     }
 
     it('requires the current password, shares policy, and commits only one concurrent change', async () => {
-      const first = await register()
+      const first = await signIn()
       const other = await request(app.getHttpServer())
         .post('/auth/login')
         .send({ email, password })
@@ -204,7 +199,7 @@ describe('Auth (e2e)', () => {
     })
 
     it('rejects a pending change when recovery commits first', async () => {
-      const registered = await register()
+      const registered = await signIn()
       const { id } = registered.body.user as { id: string }
       const reset = await app.get(TokenManagerService).generatePasswordResetToken(id)
       const recoveredPassword = 'FixtureRecoveryPassword123'
@@ -238,7 +233,7 @@ describe('Auth (e2e)', () => {
     })
 
     it('shares the sign-in attempt budget and returns Retry-After', async () => {
-      const registered = await register()
+      const registered = await signIn()
       const token = registered.body.accessToken as string
       const wrong = 'WrongFixturePassword123'
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -258,7 +253,7 @@ describe('Auth (e2e)', () => {
     })
 
     it('refuses direct change for an account without a local password', async () => {
-      const registered = await register()
+      const registered = await signIn()
       const { id } = registered.body.user as { id: string }
       await prisma.user.update({ where: { id }, data: { passwordHash: null } })
       await change(registered.body.accessToken as string, password)

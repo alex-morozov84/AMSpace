@@ -202,7 +202,7 @@ export async function PortalSettings({ accountMenu }: { accountMenu: ReactNode }
     >
       <h1 className="mb-6 text-3xl font-semibold tracking-tight">{t('settings')}</h1>
       <div className="grid max-w-xl gap-4">
-        <ClientMessages namespaces={['account', 'auth', 'common']}>
+        <ClientMessages namespaces={['account', 'auth']}>
           <PortalSettingsContent />
         </ClientMessages>
         {access.apps.includes('finance') && (

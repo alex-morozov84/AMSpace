@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { expect, type Page, test } from '@playwright/test'
 
 import { expectNoAxeViolations } from '../shared/axe'
-import { isProductHome, messages } from '../shared/product-settings'
+import { isProductHome, messages, productPath } from '../shared/product-settings'
 import { preparePasswordAccount } from '../support/password-account'
 
 import { loginViaUi, TEST_PASSWORD } from './helpers'
@@ -12,10 +12,9 @@ test.use({ trace: 'off', screenshot: 'off', video: 'off' })
 
 async function openPasswordForm(page: Page) {
   await page.getByRole('button', { name: new RegExp(messages.account.menuLabel) }).click()
-  await page.getByRole('menuitem', { name: messages.account.profile }).click()
-  const profile = page.getByRole('dialog', { name: messages.account.profileTitle })
-  await profile.getByRole('button', { name: messages.account.changePassword }).click()
-  return profile
+  await page.getByRole('menuitem', { name: messages.account.settings }).click()
+  await expect(page).toHaveURL(productPath('/settings'))
+  return page.getByRole('region', { name: messages.account.changePassword })
 }
 
 test('changing a password signs out both browsers and requires the new password', async ({

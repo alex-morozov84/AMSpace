@@ -102,6 +102,7 @@ function ProfileName({ name, contextSession }: { name: string; contextSession: s
 
 export function PortalSettingsContent() {
   const t = useTranslations('account')
+  const passwordHeading = useId()
   const { data, isPending, error, refetch } = useCurrentUser()
   const { setting, setTheme } = useTheme()
   const user = data?.user
@@ -143,8 +144,8 @@ export function PortalSettingsContent() {
         )}
       </section>
       {user && owner && (
-        <section className={sectionClass}>
-          <h2 className={headingClass}>
+        <section className={sectionClass} aria-labelledby={passwordHeading}>
+          <h2 id={passwordHeading} className={headingClass}>
             {t(user.hasPassword ? 'changePassword' : 'createPassword')}
           </h2>
           {user.hasPassword ? (

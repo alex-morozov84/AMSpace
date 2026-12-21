@@ -743,30 +743,31 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
           openSignIn: true,
           forRegistration: true,
         })
+    await retire().expect(403)
+    expect(await context.prisma.mfaFlow.count({ where: { state: 'open' } })).toBe(1)
+
     const get = jest.mocked(context.app.get(EnvService).get)
     const previous = get.getMockImplementation()!
     get.mockImplementation((name) =>
-      name === 'AUTH_PUBLIC_SIGNUP_ENABLED' ? (false as never) : previous(name)
+      name === 'AUTH_PUBLIC_SIGNUP_ENABLED' ? (true as never) : previous(name)
     )
     try {
-      await retire().expect(403)
-      expect(await context.prisma.mfaFlow.count({ where: { state: 'open' } })).toBe(1)
+      await retire()
+        .expect(200)
+        .expect(({ body }) => expect(body).toEqual({ state: 'retired' }))
+      await request(context.app.getHttpServer())
+        .post('/auth/register')
+        .set({
+          ...headers,
+          'x-mfa-continuation': mfaCredential(),
+          'x-mfa-vault-binding': mfaCredential(),
+          'x-amcore-login-attempt': randomUUID(),
+        })
+        .send({ email: 'after-mfa@example.test', password })
+        .expect(201)
     } finally {
       get.mockImplementation(previous)
     }
-    await retire()
-      .expect(200)
-      .expect(({ body }) => expect(body).toEqual({ state: 'retired' }))
-    await request(context.app.getHttpServer())
-      .post('/auth/register')
-      .set({
-        ...headers,
-        'x-mfa-continuation': mfaCredential(),
-        'x-mfa-vault-binding': mfaCredential(),
-        'x-amcore-login-attempt': randomUUID(),
-      })
-      .send({ email: 'after-mfa@example.test', password })
-      .expect(201)
   })
 
   async function publishBrowserLogin(secret: string, previousStep = false) {
@@ -852,12 +853,9 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
 
   it('revokes an operator browser family on real role change and applies the ordinary profile on login', async () => {
     const actorEmail = 'role-change.actor@example.test'
-    const actor = await request(context.app.getHttpServer())
-      .post('/auth/register')
-      .send({ email: actorEmail, password })
-      .expect(201)
+    const actor = await prepareAccount(context.app, { email: actorEmail, password })
     await context.prisma.user.update({
-      where: { id: actor.body.user.id },
+      where: { id: actor.id },
       data: { systemRole: 'SUPER_ADMIN' },
     })
     const { id, secret } = await enrolled()

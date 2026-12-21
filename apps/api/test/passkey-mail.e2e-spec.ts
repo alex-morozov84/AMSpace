@@ -19,6 +19,7 @@ import { backupCodeHash, generateBackupCodes } from '../src/core/auth/mfa/mfa-se
 import { createTotpSecret } from '../src/core/auth/mfa/mfa-totp.js'
 import { mfaDatabaseClock } from '../src/core/auth/mfa/mfa-transaction.js'
 import { prunePasskeyIntents } from '../src/core/auth/passkeys/passkey-retention.js'
+import { EnvService } from '../src/env/env.service.js'
 import type { SendEmailParams } from '../src/infrastructure/email/email.types.js'
 import { acquireXactLock } from '../src/prisma/advisory-lock.js'
 
@@ -49,7 +50,7 @@ const environment = {
   MFA_ENCRYPTION_KEYS: JSON.stringify({
     'passkey-fixture': Buffer.alloc(32, 7).toString('base64'),
   }),
-  AUTH_PUBLIC_SIGNUP_ENABLED: 'true',
+  AUTH_PUBLIC_SIGNUP_ENABLED: 'false',
 }
 
 const rpId = new URL(origin).hostname
@@ -82,6 +83,14 @@ describe('Passkey mail intent through public auth transport', () => {
         }),
       })
     )
+    // Exercise the upstream public-signup contract inside this isolated fixture.
+    const envService = context.app.get(EnvService)
+    const get = envService.get.bind(envService)
+    jest
+      .spyOn(envService, 'get')
+      .mockImplementation((name) =>
+        name === 'AUTH_PUBLIC_SIGNUP_ENABLED' ? (true as never) : get(name)
+      )
   }, 120000)
 
   afterAll(async () => {
