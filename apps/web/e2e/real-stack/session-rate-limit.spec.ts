@@ -94,7 +94,7 @@ test('rechecks server admission before displaying the dashboard', async ({ page,
 
   const waiting = page.getByRole('status').filter({ hasText: /\d/ })
   const destinations = [
-    { url: productPath(), title: messages.portal.applications },
+    { url: new URL(productPath(), page.url()).href, title: messages.portal.applications },
     {
       url: new URL(productPath(productAdminPath('/settings/sessions')), staff).href,
       title: messages.sessions.title,
@@ -112,7 +112,8 @@ test('rechecks server admission before displaying the dashboard', async ({ page,
       expect(reads).toBe(4 + index)
       budget.release()
       await expect(heading).toBeVisible({ timeout: 12_000 })
-      await expect(page).toHaveURL(new URL(path, page.url()).href)
+      // Next canonicalizes the localized root by removing its trailing slash.
+      await expect(page).toHaveURL(path.replace(/\/$/, ''))
       expect(Date.now() - started).toBeGreaterThanOrEqual(3000)
       await expect(menu).toBeVisible()
       expect(reads).toBe(5 + index)
