@@ -275,7 +275,8 @@ test('adoption assigns a custom role and records the actual actor', async ({ pag
   const savedRoles = page.waitForResponse(
     (response) =>
       response.request().method() === 'PATCH' &&
-      response.url().endsWith(`/members/${colleague.id}/roles`)
+      new URL(response.url()).pathname.endsWith(`/members/${colleague.user.id}/roles`),
+    { timeout: 15_000 }
   )
   await roleDialog.getByRole('button', { name: members.save, exact: true }).click()
   expect((await savedRoles).status()).toBe(200)
@@ -290,12 +291,12 @@ test('adoption assigns a custom role and records the actual actor', async ({ pag
     guardedSql(
       `SELECT json_build_object('actor',"actorId",'target',"targetId",'metadata',metadata) FROM core.audit_log
     WHERE action='org.member_roles_changed' AND "organizationId"=:'org' AND "targetId"=:'user' ORDER BY "createdAt" DESC LIMIT 1;`,
-      { org, user: colleague.id }
+      { org, user: colleague.user.id }
     ).trim()
   )
   expect(audit).toMatchObject({
     actor: owner.user.id,
-    target: colleague.id,
+    target: colleague.user.id,
     metadata: {
       actorCredentialType: 'jwt',
       memberId: membership,
@@ -416,7 +417,7 @@ test('adoption revokes member keys on removal and protects the last administrato
   const removalAudit = JSON.parse(
     guardedSql(
       `SELECT metadata FROM core.audit_log WHERE action='organization.member_removed' AND "organizationId"=:'org' AND "targetId"=:'user';`,
-      { org, user: colleague.id }
+      { org, user: colleague.user.id }
     ).trim()
   )
   expect(removalAudit).toMatchObject({

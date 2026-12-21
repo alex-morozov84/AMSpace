@@ -69,6 +69,7 @@ for (const change of ['same-user-login', 'other-user-login'] as const) {
     await page.route('**/api/own-api-keys', async (route) => {
       if (route.request().method() !== 'POST') return route.continue()
       const response = await route.fetch()
+      expect(response.status()).toBe(201)
       committed()
       await gate
       await route.fulfill({ response })
@@ -78,12 +79,11 @@ for (const change of ['same-user-login', 'other-user-login'] as const) {
     const separate = adminOrigin !== target.origins.product
     const replacement = change === 'same-user-login' ? email : uniqueEmail('new-owner')
     if (change === 'other-user-login') {
+      await logoutViaApi(context.request, target.origins.product)
       const signedIn = await signInPreparedBrowserAccount(context.request, replacement)
       expect(signedIn.status()).toBe(200)
     }
     const deniedStaffLogin = separate && change === 'other-user-login'
-    if (deniedStaffLogin)
-      await logoutViaApi(context.request, adminOrigin, '/api/product-admin/auth/logout')
     if (separate || change === 'same-user-login') {
       await logoutViaApi(
         context.request,
