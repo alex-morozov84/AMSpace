@@ -6,6 +6,7 @@ import { SERVED_LOCALES, updateProfileSchema } from '@amcore/shared'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
 import { useCurrentUser, userKeys } from '@/entities/user'
+import { ChangePasswordForm } from '@/features/auth-change-password'
 import { AvatarEditor } from '@/features/avatar-edit'
 import { LocaleSwitcher } from '@/features/locale-switcher'
 import { authApi } from '@/shared/api'
@@ -23,6 +24,7 @@ import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
+import { RouteProgressLink } from '@/shared/ui/route-progress-link'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
 import { Skeleton } from '@/shared/ui/skeleton'
 import { toast } from '@/shared/ui/toast'
@@ -140,6 +142,18 @@ export function PortalSettingsContent() {
           </>
         )}
       </section>
+      {user && owner && (
+        <section className={sectionClass}>
+          <h2 className={headingClass}>
+            {t(user.hasPassword ? 'changePassword' : 'createPassword')}
+          </h2>
+          {user.hasPassword ? (
+            <ChangePasswordForm />
+          ) : (
+            <RouteProgressLink href="/forgot-password">{t('createPassword')}</RouteProgressLink>
+          )}
+        </section>
+      )}
       {!fixedTheme() && (
         <section className={sectionClass}>
           <div className="flex flex-wrap items-center justify-between gap-3">

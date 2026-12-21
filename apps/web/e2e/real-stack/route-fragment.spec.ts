@@ -14,9 +14,10 @@ test('production navigation does not restore the initial route fragment on a fra
   const prefix = localePathPrefix(DEFAULT_LOCALE)
   await page.goto(`${prefix}/login#initial`)
   await page.getByRole('link', { name: messages.auth.forgotPassword, exact: true }).click()
-  await expect(page).toHaveURL(new RegExp(`${prefix}/forgot-password$`))
+  const origin = new URL(page.url()).origin
+  await expect(page).toHaveURL(`${origin}${prefix}/forgot-password`)
   await page.getByRole('link', { name: messages.auth.backToLogin, exact: true }).click()
-  await expect(page).toHaveURL(`${new URL(page.url()).origin}${prefix}/login`)
+  await expect(page).toHaveURL(`${origin}${prefix}/login`)
   await expect(page.getByRole('button', { name: messages.auth.login, exact: true })).toBeVisible()
   expect(new URL(page.url()).hash).toBe('')
 })

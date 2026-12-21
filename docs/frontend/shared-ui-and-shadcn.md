@@ -70,10 +70,11 @@ new dependency. Use `contentClassName` when a real composition needs different
 spacing. Domain wrappers supply their content and layout without copying summary
 markup.
 
-Pass `animated` to transition the height on both open and close. Browsers that
-support `::details-content`, intrinsic size transitions and discrete transitions
-animate for 200 ms. Other browsers keep native toggling. Reduced motion disables
-both the height transition and the chevron animation.
+Pass `animated` to transition the content in both directions. The default
+opens immediately. Browsers without the required CSS support keep native
+toggling. Reduced motion also disables the chevron transition. Keep children
+mounted for closing animation and draft retention. When closing must discard
+private content, remove it and use the default mode.
 
 ### Searchable selection and timestamps
 
@@ -85,6 +86,39 @@ To announce an empty search, supply `items` and keep `ComboboxEmpty` mounted
 beside `ComboboxList`. Pass a localized message as its child only after the
 search succeeds. For server-filtered options, pass `filter={null}`. Keep fetching, debounce,
 pagination, permissions and option identity in the owning feature or entity.
+
+Pass `items` to the root. Keep `ComboboxEmpty` mounted between
+`ComboboxInput` and `ComboboxList` inside the popup. It announces its
+children when no filtered items remain. Change the children, never hide the
+status or add a selectable placeholder.
+
+- While typing ahead of a server request or waiting for it, withhold old
+  options and pagination. Announce loading once. On failure, show an error
+  and retry the current request outside the list.
+- After success, show “No matches” only for the current search. Show “No
+  collections” when the source itself is empty. For a local search, check
+  the original collection before filtering.
+- If “All organizations” remains selectable, the list still has an item.
+  Announce zero real results in a separate status instead. See the
+  [organization picker](../../apps/web/src/entities/api-key/ui/organization-picker.tsx).
+
+### Try the catalogue
+
+Run `pnpm --filter web storybook` and open **Examples → Mobile form**.
+
+1. In **Catalogue Search**, type `weekly` in the top field. Only the list
+   reloads. Clear it, open **More filters**, choose **Reports** and collapse
+   the section. The filter remains visible. **Reset filter** clears it.
+2. In **Server Search**, open **More filters → Choose a collection**. Enter
+   `xyz` for no matches. Replace `slow` with `weekly` before the mock replies.
+   Reports matches by document title. Type `retry` and select **Try again**
+   after the simulated failure.
+3. **Empty Catalogue** has no collections even before a search.
+
+See the [picker](../../apps/web/src/test/storybook/mobile-form/collection-picker.tsx)
+and [loading boundaries](../../apps/web/src/test/storybook/mobile-form/catalogue.tsx).
+
+### Timestamps
 
 Use `Timestamp` from `@/shared/ui/timestamp` for the common numeric date and smaller
 clock below it. Supply an ISO value and an optional time zone; `inline` and `date`
@@ -161,6 +195,37 @@ stories cover empty and populated clear/refocus states.
 For the full field API and feature-level recipes, see
 [Frontend search](./search/README.md).
 
+### Put a field and button on the same row
+
+Use the default `Input` or `SearchField` with `Button`. For an icon-only action,
+give the button an accessible name and use `size="icon"`. All three use
+`--form-control-size`. With a 16 CSS pixel root, controls are 36 CSS pixels high
+at 40 rem and above when the device has a precise pointer and no coarse
+pointer. Other layouts and input capabilities use 44 CSS pixels. A wide
+touchscreen still uses 44 when a mouse is connected. The button's minimum
+width follows the same size. The icon keeps its own dimensions.
+
+The 44 CSS pixel target follows the size in [WCAG 2.2 criterion 2.5.5](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html).
+Start with an 8 CSS pixel gap between the field and the action. Give the
+search clear button its own room, and check both neighboring actions on a
+phone. Increase the gap if users often activate the neighboring action.
+Wrap the row if it cannot fit.
+
+A fork can override `--form-control-size` on a container or in its global CSS.
+Choose explicit button sizes for a deliberate exception. Check the actual
+target and fit again after overriding the size.
+
+1. Run `pnpm --filter web storybook` from the repository root.
+2. Open **Examples → Mobile form → Catalogue Settings**. Inspect the field and
+   adjacent button on a narrow screen, a wide screen with a mouse, and with
+   touch enabled at a wide width. Compare their visible heights. Test the
+   center, inside edges and space between actions. Type a search, clear it,
+   and verify that focus returns to the field.
+3. Inspect the [story source](../../apps/web/src/test/storybook/mobile-form/mobile-form.stories.tsx)
+   for the row, the settings editor and the SVG sizing. Set `size-full` or
+   an explicit `size-*` utility on the SVG itself when it represents a
+   chart. The button keeps its usual sizing rule for other SVG icons.
+
 ### Inline setting field contract
 
 Import `InlineSettingField` from `@/shared/ui/inline-setting-field` for a small
@@ -177,8 +242,9 @@ small screens wrap without a full-width numeric input.
 The feature owns validation, authoritative saved value, draft and cancellation.
 Saving is explicit: neither blur nor typing commits. Set `saving` for the loader
 and accessible progress text, `disabled` to prevent duplicate save, and
-`cancelDisabled` while committing or waiting for authentication. After successful
-save, acknowledge the value and hide actions. On cancellation restore the saved
+`cancelDisabled` while committing or waiting for authentication. After a successful response, acknowledge the value and hide actions. Use one
+short toast when the effect becomes visible later. When changing a theme,
+the visible change and the selected mode provide the confirmation. On cancellation restore the saved
 value. Keep a draft across conflicts or uncertain outcomes and show a concise
 recoverable message. Essential validation and errors remain visible; tooltip is
 for explanation, not the only source of an error or required action.
@@ -223,6 +289,13 @@ Build a new form with the shared Dialog and place a Select or Combobox in its
 content. Open a shared ConfirmDialog when the form needs confirmation. These
 components register themselves, including when a confirmation is a sibling of
 the form.
+
+Use `@/shared/ui/drawer` for a bottom panel that dismisses with a downward
+swipe. Pass the controlled open state to `DrawerContent`. It registers with
+shared popups and lets Base UI handle Android Back. The backdrop renders
+over a parent dialog. Pass `backdropClassName` to change its strength. Keep
+the form draft in the parent and make the panel's trigger the focus return
+target. Check swipe, explicit close and Android Back with the form open.
 
 For a custom popup, call `useAndroidBackLayer(popupRef, open, requestClose)` from
 `@/shared/ui/android-back-popup`. Pass the ref of its mounted element and its

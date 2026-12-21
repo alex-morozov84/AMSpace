@@ -13,7 +13,7 @@ import {
 export async function preparePasswordAccount(
   email: string,
   password: string,
-  options: { name?: string; emailVerified?: boolean; locale?: CatalogueLocale } = {}
+  options: { name?: string; locale?: CatalogueLocale; emailVerified?: boolean } = {}
 ) {
   const target = activeTarget()
   if (target.purpose !== 'e2e' || !email.endsWith('@e2e.amcore.test'))
@@ -33,7 +33,7 @@ export async function preparePasswordAccount(
       hash,
       locale: options.locale ?? DEFAULT_LOCALE,
       name: options.name ?? '',
-      verified: options.emailVerified === false ? 'false' : 'true',
+      verified: String(options.emailVerified ?? true),
     }
   )
   return id

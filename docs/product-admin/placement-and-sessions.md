@@ -83,8 +83,11 @@ regenerate both areas' edge files before rebuilding, as described in
 Path mode shares the website's session and browser binding cookies and the
 associated backend session.
 Logging out from the website or administration also logs out the other area.
-Host mode uses `__Host-amcore_staff_session`: Secure, HttpOnly, SameSite=Strict,
-Path=/, with no Domain attribute. Its Redis vault and refresh locks are separate
+Host mode uses `__Host-amcore_staff_session` and the matching
+`__Host-amcore_staff_context` binding. Both use Secure, HttpOnly,
+SameSite=Strict and Path=/ with no Domain attribute.
+[Session deadlines](../auth/sessions.md#browser-session-lifetimes) depend on
+the system role in either placement. Its Redis vault and refresh locks are separate
 from website and Console vaults. Ordinary website logout preserves staff login;
 ordinary staff logout preserves website login. Both preserve a Console session
 on its own hostname. A Console in the website's
@@ -92,6 +95,11 @@ path shares the website session; website logout also logs out that Console.
 
 The same person can use the same account or different accounts across hosts.
 This does not create a second password or duplicate organization membership.
+Both placement modes use the server's
+[browser session policy](../auth/sessions.md#browser-session-lifetimes).
+An organization administrator uses the ordinary profile. A platform
+super administrator uses the platform profile on every surface.
+
 Password reset revokes every backend session of that account. **Revoke other
 sessions** keeps only the current backend session and revokes that account's
 other sessions, including website, staff and Console sessions. Sessions belonging
@@ -114,6 +122,9 @@ Google, GitHub and Apple methods can sign in existing accounts. An ordinary admi
 OAuth login cannot silently create a new account. Telegram remains link-only.
 Provider callbacks and email destinations follow the selected frontend; see
 [OAuth](../auth/oauth.md) and [invitations](../auth/invites.md).
+[Passkeys](../auth/passkeys.md#turn-on-passkeys) use the portal RP ID in path mode.
+A separate administration host can use its own RP ID or explicitly share a parent
+domain with the portal. The exact origins and separate host sessions still apply.
 
 External sign-in briefly shows “Completing sign-in…” and continues automatically.
 Continue also works without JavaScript. The completion document keeps the chosen

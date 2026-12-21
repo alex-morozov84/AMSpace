@@ -10,6 +10,9 @@ A **merge commit** records both histories, so Git can recognize changes already 
 > Older tags, templates, ZIP copies and products generated with the removed scaffolding
 > are not supported starting points. Existing forks can [update to a selected release](#update-to-a-selected-release).
 
+Already moved your product? [Check existing team access](../product-admin/adoption.md#check-existing-access)
+before changing roles or inviting anyone.
+
 Rehearsal covers only disposable independent-copy scenarios.
 The private flexible route and GitHub Fork-specific behavior remain unverified.
 Validate your product's migrations and deployment separately; examples do not prove a production upgrade.
@@ -76,6 +79,8 @@ See [CI security](ci-security.md#strict-security-setup-after-forking).
 
 ## Initialize once, from the supported source tag
 
+For custom instructions, offer to [connect the team’s agent](../amcore.md) separately during setup.
+
 Prerequisites: Git, the pinned Node/pnpm toolchain, a clean clone, and the supported release's exact tag and full commit SHA.
 Obtain tag/SHA from the AMCore release, inspect its notes, and stop if they disagree with fetched objects.
 Use fake/example values only after replacing them with your own repository and the actual supported release.
@@ -116,7 +121,8 @@ Creating repositories, pushing code and changing settings require the product ow
    For a Fork, inspect `origin/main`: it must equal the selected source commit for this initial delivery.
    If it already contains later commits, do not rewind it. Use a supported tag matching that head or the independent-copy route.
 
-4. Follow [product initialization](../product-admin/adoption.md#initialize-a-clean-product) to prepare dependencies and run `pnpm init:product`.
+4. [Choose how people get access](../product-admin/adoption.md#choose-a-recipe) before the first setup.
+   Then follow [product initialization](../product-admin/adoption.md#initialize-a-clean-product) to prepare dependencies and run `pnpm init:product`.
    Use the wizard directly or [ask an agent to guide setup in chat](../frontend/brand-theme-and-tokens.md#configure-a-product-with-an-agent).
    Choose the [team process](../frontend/brand-theme-and-tokens.md#choose-or-change-team-process) separately from how the team accepts changes and which automatic checks to run. You can defer the update policy. Follow this guide if you later adopt supported releases.
    Run initialization before any product commit or tag namespacing. Verify `initialized_from_amcore_version` equals `SOURCE_TAG`.
@@ -213,6 +219,8 @@ confirm Actions enablement and Dependabot state during the first actual run.
 
 ## Update to a selected release
 
+In your first assessment, [check the active agent instructions](../amcore.md#when-updating). Even when integration is blocked, offer a missing connection separately and explain which products it would affect. Compare capabilities and verify team choices again after the merge and any regeneration.
+
 1. Start on clean, current product `main`. Verify remotes, CLI default and the target tag/SHA.
    Read root `CHANGELOG.md` and all intervening upstream release instructions, including mandatory intermediate steps.
    Record the starting product commit and a rollback/data plan before changing source.
@@ -240,6 +248,7 @@ confirm Actions enablement and Dependabot state during the first actual run.
    Combined edits, automatic or manual, can be selected and rewritten. A passing hook does not replace full validation.
 4. Install dependencies from the merged lockfile before running checks or committing.
    Run the target release's checks plus product tests and affected deployment/data checks.
+   If the update adds queue support, [verify the shared queue](local-resources.md#update-a-fork).
    At minimum follow [contributor checks](../../CONTRIBUTING.md#before-submitting-a-pr).
    Verify product permissions, translations, dependencies and chosen locale/Console/admin placement.
    A successful textual merge does not prove the result works. Rehearse database changes as described below.
@@ -267,6 +276,8 @@ confirm Actions enablement and Dependabot state during the first actual run.
    `api-e2e-attempt-<attempt>-plan`. Find each API suite's shard in its
    `plan.json`. Open the corresponding **API E2E shard (…/…)** job and search
    its log by suite filename.
+   For inherited scenarios, follow [the browser test guide](../frontend/testing.md#write-a-browser-test-for-the-product-settings)
+   to adapt account and organization access.
    For browser tests, open the assigned group from **Web E2E plan**, then search
    **Run isolated E2E lane** by test title. Record one inherited test and one
    product test, their results, and **CI required** from the same run and attempt.
@@ -304,6 +315,42 @@ Exact behavior on a diverged Fork with its rulesets remains unverified.
 Taking every tag does not guarantee fewer conflicts. You may skip tags after reading their instructions;
 obey mandatory intermediate releases or migrations. Break a difficult update into smaller steps only when useful.
 
+## Use or move the password form in a fork
+
+After updating to a release with [profile password change](../auth/email-auth.md#change-a-password-from-your-profile),
+deploy the API and web from the same revision. The standard account menu
+includes the form. A custom menu can keep the standard profile dialog or
+place the form on an existing protected settings page.
+
+For example, render this inside your portal settings composition:
+
+```tsx
+import { ChangePasswordForm } from '@/features/auth-change-password'
+import { ClientMessages } from '@/i18n/client-message-boundary'
+
+export function PasswordSettings() {
+  return (
+    <ClientMessages namespaces={['account', 'auth']}>
+      <ChangePasswordForm className="max-w-md" />
+    </ClientMessages>
+  )
+}
+```
+
+Include only namespaces absent from the parent. Keep the existing authenticated
+layout and Query provider. The form reads the current session and uses the
+standard same-origin adapter at `POST /api/auth/change-password`. Use `className` for layout and the
+product's shared UI theme for control styling. Give multiple custom forms distinct
+`idPrefix` values so each label points to its own input. Product administration supplies
+`actionBase="/product-admin/auth"` and the existing product administration
+paths for sign-in and sign-in-again. See the [standard header](../../apps/web/src/_app/product-admin/ui/header.tsx).
+
+If your custom profile also replaces the no-password view, link to the
+existing password email flow when the current user's `hasPassword` is false.
+After deployment, verify the form in the languages your product serves.
+Sign in twice with a test account, change its password, and confirm both
+sessions end. Verify the default and custom placement if you serve both.
+
 ## Resolve common conflicts
 
 | Area                      | Preserve and verify                                                                                                                                                                                                                             |
@@ -315,6 +362,15 @@ obey mandatory intermediate releases or migrations. Break a difficult update int
 | Prisma                    | Preserve shared migration files; inspect both schema changes and SQL effects. Different filenames can still create the same column                                                                                                              |
 | Identity and settings     | Preserve product identity, original provenance, team process and queue references, Git workflow policy, locales, Console mode/alias and product-admin host/path. Regenerate edge mappings from the retained settings                            |
 | README and releases       | Keep product identity/introduction in README. Leave root CHANGELOG.md AMCore-owned and unedited by the product; put product notes in a separate named file such as PRODUCT-CHANGELOG.md. Product package version is not an upstream sync marker |
+
+Compare the [UI design field](../frontend/ui-design.md), including a deferred choice,
+and the team's own agent instructions before and after the merge. Existing products
+can choose a mode without running initialization again.
+
+Keep the product's root `DESIGN.md` when updating AMCore. If upstream changes
+the [template](../frontend/examples/DESIGN.template.md), review its changes separately.
+After merging, compare the product file against the pre-update version. Apply
+changes to the product's design decisions after owner agreement.
 
 Keep product contributor instructions and the PR template aligned with the separate product notes file.
 Do not resolve an ambiguous identity, permission or data conflict by taking an entire side.

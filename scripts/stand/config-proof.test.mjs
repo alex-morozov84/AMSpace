@@ -7,7 +7,13 @@ import { join } from 'node:path'
 import { composeArguments, engine } from './docker.mjs'
 import { panelHostnameLabel } from './hostnames.mjs'
 import { create } from './create.mjs'
-import { configuration, validateModel, labels, builtServices } from './config.mjs'
+import {
+  configuration,
+  validateModel,
+  labels,
+  builtServices,
+  sharesWatchTypeCheck,
+} from './config.mjs'
 import { directory, root } from './state.mjs'
 import { sourceSettings } from './settings-policy.mjs'
 import { placementFixture } from './config-proof-fixture.mjs'
@@ -307,15 +313,7 @@ test('console summary E2E owns its internal fault source and loopback offline Gr
 })
 
 for (const [profile, fixture, topology, consoleMode, staffMode, provider, mail] of [
-  [
-    'product-admin-oauth-path',
-    'product-admin-oauth-path',
-    undefined,
-    'host',
-    'path',
-    'mock',
-    false,
-  ],
+  ['product-admin-oauth-path', 'product-admin-oauth-path', undefined, 'host', 'path', 'mock', true],
   ['product-admin-oauth', 'product-admin-oauth', undefined, 'path', 'host', 'mock', false],
   [
     'product-admin-console-path',
@@ -404,6 +402,17 @@ for (const [profile, fixture, topology, consoleMode, staffMode, provider, mail] 
       for (const name of ['api', 'worker']) {
         assert.equal(rendered.services[name].environment.HEALTH_DISK_THRESHOLD_PERCENT, '0.9')
         assert.equal(rendered.services[name].environment.EMAIL_PROVIDER, provider)
+        if (mail) {
+          for (const [key, expected] of Object.entries({
+            AUTH_PUBLIC_SIGNUP_ENABLED: 'false',
+            ORG_SELF_SERVICE_CREATION_ENABLED: 'false',
+          })) {
+            assert.equal(rendered.services[name].environment[key], expected)
+            const wrong = globalThis.structuredClone(m)
+            wrong.model.services[name].environment[key] = 'true'
+            assert.throws(() => validateModel(wrong), /Setup fixture policy/)
+          }
+        }
         for (const value of [undefined, '0.75']) {
           const changed = globalThis.structuredClone(m)
           if (value === undefined)
@@ -433,6 +442,66 @@ for (const [profile, fixture, topology, consoleMode, staffMode, provider, mail] 
     }
   })
 }
+
+test('only the standard managed Watch pair shares the API type checker', () => {
+  const build = { context: '.', dockerfile: 'apps/api/Dockerfile' }
+  const api = { build, volumes: ['local_storage:/app/uploads', 'geoip_data:/data/geoip:ro'] }
+  const worker = { build, volumes: ['local_storage:/app/uploads', 'geoip_data:/data/geoip'] }
+  const services = { api, worker }
+  const compilerOptions = { builder: { type: 'swc' }, typeCheck: true }
+  const nest = { compilerOptions }
+  assert.equal(sharesWatchTypeCheck(true, services, nest), true)
+  assert.equal(sharesWatchTypeCheck(false, services, nest), false)
+  assert.equal(sharesWatchTypeCheck(true, services, { ...nest, monorepo: true }), false)
+  assert.equal(
+    sharesWatchTypeCheck(true, services, {
+      compilerOptions: { ...compilerOptions, plugins: ['@nestjs/swagger'] },
+    }),
+    false
+  )
+  assert.equal(
+    sharesWatchTypeCheck(
+      true,
+      {
+        api,
+        worker: {
+          ...worker,
+          command: ['node', 'custom-worker.js'],
+        },
+      },
+      nest
+    ),
+    false
+  )
+  assert.equal(
+    sharesWatchTypeCheck(
+      true,
+      {
+        api: {
+          ...api,
+          entrypoint: ['custom-entrypoint'],
+        },
+        worker,
+      },
+      nest
+    ),
+    false
+  )
+  assert.equal(
+    sharesWatchTypeCheck(
+      true,
+      {
+        api,
+        worker: {
+          ...worker,
+          volumes: [...worker.volumes, './alternate-source:/app/apps/api'],
+        },
+      },
+      nest
+    ),
+    false
+  )
+})
 
 test('preview Watch uses checkout inputs and preserves MFA replacements', async (t) => {
   try {
@@ -466,7 +535,7 @@ test('preview Watch uses checkout inputs and preserves MFA replacements', async 
     assert.ok(web.ignore.includes('_app/account-security/ui/preview-adapter.ts'))
     assert.equal(stand.model.services.migrate.develop, undefined)
     assert.equal(stand.model.services.seed.develop, undefined)
-    web.path = stand.snapshot
+    stand.model.services.web.develop.watch[0].path = stand.snapshot
     assert.throws(() => validateModel(stand), /Unexpected Watch configuration/)
   } finally {
     await rm(directory(id), { recursive: true, force: true })
@@ -553,6 +622,10 @@ test('explicit path refuses a product administration host before creating a stan
   const { create, directory } = await placementFixture('host', 'path')
   const id = `staff-transport-${randomUUID()}`
   try {
+    await assert.rejects(
+      () => create({ id, purpose: 'e2e', fixtureProfile: 'organization-access' }),
+      /requires the ready panel on the product site/
+    )
     await assert.rejects(
       () => create({ id, purpose: 'e2e', topology: 'path' }),
       /Staff rehearsal requires HTTPS transport/

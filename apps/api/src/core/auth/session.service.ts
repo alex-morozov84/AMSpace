@@ -20,6 +20,7 @@ import { logoutBrowserSession } from './mfa/browser-session-logout.js'
 import { issueFamilyAccessToken } from './mfa/mfa-access-issuance.js'
 import { revokeFamilyRows } from './mfa/mfa-family-revocation.js'
 import { readRefreshAuthority, refreshSessionChanged } from './mfa/mfa-refresh-authority.js'
+import { mfaDatabaseClock } from './mfa/mfa-transaction.js'
 import { sessionCoordinationLockKey } from './session-lock-key.js'
 import {
   deleteOwnedFamilies,
@@ -155,7 +156,10 @@ export class SessionService {
       )
     }
 
-    if (session.expiresAt < new Date()) {
+    const expired = browser
+      ? session.expiresAt <= (await mfaDatabaseClock(this.prisma))
+      : session.expiresAt < new Date()
+    if (expired) {
       // Expiration of an old token row is not a logout of its still-current family.
       await this.prisma.session.deleteMany({ where: { refreshToken: hashedToken } })
       throw new AppException(
@@ -198,10 +202,11 @@ export class SessionService {
     sessionId: string
     accessClaims: AccessTokenPayload
     accessToken?: string
+    idleExpiresAt?: Date
   }> {
     const refreshToken = this.tokenService.generateRefreshToken()
     const hashedToken = this.tokenService.hashRefreshToken(refreshToken)
-    const expiresAt = this.tokenService.getRefreshTokenExpiration()
+    const directExpiresAt = this.tokenService.getRefreshTokenExpiration()
 
     const rotation = this.prisma.$transaction(async (tx) => {
       const lookup = await tx.session.findUnique({
@@ -262,7 +267,10 @@ export class SessionService {
           AuthErrorCode.AUTH_HANDOFF_INVALID
         )
 
-      if (existing.expiresAt < new Date()) {
+      const expired = familyHint?.browserContextId
+        ? existing.expiresAt <= (await mfaDatabaseClock(tx))
+        : existing.expiresAt < new Date()
+      if (expired) {
         await tx.session.deleteMany({ where: { refreshToken: oldHashedToken } })
         return {
           error: new AppException(
@@ -296,6 +304,26 @@ export class SessionService {
         throw refreshSessionChanged()
 
       if (browser?.audience === 'staff') await assertStaffSessionOwner(tx, existing.userId)
+      const browserFamily = authority.family?.browserContextId ? authority.family : null
+      const clock = browserFamily ? await mfaDatabaseClock(tx) : null
+      const issuedDeadline = browserFamily
+        ? new Date(Math.min(existing.expiresAt.getTime(), browserFamily.expiresAt.getTime()))
+        : null
+      if (clock && issuedDeadline! <= clock) throw refreshSessionChanged()
+
+      let expiresAt = directExpiresAt
+      if (browserFamily && clock) {
+        if (browserFamily.absoluteUntil && browserFamily.absoluteUntil <= clock)
+          throw refreshSessionChanged()
+        // Old browser families retain their issued deadline. Direct API clients keep their window.
+        expiresAt = browserFamily.absoluteUntil
+          ? this.tokenService.browserSessionDeadlines(
+              authority.claims.systemRole,
+              clock,
+              browserFamily.absoluteUntil
+            ).expiresAt
+          : issuedDeadline!
+      }
 
       const revokeResult = await tx.session.updateMany({
         where: {
@@ -337,9 +365,9 @@ export class SessionService {
         await tx.authSessionFamily.update({
           where: { id: authority.family.id },
           data: {
-            expiresAt: new Date(
-              Math.max(authority.family.expiresAt.getTime(), expiresAt.getTime())
-            ),
+            expiresAt: browserFamily
+              ? expiresAt
+              : new Date(Math.max(authority.family.expiresAt.getTime(), expiresAt.getTime())),
           },
         })
         if (authority.family.browserContextId) {
@@ -358,7 +386,12 @@ export class SessionService {
       const accessToken = authority.family
         ? await issueFamilyAccessToken(tx, this.tokenService, accessClaims)
         : undefined
-      return { sessionId: created.id, accessClaims, accessToken }
+      return {
+        sessionId: created.id,
+        accessClaims,
+        accessToken,
+        idleExpiresAt: browserFamily ? expiresAt : undefined,
+      }
     })
 
     const outcome = await rotation.catch((error: unknown) => {
@@ -386,6 +419,7 @@ export class SessionService {
       refreshToken,
       sessionId,
       accessClaims: outcome.accessClaims,
+      ...(outcome.idleExpiresAt && { idleExpiresAt: outcome.idleExpiresAt }),
       ...(outcome.accessToken !== undefined && { accessToken: outcome.accessToken }),
     }
   }

@@ -9,6 +9,8 @@ import { redirect } from '@/i18n/navigation'
 import { requireSession } from '@/shared/api/bff/dal'
 import { AMSpaceLogo } from '@/shared/ui/amspace-logo'
 import { RouteProgressLink } from '@/shared/ui/route-progress-link'
+import { sessionAdmission } from '@/shared/ui/session-admission.server'
+import { SessionBanner } from '@/widgets/account-menu'
 import { FinanceEntry, FinanceHeaderMenu } from '@/widgets/finance-preview'
 
 import { loadPortalAccess } from './access'
@@ -68,6 +70,7 @@ function PortalFrame({
             : 'mx-auto max-w-6xl px-4 py-8 sm:px-8 sm:py-12'
         }
       >
+        <SessionBanner />
         {children}
       </main>
     </div>
@@ -83,9 +86,11 @@ export async function PortalHome({
   accountMenu: ReactNode
   explicitList?: boolean
 }) {
-  const [access, { user }, locale, t] = await Promise.all([
+  const admission = await sessionAdmission(requireSession())
+  if (!admission.admitted) return admission.fallback
+  const { user } = admission.session
+  const [access, locale, t] = await Promise.all([
     loadPortalAccess(),
-    requireSession(),
     getLocale(),
     getTranslations('portal'),
   ])
@@ -139,6 +144,8 @@ export async function PortalApplication({
   accountMenu: ReactNode
   params: Promise<{ app: string }>
 }) {
+  const admission = await sessionAdmission(requireSession())
+  if (!admission.admitted) return admission.fallback
   const [access, { app }, t] = await Promise.all([
     loadPortalAccess(),
     params,
@@ -169,8 +176,10 @@ export async function PortalApplication({
 }
 
 export async function PortalSettings({ accountMenu }: { accountMenu: ReactNode }) {
-  const [{ user }, access, t, portal] = await Promise.all([
-    requireSession(),
+  const admission = await sessionAdmission(requireSession())
+  if (!admission.admitted) return admission.fallback
+  const { user } = admission.session
+  const [access, t, portal] = await Promise.all([
     loadPortalAccess(),
     getTranslations('account'),
     getTranslations('portal'),
@@ -193,7 +202,7 @@ export async function PortalSettings({ accountMenu }: { accountMenu: ReactNode }
     >
       <h1 className="mb-6 text-3xl font-semibold tracking-tight">{t('settings')}</h1>
       <div className="grid max-w-xl gap-4">
-        <ClientMessages namespaces={['account']}>
+        <ClientMessages namespaces={['account', 'auth', 'common']}>
           <PortalSettingsContent />
         </ClientMessages>
         {access.apps.includes('finance') && (

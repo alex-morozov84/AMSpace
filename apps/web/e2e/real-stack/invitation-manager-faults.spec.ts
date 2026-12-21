@@ -10,12 +10,12 @@ import { prepareOrganization, preparePortalOwner } from '../support/organization
 import { preparePasswordAccount } from '../support/password-account'
 
 import { directApi } from './credential-containment.helpers'
-import { signInPreparedBrowserAccount } from './helpers'
 import {
   browserCredentialRequest,
   ensureAdministrationSession,
   logoutViaApi,
   productAdministrationOrigin,
+  signInPreparedBrowserAccount,
   TEST_PASSWORD,
   uniqueEmail,
 } from './helpers'

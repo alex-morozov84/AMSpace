@@ -1,8 +1,9 @@
 'use client'
 
-import type { ReactNode } from 'react'
 import { Drawer as DrawerPrimitive } from '@base-ui/react/drawer'
 import { XIcon } from 'lucide-react'
+
+import { cn } from '@/shared/lib/utils'
 
 import {
   AndroidBackPopupRoot,
@@ -21,20 +22,40 @@ function Drawer<Payload>({ actionsRef, ...props }: DrawerPrimitive.Root.Props<Pa
 }
 const DrawerTrigger = DrawerPrimitive.Trigger
 const DrawerTitle = DrawerPrimitive.Title
+const DrawerDescription = DrawerPrimitive.Description
+const DrawerClose = DrawerPrimitive.Close
 
-function DrawerContent({ children, closeLabel }: { children: ReactNode; closeLabel: string }) {
+type DrawerContentProps = DrawerPrimitive.Popup.Props & {
+  closeLabel: string
+  backdropClassName?: string
+}
+
+function DrawerContent({
+  children,
+  closeLabel,
+  backdropClassName,
+  className,
+  ...props
+}: DrawerContentProps) {
   const render = useAndroidBackPopup(undefined, true)
   return (
     <DrawerPrimitive.Portal>
       <DrawerPrimitive.Backdrop
         forceRender
         data-slot="drawer-backdrop"
-        className="fixed inset-0 z-50 bg-black/30 transition-opacity supports-backdrop-filter:backdrop-blur-xs data-starting-style:opacity-0 data-ending-style:opacity-0"
+        className={cn(
+          'fixed inset-0 z-50 bg-black/30 transition-opacity supports-backdrop-filter:backdrop-blur-xs data-starting-style:opacity-0 data-ending-style:opacity-0',
+          backdropClassName
+        )}
       />
       <DrawerPrimitive.Viewport className="fixed inset-0 z-50 flex items-end justify-center">
         <DrawerPrimitive.Popup
+          {...props}
           render={render}
-          className="relative w-full transform-[translateY(var(--drawer-swipe-movement-y))] rounded-t-xl border border-border bg-popover text-popover-foreground transition-transform duration-200 data-swiping:transition-none data-starting-style:transform-[translateY(100%)] data-ending-style:transform-[translateY(100%)] motion-reduce:transition-none"
+          className={cn(
+            'relative w-full transform-[translateY(var(--drawer-swipe-movement-y))] rounded-t-xl border border-border bg-popover text-popover-foreground transition-transform duration-200 data-swiping:transition-none data-starting-style:transform-[translateY(100%)] data-ending-style:transform-[translateY(100%)] motion-reduce:transition-none',
+            className
+          )}
         >
           <div
             aria-hidden="true"
@@ -64,4 +85,4 @@ function DrawerContent({ children, closeLabel }: { children: ReactNode; closeLab
   )
 }
 
-export { Drawer, DrawerContent, DrawerTitle, DrawerTrigger }
+export { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerTitle, DrawerTrigger }

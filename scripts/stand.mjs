@@ -1,4 +1,5 @@
 import { financeProfiles } from './stand/amspace-profiles.mjs'
+import { registerGroup, releaseStandStartup, withResources } from './resources/scope.mjs'
 import { isMobileOwner, managedMobilePreview, stopMobileOwner } from './stand/mobile-owner.mjs'
 import { mobileHealth } from './stand/mobile-health.mjs'
 import { engine } from './stand/docker.mjs'
@@ -16,7 +17,7 @@ import { snapshot } from './stand/snapshot.mjs'
 import { refresh } from './stand/refresh.mjs'
 import { randomUUID } from 'node:crypto'
 import { create } from './stand/create.mjs'
-import { root, directory, load, lease, save } from './stand/state.mjs'
+import { root, directory, validId, load, lease, save } from './stand/state.mjs'
 import { boot } from './stand/boot.mjs'
 import { cleanup, dataAdmission } from './stand/ownership.mjs'
 import { test } from './stand/playwright.mjs'
@@ -30,6 +31,19 @@ import {
 
 const [action = 'help', ...args] = process.argv.slice(2)
 const value = (flag, fallback) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : fallback)
+const flags = args.slice(0, args.includes('--') ? args.indexOf('--') : args.length)
+const diagnostics = flags.some((arg) => arg === '--diagnostics' || arg.startsWith('--diagnostics='))
+if (
+  diagnostics &&
+  (action !== 'status' ||
+    args.length !== 3 ||
+    !flags.includes('--diagnostics') ||
+    !flags.includes('--id') ||
+    !value('--id') ||
+    !validId(value('--id')) ||
+    value('--id')?.startsWith('--'))
+)
+  throw new Error('Use pnpm stand status --id ID --diagnostics')
 const lane = value('--lane', 'real-stack')
 const group = value('--ci-group')
 const fixture = value('--fixture')
@@ -77,6 +91,7 @@ if (
     'console-summary',
     closedSignupOAuthProfile,
     'organization-setup',
+    'organization-access',
     'organization-shop',
     'organization-provisioning',
     'product-admin-oauth-path',
@@ -86,6 +101,20 @@ if (
     lane === 'mocked')
 )
   throw new Error('Only organization fixtures on fresh Docker E2E are supported')
+if (
+  fixture === 'organization-access' &&
+  (action !== 'e2e' ||
+    JSON.stringify(args) !==
+      JSON.stringify([
+        '--lane',
+        'real-stack',
+        '--fixture',
+        'organization-access',
+        '--',
+        'organization-access.spec.ts',
+      ]))
+)
+  throw new Error('Use the exact organization-access real-stack invocation')
 if (fixture === closedSignupOAuthProfile && lane !== 'console-real-stack')
   throw new Error('Closed signup OAuth fixture requires the Console host lane')
 if (fixture === 'product-admin-oauth-path' && lane !== 'real-stack')
@@ -125,8 +154,15 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'])
 async function execute() {
   if (action === 'help') {
     console.log(
-      `pnpm stand up|preview|e2e|status|list|down|recover|closeout [--id ID] [--purge] [--accept-unresolved-build "<reason>"]\npreview --mobile-ip <Mac Wi-Fi IPv4> --lane console-real-stack --profile user\ne2e --lane ${lanes.join('|')}\nManaged local stands; never owner .env. Manual host package commands are outside these guards.`
+      `pnpm stand up|preview|e2e|status|list|down|recover|closeout [--id ID] [--purge] [--accept-unresolved-build "<reason>"]\nstatus --id ID --diagnostics\npreview --mobile-ip <Mac Wi-Fi IPv4> --lane console-real-stack --profile user\ne2e --lane ${lanes.join('|')}\nManaged local stands; never owner .env. Manual host package commands are outside these guards.`
     )
+    return
+  }
+  if (diagnostics) {
+    const { diagnose } = await import('./stand/diagnostics.mjs')
+    const report = await diagnose(id)
+    console.log(JSON.stringify(report, null, 2))
+    if (report.errors.length) process.exitCode = 1
     return
   }
   if (action === 'list') {
@@ -196,13 +232,15 @@ async function execute() {
         '--mobile-ip',
         address,
       ]
-      await managedMobilePreview(
-        id,
-        options,
-        address,
-        m.settingsPolicy,
-        m.mobilePreview.lane,
-        m.fixtureProfile ?? 'user'
+      await withResources('stand-preview', () =>
+        managedMobilePreview(
+          id,
+          options,
+          address,
+          m.settingsPolicy,
+          m.mobilePreview.lane,
+          m.fixtureProfile ?? 'user'
+        )
       )
     }
     return
@@ -353,15 +391,13 @@ async function execute() {
     } else console.log(`Stand ${id}: ${m.origins.product}`)
     if (watch)
       await Promise.race([
-        watchStand(
-          m,
-          m.mobilePreview?.token === held.token
-            ? async () => {
-                m.mobilePreview.ready = true
-                await save(m)
-              }
-            : undefined
-        ),
+        watchStand(m, async () => {
+          if (m.mobilePreview?.token === held.token) {
+            m.mobilePreview.ready = true
+            await save(m)
+          }
+          await releaseStandStartup()
+        }),
         ...(mobile ? [mobile.failed] : []),
       ])
   } finally {
@@ -386,8 +422,14 @@ async function execute() {
     }
   }
 }
-execute().catch((error) => {
+async function launch() {
+  if (isMobileOwner) await registerGroup()
+  if (['up', 'preview', 'e2e'].includes(action)) return withResources(`stand-${action}`, execute)
+  return execute()
+}
+
+launch().catch((error) => {
   if (interrupted) return
   console.error(error.message)
-  process.exitCode = 1
+  process.exitCode = error.exitCode ?? 1
 })

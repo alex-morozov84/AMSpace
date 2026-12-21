@@ -12,6 +12,100 @@ versions they name. For current source-update instructions, see
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-21
+
+### Added
+
+- Products can [choose a UI design workflow](docs/frontend/ui-design.md) during setup or later. Standard AMCore remains available without additional tools. The optional Impeccable workflow adds browser comparisons and review steps.
+
+- Teams with custom agent instructions can [connect AMCore checks and previews](docs/amcore.md) without repeating setup. Check the active template when updating.
+
+- [Continue team setup](docs/product-admin/adoption.md#continue-with-an-agent) after initialization and [check administrator sign-in and invitations locally](docs/operations/local-stands.md#practice-team-access) with test mail.
+
+- Optional [Passkeys](docs/auth/passkeys.md) for browser sign-in, registration,
+  account recovery, and sensitive-action confirmation.
+- Coordinate heavy local builds and tests across AMCore projects with a shared
+  user queue and `pnpm resources`. Commands wait during system pressure, including before managed Watch builds and service startup.
+- Public UI design guidance, independent scenario checks before owner previews,
+  and a template for a fork's design decisions.
+- Managed Watch shares API type diagnostics across the API and worker in the standard SWC setup.
+
+### Fixed
+
+- The [local resource queue](docs/operations/local-resources.md#recover-a-stale-group-number)
+  drops finished process groups in batches and supports recovery of one stale
+  operation without editing SQLite.
+- Align [browser session lifetimes](docs/auth/sessions.md#browser-session-lifetimes) across the API and web app. The sign-in form can recover an expired session in the same browser or installed app. An unfinished sign-in can be retired when the user chooses to register.
+
+### Changed
+
+- First-time product setup now explains where to invite staff and how to
+  [check team access](docs/product-admin/adoption.md#set-up-and-verify-team-access).
+  In chat, describe the product at once or answer one question at a time.
+- Use pnpm 12.30.1 for installs with `pnpm install --frozen-lockfile`.
+
+### Updating an existing fork
+
+- **Breaking for forks that deploy API and web separately.** Update both
+  services together for browser authentication. Drain both
+  services, apply the database migration, then start the matching versions.
+  Verify sign-in, refresh and expiry before restoring traffic. Existing browser
+  sessions keep their deadlines. After issuing sessions under the new policy,
+  recover using a compatible API and web pair that enforces those deadlines.
+  Custom sign-in components should use the current browser preparation helper
+  and supply one intent. Old in-progress callback attempts start again.
+  See [browser session lifetimes](docs/auth/sessions.md#browser-session-lifetimes).
+
+## [0.14.0] - 2026-12-13
+
+### Updating an existing fork
+
+- From v0.13.4, follow [Updating a fork](docs/operations/updating-a-fork.md).
+  This update adds no database migrations or required environment variables.
+- Use pnpm 12.29.0 for frozen installs. Deploy API and web from the same
+  revision. In staging, try changing a password and check that open sessions
+  require sign-in again. Check mobile file selection if your fork uses it.
+- Existing disclosures keep their default behavior. Set `animated` where your
+  product calls for an animated transition.
+
+### Added
+
+- [Searchable selection and optional fields](docs/frontend/shared-ui-and-shadcn.md#expandable-details)
+  now include `ComboboxEmpty`, opt-in `Disclosure` animation and a runnable
+  catalogue example. User and member skeletons follow the responsive layout.
+
+- [Stand diagnostics](docs/operations/local-stands.md#diagnose-a-slow-or-unavailable-stand)
+  show response time and container state. API E2E preparation errors now
+  distinguish installation from rebuilding generated files.
+
+- [FilePicker](docs/frontend/photo-attachments.md) supports a custom view, optional
+  photo preparation and mixed attachment drafts.
+
+- Change your password in your profile. This ends all browser sessions. Accounts
+  without a local password can request a link to create one.
+
+### Changed
+
+- Use pnpm 12.29.0 for frozen installs. The API, migration and web images use
+  Node.js 24.24.0. Debian stages apply targeted security updates for glibc
+  and, on Bookworm, util-linux.
+
+- The profile accepts dropped photos, offers a source menu on browsers exposing
+  camera capture and can resize large still images before upload.
+
+- Default fields and buttons share an input-aware height. Storybook shows a mobile
+  form with a swipeable bottom panel, an SVG chart and save feedback.
+
+### Fixed
+
+- The portal and product administration recover from a brief session check
+  limit. A longer limit shows when the user can retry.
+
+- Avatar uploads now report excessive dimensions and unsupported images detected
+  during inspection as input errors. The previous avatar stays in place.
+
+- Shared browser tests prepare existing accounts and organization access independently of public registration.
+
 ## [0.13.4] - 2026-12-07
 
 ### Changed
@@ -3094,8 +3188,9 @@ production-readiness work and the platform foundation built so far.
 
 ---
 
-[unreleased]: https://github.com/alex-morozov84/AMCore/compare/v0.13.3...HEAD
-[Unreleased]: https://github.com/alex-morozov84/AMCore/compare/v0.13.4...HEAD
+[Unreleased]: https://github.com/alex-morozov84/AMCore/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/alex-morozov84/AMCore/compare/v0.14.0...v0.15.0
+[0.14.0]: https://github.com/alex-morozov84/AMCore/compare/v0.13.4...v0.14.0
 [0.13.4]: https://github.com/alex-morozov84/AMCore/compare/v0.13.3...v0.13.4
 [0.13.3]: https://github.com/alex-morozov84/AMCore/compare/v0.13.2...v0.13.3
 [0.13.2]: https://github.com/alex-morozov84/AMCore/compare/v0.13.1...v0.13.2

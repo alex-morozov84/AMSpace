@@ -9,7 +9,7 @@ or an activity history.
 ## How sessions work
 
 Completed sign-in creates a **session** in the database. A login `202` is
-a restricted continuation, not this completed result:
+a restricted continuation. This example uses the direct API profile.
 
 ```
 Session {
@@ -34,32 +34,85 @@ server-to-server calls. The product session and binding cookies use
 `SameSite=Lax`, so a top-level GET to the portal can carry them when opened from
 another site. Both cookies must be present and pass server checks.
 
-The product binding cookie expires 14 days after creation. Its date does not
-move when the browser reuses the binding. The product session cookie expires
-at the earliest of its server session deadline, seven days after issuance, and
-the binding deadline. Refresh and repeated delivery of the same session keep
-that original browser deadline.
+### Browser session lifetimes
 
-If the browser can still prove its session, opening the portal follows normal
-admission and refresh. If it has lost the binding, open the ordinary sign-in
-form. The first submission may prepare a new binding and show the form again.
-Submit the password again and complete MFA when required. Site data can remain
-in place. A temporary `503` means the check is unavailable. Retry once the
-service recovers.
+These settings apply to the bundled site, installed PWA, product
+administration and Operations Console. The API selects the profile by
+system role at issuance. Organization administrators use the ordinary
+profile unless they also hold the platform-wide `SUPER_ADMIN` role.
+That role uses the platform profile on every surface.
 
-The web server schedules access-token refresh from the expiry in each token issued
-by the API. When 30 seconds or less remain, a protected request enters the normal
-refresh flow. The web server reads the token expiry for sessions already in Redis,
-even if the stored estimate differs. If it cannot read the expiry from a retained
-token, it uses the same refresh flow after checking the session binding. The API
+| Setting                                     | Ordinary profile                     | Platform profile                      |
+| ------------------------------------------- | ------------------------------------ | ------------------------------------- |
+| Access token, in seconds                    | `BROWSER_SESSION_ACCESS_SECONDS=900` | `PLATFORM_SESSION_ACCESS_SECONDS=600` |
+| Time without successful refresh, in minutes | `BROWSER_SESSION_IDLE_MINUTES=43200` | `PLATFORM_SESSION_IDLE_MINUTES=60`    |
+| Maximum time from issuance, in days         | `BROWSER_SESSION_MAX_DAYS=180`       | `PLATFORM_SESSION_MAX_DAYS=1`         |
+
+Set these values in the API's `.env`. The defaults are 15 minutes,
+30 days and 180 days for ordinary accounts. For `SUPER_ADMIN` they are
+10 minutes, 1 hour and 24 hours.
+
+- The access token authorizes requests only while the API also accepts
+  the session. A shorter lifetime makes the web server refresh more often.
+- The idle window sets how long refresh remains available after issuance
+  or the last successful refresh. Each new refresh can move this deadline.
+- The maximum limits trust in the original sign-in. It stays fixed even
+  during daily use. A new sign-in establishes a new maximum.
+
+The next token issuance uses the current access-token setting. The next
+successful refresh applies the current idle window within the original
+maximum. Changing settings cannot revive an expired session.
+Direct API clients use [separate token and cookie settings](concepts.md#refresh-token-opaque).
+
+The access token must last at least 60 seconds and expire before the idle
+window. The idle window must fit within the maximum. The maximum can be
+1 to 365 days. Restart the API to apply a configuration change. Recreate the
+API container if Compose supplies the changed environment variables.
+For a shared workstation deployment, one option is to set
+`BROWSER_SESSION_IDLE_MINUTES=60` and `BROWSER_SESSION_MAX_DAYS=1`.
+
+With the ordinary defaults, an absence of 31 days can require sign-in.
+Daily use still requires sign-in at 180 days. A background request can
+trigger refresh. The idle window does not measure a person's presence.
+
+The API enforces the idle deadline and the maximum. Browser sign-in preparation issues a
+binding separately from the session identifier (SID). The binding cookie
+lasts up to 400 days to cover the longest supported session and preparation.
+The binding alone grants no access. Renewing an expired browser context
+creates [neutral server state](mfa-foundation.md#password-and-publication-transport)
+for 15 minutes. This does not start a signed-in session.
+
+Publication sets the SID cookie to the original maximum. Redis keeps the
+credentials until the current idle deadline. If the cookies outlive access,
+follow [browser recovery](#recover-a-browser-session). A temporary failure
+can be retried after recovery. Keep site data in place.
+
+When adopting this policy, drain the previous API and web instances together.
+Stop incoming requests during the switch, including page reads that refresh
+sessions and provider callbacks. Apply the schema migration, then start the
+matching API and web versions. Keep the existing browser cookie deadlines.
+Older browser sessions without an absolute deadline can rotate only until the
+earlier of the session and family deadlines. Refresh cannot extend either deadline.
+A legacy platform sign-in can retain a deadline beyond the new 24-hour
+default. Its browser cookie may expire sooner. New sign-ins get the
+configured policy. Restart unfinished attempts from the ordinary form.
+
+Rollback requires a compatible API and web pair that still enforces the
+new deadline. An API from before this change calculates refresh deadlines
+without the maximum. Its writes can fail against the new database constraint.
+Keep the existing authentication database and the migration when rolling back.
+
+The web server checks the issued access token on demand. A protected request
+starts refresh when 30 seconds or less remain. The server reads the token
+expiry even if the stored estimate differs. If it cannot read the expiry,
+it uses the same refresh flow after checking the session binding. The API
 still verifies the token and decides whether to grant access.
 
-One user can have many sessions. They're fully independent — a session is one
-login's refresh-token lineage, not "one per device": logging in twice on the
-same device (a second browser profile, an incognito window, a repeated
-manual login) creates a second, independent session, and a single browser
-session can itself later carry an approximate location alongside its device
-info (see [Listing active sessions](#listing-active-sessions)).
+One user can have multiple independent sign-ins. Two browser profiles on
+one device can hold different sessions. Tabs sharing the same session cookies
+use one login. Submitting the form again while that login is active preserves
+it. Device and location information in the [session list](#listing-active-sessions)
+describes the request. It does not identify a physical device.
 
 UA/IP are captured when registration or completed password/OAuth admission
 issues credentials, and on each refresh generation. The OAuth identity callback
@@ -74,6 +127,69 @@ backfilled; its original visitor metadata cannot be reconstructed reliably.
 Open portal tabs recheck the current user after the standard password form
 confirms sign-in, after standard AMSpace registration confirms a session, or
 when the account menu confirms sign-out. See [Personal data and session changes](../frontend/api-consumption.md#personal-data-and-session-changes).
+
+## Recover a browser session
+
+The site and installed app use the same flow. Reopen the app or use its
+ordinary sign-in form. You do not need to clear site data or open a second
+browser. The first deliberate submission can prepare a fresh attempt and
+send the password when the previous session has ended.
+
+| What the server confirms                        | What to do                                                                                                                                             |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The current session is active                   | Continue or [sign out](email-auth.md#logout) explicitly before switching accounts. The form stops before sending another password.                     |
+| A sign-in needs another proof                   | Resume that exact step or use its available cancellation action. [Registration](email-auth.md#registration) can retire an eligible unfinished sign-in. |
+| The old session has expired or lost its binding | Sign in again. A new attempt inherits no account, MFA proof or invitation consent.                                                                     |
+| The service cannot confirm the result           | Keep the current state. Retry a read when the service recovers. Check an uncertain submission before repeating it.                                     |
+
+For a lost MFA reply, follow [sign-in recovery](mfa-browser.md).
+For OAuth, restart from the appropriate local form after a final refusal.
+Never replay a used ticket. For an invitation that lost its binding, reopen
+the original link and follow the [recipient instructions](invites.md).
+
+## Add a browser sign-in method
+
+Select the intent from the action, independently of the identity provider.
+Use `sign-in` for explicit login, `register` for registration and `recover`
+for lost-key recovery. Reserve `passive` for optional autofill. Invitation
+clients call `/api/invitation-flows/:id/auth-context` with an empty JSON
+object. The server verifies the flow and selects the invitation intent.
+
+Follow the existing passkey sign-in from its
+[client](../../apps/web/src/shared/api/passkey-sign-in.ts) through the
+[route handler](../../apps/web/src/shared/api/bff/passkey-handler.ts) to
+[server-side sign-in and publication](../../apps/web/src/shared/api/bff/browser-login-handler.ts).
+
+1. Choose the login surface first. Use its existing auth base and server context
+   so the site, staff host and Console keep their own cookies, origin checks and
+   audience. Use the existing invitation, recovery or account-linking entry if
+   the action changes one of those flows.
+2. On the explicit user action, call `startBrowserSignIn` with `intent: 'sign-in'`.
+   The passkey example calls this before asking the device for a credential.
+   If a session is active, offer the existing continue or sign-out actions.
+   If the server requires continuation, open the existing MFA step. In either
+   case, stop before collecting or sending a new proof. Use `passive` only for
+   optional device autofill that must leave the session and attempt untouched.
+3. Pass the returned attempt ID in `x-amcore-login-attempt` on your method's
+   same-origin requests. Keep the method's own challenge and proof separate.
+   For example, Passkey sends `loginOptions`, prompts the device, then sends
+   `loginVerify` with the challenge ID and its response. The BFF checks the
+   binding, generation, audience and exact attempt before the API verifies the
+   proof. Recipient flows also check the invitation and recipient.
+4. Return the API's verified sign-in result through the existing pending-flow
+   and publication path. The passkey handler delegates to
+   `handleBrowserPasskey`, which retains the result for MFA or passes it to
+   `completeBrowserLogin`. The latter uses the existing publication and
+   acknowledgement steps before issuing the SID cookie. Follow the
+   [MFA foundation](mfa-foundation.md) for proof requirements. Keep cookie
+   issuance, token storage, deadlines, refresh and exact cancellation in their
+   shared owners.
+5. Check the user journey with a current session, an expired session and an
+   unfinished MFA step. Check that a temporary 429 or 503 leaves session and
+   continuation state available, and that losing the reply to a submission
+   does not send the proof or consume a single-use ticket again. Check that
+   delayed confirmation or cancellation cannot replace or revoke a newer
+   session. Include an origin and audience rejection check for the new route.
 
 ## Product administration placement
 
@@ -93,9 +209,9 @@ Every authenticated staff request checks the current owner grant. Revoking it
 blocks an existing staff session on its next request, even before token expiry.
 
 The web OAuth completion document never reads or publishes a session. Its native
-same-origin POST performs the existing ticket/refresh-family exchange and clears
-the temporary Strict cookie. The opaque app session keeps its selected audience.
-See [OAuth completion](oauth.md#how-oauth-login-works) for privacy and recovery.
+same-origin POST completes the exchange. The temporary cookie proves the
+callback binding only. See [OAuth completion](oauth.md#how-oauth-login-works)
+for cookie cleanup and safe recovery after a failed exchange.
 
 ## Operations Console host mode
 
@@ -146,7 +262,10 @@ Rotation limits reuse; it does not guarantee a short theft window. A stolen
 current token can be used before the legitimate client rotates it. Protect raw
 tokens in transit, cookies, server-side vaults and backups.
 
-Revoked refresh tokens are kept briefly in the session family so the backend can detect replay. If a rotated token is used again, the whole token family is invalidated and the current session is signed out.
+Reuse of a retained, unexpired token marked as rotated revokes the family.
+An expired token is rejected before that check. After cleanup, the API also
+rejects an unknown token. Neither case revokes a newer session through reuse
+detection.
 
 ---
 
@@ -154,7 +273,9 @@ Revoked refresh tokens are kept briefly in the session family so the backend can
 
 **Endpoint:** `POST /api/v1/auth/refresh`
 
-No body needed — the refresh token is read from the `refresh_token` cookie.
+This example is for direct API clients. The API reads the `refresh_token`
+cookie and requires no body. In the bundled app the web server owns refresh.
+Browser JavaScript never submits this request to the API.
 
 ```bash
 curl -X POST https://api.example.com/api/v1/auth/refresh \
@@ -194,7 +315,8 @@ boundaries are deterministic.
 
 ```bash
 curl 'https://api.example.com/api/v1/auth/sessions?page=1&limit=20' \
-  -H "Authorization: Bearer eyJhbGci..."
+  -H "Authorization: Bearer eyJhbGci..." \
+  --cookie 'refresh_token=<current-refresh-token>'
 ```
 
 **Success response** `200 OK`:
@@ -273,7 +395,8 @@ restore protected access or its session-derived continuations.
 
 **Endpoint:** `DELETE /api/v1/auth/sessions`
 
-Signs out all devices except the current one. Useful for "sign out everywhere" functionality.
+**Revoke other sessions** keeps the current session family. It can revoke
+another session on the same device, including a separate browser profile.
 
 ```bash
 curl -X DELETE https://api.example.com/api/v1/auth/sessions \
@@ -381,19 +504,33 @@ needed. Do not replay the consumed link. See [completion failures](email-auth.md
 Already issued JWTs for never-protected independent clients retain their ordinary
 expiry. Browser and protected credentials also require the current account version.
 
-Sessions don't just expire — they can be invalidated by specific events:
+A password change commits the new hash, revokes previous sessions, and retires
+outstanding password reset links in one transaction. A subsequent sign-in
+survives cleanup of the revoked sessions. Already issued JWTs for never-protected
+independent clients retain their ordinary expiry.
 
-| Event                                  | What gets invalidated                                                                               |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Password reset                         | All sessions (every device signs out)                                                               |
-| Protected OAuth linking                | All previous sessions and pending continuations; [sign in again](oauth.md#after-successful-linking) |
-| Session revoked by user                | That specific session only                                                                          |
-| "Sign out everywhere"                  | All sessions except current                                                                         |
-| Logout                                 | Current session only                                                                                |
-| System-role change                     | All sessions of the affected user                                                                   |
-| Admin-revoked session                  | That specific session only                                                                          |
-| Admin-revoked all sessions             | All sessions of the target user                                                                     |
-| Session token expired (default 7 days) | Refused by expiry checks; physical rows swept by the cleanup job                                    |
+The change records a security notification after commit. If the process stops
+before recording it, the password can change without a notification. An
+unverified email address receives no email. The account still receives the
+in-app notification when recording succeeds.
+
+The table describes session authority and the ability to refresh. Revocation
+takes effect at the next browser or protected-account authority check.
+An already admitted operation can finish. A never-protected independent
+client can retain ordinary access until its issued JWT expires.
+
+| Event                                                                | What gets invalidated                                                                               |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| [Password change](email-auth.md#change-a-password-from-your-profile) | All browser sessions, including the current one                                                     |
+| Password reset                                                       | All previous session families                                                                       |
+| Protected OAuth linking                                              | All previous sessions and pending continuations; [sign in again](oauth.md#after-successful-linking) |
+| Session revoked by user                                              | That specific session only                                                                          |
+| Revoke other sessions                                                | All sessions except current                                                                         |
+| Logout                                                               | Current session only                                                                                |
+| System-role change                                                   | All sessions of the affected user                                                                   |
+| Admin-revoked session                                                | That specific session only                                                                          |
+| Admin-revoked all sessions                                           | All sessions of the target user                                                                     |
+| Session token reached its deadline                                   | Refused by expiry checks; physical rows swept by the cleanup job                                    |
 
 A **system-role change** (e.g. a `SUPER_ADMIN` promotion or demotion via the
 admin API) revokes **all** of the target user's sessions, so they must
@@ -415,11 +552,11 @@ admin operations — system-role changes, admin session revocation and
 that timestamp to be recent (within `STEP_UP_MAX_AGE_SECONDS`, default 10
 minutes). If it is stale, the request is rejected with `403 STEP_UP_REQUIRED`.
 
-To refresh it, the user re-enters their password at **`POST /auth/step-up`**.
-This updates **only the current session's** `lastAuthAt` — it does not create a
-new session or rotate the refresh token. Importantly, a silent
-`POST /auth/refresh` **preserves but does not renew** the window: refreshing your
-access token does not count as re-authentication.
+Password step-up at `POST /auth/step-up` updates primary proof for
+the current family and records `lastAuthAt` on the matching live session
+row. It creates no session and rotates no refresh token. A silent
+`POST /auth/refresh` preserves proof times. It cannot satisfy a new
+step-up requirement or extend the original browser maximum.
 
 OAuth-only accounts (no password) cannot use password step-up and receive
 `403 STEP_UP_METHOD_UNAVAILABLE`. Sessions created before this feature shipped
@@ -431,8 +568,10 @@ historical token row. Refresh can rotate or remove that old row without losing
 the family's proof. A signed family ID never selects another family's proof;
 revocation, expiry, version and browser checks still apply.
 
-Protected-account admission uses the exact current family's password
-and second-factor proof times instead. Each must satisfy the route window, capped
+Protected-account admission uses the exact current family's primary and second-factor proof times.
+When [Passkeys](passkeys.md) are enabled, a Passkey can supply the browser's primary proof.
+Revocation without session termination leaves the published family open and removes the
+revoked key's use as fresh proof. Each must satisfy the route window, capped
 at ten minutes. A fresh committed backup-code proof can satisfy the second factor
 without consuming another code. Missing proof types appear in
 `details.requiredProofs`; a fresh legacy password timestamp cannot replace them.

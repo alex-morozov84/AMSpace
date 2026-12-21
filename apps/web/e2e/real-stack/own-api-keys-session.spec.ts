@@ -85,6 +85,11 @@ for (const change of ['same-user-login', 'other-user-login'] as const) {
     if (deniedStaffLogin)
       await logoutViaApi(context.request, adminOrigin, '/api/product-admin/auth/logout')
     if (separate || change === 'same-user-login') {
+      await logoutViaApi(
+        context.request,
+        adminOrigin,
+        separate ? '/api/product-admin/auth/logout' : '/api/auth/logout'
+      )
       const loginPath = separate ? '/api/product-admin/auth/login' : '/api/auth/login'
       const replaced = await browserCredentialRequest(context.request, loginPath, {
         headers: { origin: adminOrigin },

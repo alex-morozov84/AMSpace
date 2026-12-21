@@ -1,5 +1,7 @@
 # AGENTS.md
 
+When entering a product, read [this checkout’s AMCore instructions](docs/amcore.md). Recheck local rules when switching products.
+
 [Agent development, owner previews and Playwright](docs/operations/local-stands.md). Agents use managed commands for local DB writes and previews.
 For every owner preview, prepare both computer and phone links when the screen
 supports mobile access. Open the phone QR in the owner's computer
@@ -23,6 +25,16 @@ Claude Code reads it via the `@AGENTS.md` import in `CLAUDE.md`.
    (`strict`, `flexible`, or `custom`). Do not guess from git remotes or names.
    For a new product request or work in a confirmed product awaiting setup,
    offer to run [product setup in chat](docs/frontend/brand-theme-and-tokens.md#configure-a-product-with-an-agent).
+   When starting or resuming setup in chat, follow that guide even if the
+   user says to apply a previous plan. If the original wizard is gone, check
+   the files and transaction journal first. If nothing was written, reopen
+   `pnpm init:product` without flags, show the new file changes and **end
+   your turn**. Wait for fresh approval in that session. Never substitute
+   a scripted write for this confirmation. If files were written, check
+   what remains before continuing. Approval to save settings covers only
+   the wizard's preview and checks. Do not edit stand code to apply access
+   choices. If checks fail, report the saved changes and stop before setup
+   continues.
    Answer reference questions first. Offer setup once in an established product
    context and respect a deferral. Ordinary AMCore work and initialized products
    follow their existing workflows. If identity is missing or contradictory,
@@ -52,15 +64,14 @@ separately (see [`docs/operations/ci-security.md` → What a fork inherits](docs
 
 ## Before running checks
 
-Choose the smallest check that exercises the changed behavior. If setup stops a
-check before it reaches that behavior, tell the owner which step failed and what
-remains unchecked. Diagnose that step separately. Before another full run,
-state what changed and why the failed step can now succeed. Continue with
-authorized checks. Keep the required final delivery and CI checks.
+If a local build, test or stand waits, check [pnpm resources](docs/operations/local-resources.md)
+before retrying. Waiting commands resume automatically. For a stalled preview or API test,
+use [stand diagnostics](docs/operations/local-stands.md#diagnose-a-slow-or-unavailable-stand) or [API preparation recovery](docs/operations/local-stands.md#resolve-api-e2e-preparation-errors).
 
-Follow the [verification plan](docs/frontend/testing.md#verification-plan-not-retries)
-for full runs and the [long-running checks guide](docs/frontend/testing.md#observable-long-running-checks)
-for a live terminal, sandboxed web builds and interrupted runs.
+Use the smallest check that exercises the change. Report setup failures and the
+behavior they blocked. Follow the [verification plan](docs/frontend/testing.md#verification-plan-not-retries)
+and [live terminal guidance](docs/frontend/testing.md#observable-long-running-checks).
+Keep required delivery and CI checks.
 
 ## What this is
 
@@ -90,17 +101,15 @@ Keep rule ownership explicit when adding rules or inline exceptions.
 ```bash
 pnpm install            # install all
 pnpm local              # run the managed product with automatic updates
-pnpm lint               # lint        pnpm typecheck   # types
-pnpm test               # unit tests  pnpm build       # build all
 pnpm test:background-work-contracts # isolated work registration/control/provider safety (Docker)
 pnpm test:extension-contracts  # isolated notification/AI registration + upgrade conformance (Docker)
 pnpm --filter api organization:setup -- status # inspect trusted initial organization setup
 pnpm init:product         # downstream fork identity/brand/theme initializer
 node scripts/api-e2e-ci.mjs --prepare # generate Prisma and build shared for API E2E
-pnpm --filter api test:e2e            # e2e (Jest + Testcontainers, needs Docker)
 pnpm --filter api db:migrate          # prisma migrate dev (LOCAL dev only)
-docker compose up                     # full stack (Postgres+Redis+migrate+api+web)
 ```
+
+See [development commands](CONTRIBUTING.md#development-commands) for build, lint and tests.
 
 Production migrates with `db:migrate:prod` (`prisma migrate deploy`) as a one-shot
 step, never `db:migrate`. See `docs/operations/deployment.md`.
@@ -309,21 +318,9 @@ before rollout. Do not change API/worker role defaults to satisfy image checks.
   leaves agent instructions to this root file. **Do not create or
   commit `apps/web/AGENTS.md` or `apps/web/CLAUDE.md`**; this file is the
   single source of truth for agent instructions across the whole repo.
-- **Frontend runtime verification: prove an `apps/web` change against a
-  running app, not a diff you never ran.** Check compilation/errors first
-  (Next's MCP server at `/_next/mcp`, which can be bridged through
-  `next-devtools-mcp` in an agent/workspace MCP config when one is present —
-  `get_compilation_issues`/`compile_route` for the build, `get_logs` for
-  server-side Route Handler errors specifically, since `get_errors` only
-  covers client/config errors), then drive the page with whatever browser
-  automation is available in your agent environment and assert the intended
-  behavior. `docs/frontend/testing.md` documents this loop tool-neutrally on
-  purpose — no browser-automation vendor is named as required.
-  `pnpm --filter web test:e2e` (mocked + server-mocked lanes, infra-free) and
-  `pnpm --filter web test:e2e:real-stack` (the full `docker-compose.yml` stack
-  — the only lane that proves auth/BFF/cookies/Redis/App Router end to end)
-  are the two Playwright entry points; see that guide for which layer a given
-  change belongs in.
+- **Frontend runtime verification:** For an `apps/web` change, verify compilation,
+  inspect relevant server logs, and assert the behavior in a running browser.
+  Follow the [runtime verification and lane guide](docs/frontend/testing.md#dev-workflow-verifying-a-change-at-runtime).
 - **Browser accessibility scans:** use `expectNoAxeViolations()` from
   `apps/web/e2e/shared/axe.ts`; it waits for fonts and finite visual transitions.
   Assert the intended loaded/open state first; the helper also waits for
@@ -343,9 +340,14 @@ before rollout. Do not change API/worker role defaults to satisfy image checks.
   universal.** Both marker packages are installed in `apps/web`; use them when
   the capability boundary applies, and do not add marker imports to ordinary
   universal modules.
-- **Frontend usability:** before designing or materially changing a user journey,
-  read and apply `docs/frontend/ux-checklist.md`. Check it again before owner
-  preview; record the pattern choice, actual checks and gaps in task evidence.
+- **Frontend usability:** for product UI work, follow the
+  [design workflow](docs/frontend/ui-design.md) selected in PROJECT_CONTEXT.md.
+  Before designing or materially changing a user journey,
+  apply [amcore-ui-design](.agents/skills/amcore-ui-design/SKILL.md) before
+  development and before owner preview. Its [UX checklist](docs/frontend/ux-checklist.md)
+  defines the design checks and evidence.
+- For new screens, layout changes and data connections, apply
+  [Loading skeletons](docs/frontend/architecture-and-conventions.md#loading-skeletons).
 - **Frontend interaction patterns:** read
   `docs/frontend/architecture-and-conventions.md#interaction-patterns-buttons-tabs-and-lists`
   before adding buttons, tabs, filters or list/detail journeys. Reuse shared
@@ -431,63 +433,21 @@ Invoke `$amcore-<name>` in Codex or `/amcore-<name>` in Claude Code.
 
 ## Where the docs are
 
-- `docs/README.md` — the documentation map: route to any guide by intent.
-- `README.md` — overview + Quick Start.
-- `PROJECT_CONTEXT.md` — checkout identity: upstream starter or downstream product.
-- `CONTRIBUTING.md` — contributor process (commands, commit format, PR checklist).
-- `docs/backend/architecture-and-conventions.md` — how to add a backend module
-  (boundaries, shared contracts, process roles, required tests).
-- `docs/frontend/` — frontend architecture, i18n/error localization, theme,
-  FSD guardrails, shared UI, API consumption, and the testing pyramid; start
-  with [`docs/frontend/README.md`](docs/frontend/README.md).
-- `docs/operations-console/` — using, configuring, deploying, and safely
-  extending the optional `SUPER_ADMIN` Operations Console; start with
-  [`docs/operations-console/README.md`](docs/operations-console/README.md).
-- `docs/email/` — email extension contract: `NotificationsService` vs
-  `EmailService`, React Email templates, queueing, and secret-link rules.
-- `docs/auth/`, `docs/storage/`, `docs/media/` — feature guides.
-- `docs/operations/` — deployment, TLS/reverse-proxy (nginx or the optional
-  bundled Caddy profile), backup/restore, observability, webhooks,
-  idempotency, audit-log, **ci-security** (CI gates + repo-security setup);
-  see [`docs/operations/README.md`](docs/operations/README.md) for the index.
+Use the [documentation map](docs/README.md) by task, [README](README.md) for setup,
+[PROJECT_CONTEXT](PROJECT_CONTEXT.md) for identity and [CONTRIBUTING](CONTRIBUTING.md)
+for delivery. See the [frontend](docs/frontend/README.md) and [operations](docs/operations/README.md) indexes.
 
 ## Testing
 
-Before adding tests, follow [test necessity and replacement](docs/operations/adding-tests.md).
-Name the guarantee, reuse an existing case where possible, and choose the smallest
-sufficient boundary. Removing or moving a test requires a retained witness, a
-relevant controlled fault and explicit lost coverage; a passing test alone is not
-a reason to keep it. Preserve the first failure and distinguish prerequisites from verdicts.
+Apply [test necessity and replacement](docs/operations/adding-tests.md).
+Name the guarantee and choose the smallest sufficient check. Preserve first failures.
+For removing or moving a test, record the retained witness, controlled fault and lost coverage.
 
-For browser tests that use the product's language, addresses or sign-in, follow
-[Write a browser test for the product settings](docs/frontend/testing.md#write-a-browser-test-for-the-product-settings).
-
-API E2E policy and measurement triggers are defined in
-[CI security](docs/operations/ci-security.md#api-e2e-budget-policy).
-Use the accepted layout and absolute budgets; do not recreate a historical hardware
-comparison or repeat three admission samples for an ordinary PR.
-Reopen measurements only when runner class, layout, preparation or lifecycle policy
-materially changes, or evidence shows a regression.
-Use existing API fixtures and managed cleanup. Test observable state or a controlled
-clock boundary, not assumptions about simultaneous HTTP arrivals; see
-[backend test guidance](docs/backend/architecture-and-conventions.md#tests).
-
-API: Jest + SWC (unit) + Jest/SWC/Testcontainers (e2e); independent `typecheck`
-checks test types. Email retains its own Vitest config. Shared: Vitest for
-`packages/shared`'s own schema/lib unit tests (`pnpm --filter shared test`,
-included in the default `pnpm test`). Web: Vitest for unit/component
-tests, `msw/node` for selected same-origin `/api/*` integration tests,
-Vitest/Testcontainers for real-Redis BFF session-vault tests
-(`pnpm --filter web test:integration`, needs Docker, excluded from the default
-`pnpm test`), Storybook for isolated `shared/ui`/feature-flow component
-states plus interaction/a11y checks (`pnpm --filter web test:storybook`,
-see [`docs/frontend/storybook.md`](docs/frontend/storybook.md)), Playwright
-for mocked/server-mocked browser flows (`pnpm --filter web test:e2e`),
-Playwright against the full Docker stack for auth/BFF/cookies/Redis/App Router
-flows (`pnpm --filter web test:e2e:real-stack`), and `@axe-core/playwright`
-for automated WCAG A/AA scans. Email templates: Vitest. Focus on critical
-paths; see [`docs/frontend/testing.md`](docs/frontend/testing.md) for the web
-taxonomy.
+Use [product settings in browser tests](docs/frontend/testing.md#write-a-browser-test-for-the-product-settings)
+and the [frontend test commands](docs/frontend/testing.md#commands).
+For API E2E, use [existing fixtures and managed cleanup](docs/backend/architecture-and-conventions.md#tests).
+Test observable state or a controlled clock. Follow the
+[API E2E budget and measurement policy](docs/operations/ci-security.md#api-e2e-budget-policy).
 
 ## Compiler selection
 

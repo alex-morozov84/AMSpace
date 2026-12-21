@@ -1,7 +1,9 @@
 # Use sign-in protection
 
 After the deployment owner [activates MFA](mfa-deployment.md), operators use a local
-password plus an authenticator code or an unused backup code. Initial enrollment
+password plus an authenticator code or an unused backup code. When the fork enables
+[Passkeys](passkeys.md), a key can provide the first proof for sign-in and
+sensitive actions. Initial enrollment
 is unavailable to never-protected ordinary users. Already protected accounts stay
 protected after a role change. Prepared deployments refuse operator access.
 
@@ -84,10 +86,16 @@ already progressed, check the current protection status before doing anything el
 After the final login proof, the browser completes sign-in automatically. If the
 result stays unknown, use **Check result** or **Sign in again**. The deliberate
 `/sign-in-again` route works even when an older session remains. Opening the
-page preserves the existing login. Submitting the form preserves a live browser
-binding. A live unfinished login must be opened and completed or
-canceled before another attempt. If the ordinary sign-in form loses its browser
-binding, follow [session recovery](sessions.md#how-sessions-work).
+page preserves the existing login. If the session is live, continue or
+sign out explicitly to switch accounts. If the session has ended, sign in
+again with your password or select **Sign in with a passkey** when enabled.
+The browser starts explicit key selection after you select the button.
+Existing MFA requirements still apply.
+
+Resume an unfinished sign-in or use its cancellation action. Selecting
+[Register](email-auth.md#registration) can retire an eligible unfinished
+sign-in when registration is open. It cannot cancel a protected continuation
+or end a live session. See [browser recovery](sessions.md#recover-a-browser-session).
 
 Console sign-out records its return destination;
 only the matching next login can use it. An expired or competing return falls
@@ -97,10 +105,18 @@ to sign in again. It does not claim that the earlier sign-out succeeded.
 
 ## Confirm a sensitive action
 
-Enter the requested password and app or unused backup code. Password confirmation
-alone does not complete MFA. The interface retries the original action only after
-all required confirmations succeed. Canceling the dialog prevents a late response
-from retrying it. If a response is lost, select **Check result** first.
+Confirm with the method the action requests. Use a password or a passkey when the
+action offers it. Enter an app code or unused backup code when asked.
+A Console action retries after all required confirmations succeed. Canceling the
+dialog prevents a late response from retrying it. If the code response is lost,
+select **Check result** before entering another code. If the action itself has
+an unknown result, check the target and its audit event before repeating it.
+
+When adding or revoking a passkey in **Account security**, return to the same form
+after MFA. Re-enter your password or use an existing passkey again before continuing.
+If the code response is lost, select **Check result** before entering another code.
+If confirmation expires, select **Confirm again**.
+See [Add, use, and revoke keys](passkeys.md#add-use-and-revoke-keys).
 
 ## Recover without your app or backup codes
 
