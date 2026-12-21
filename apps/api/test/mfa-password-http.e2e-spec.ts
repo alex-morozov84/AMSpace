@@ -23,10 +23,18 @@ import type { OAuthProvider } from '../src/core/auth/oauth/providers/oauth-provi
 import { TokenService } from '../src/core/auth/token.service.js'
 import { TokenManagerService } from '../src/core/auth/token-manager.service.js'
 import { invitationSecretHash } from '../src/core/invitations/invitation-credential.js'
+import { INITIAL_ORGANIZATION_KEY } from '../src/core/organizations/establishment-result.js'
+import { portalRoleId } from '../src/core/organizations/portal-access.service.js'
 import { EnvService } from '../src/env/env.service.js'
 
 import { prepareAccount } from './account-fixture'
-import { cleanDatabase, type E2ETestContext, setupE2ETest, teardownE2ETest } from './helpers.js'
+import {
+  cleanDatabase,
+  cleanOrgData,
+  type E2ETestContext,
+  setupE2ETest,
+  teardownE2ETest,
+} from './helpers.js'
 import { prepareInvitedSignup } from './invited-signup.fixture'
 import { loginDomainOperator } from './operator-auth.fixture.js'
 
@@ -62,6 +70,7 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
     await teardownE2ETest(context)
   }, 120000)
   beforeEach(async () => {
+    await cleanOrgData(context.prisma)
     await cleanDatabase(context.prisma, context.cache, context.throttlerStorage)
     await context.prisma.browserAuthContext.deleteMany()
     await context.prisma.mfaProtocol.upsert({
@@ -78,16 +87,16 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
   async function prepareUser() {
     return (await prepareAccount(context.app, { email, password })).id
   }
-  async function browserProposal() {
+  async function browserProposal(audience: 'product' | 'staff' = 'product') {
     const bootstrap = await request(context.app.getHttpServer())
       .post('/auth/browser-publications/bootstrap')
       .set(BROWSER_AUTH_HEADERS.key, key)
-      .set(BROWSER_AUTH_HEADERS.audience, 'product')
+      .set(BROWSER_AUTH_HEADERS.audience, audience)
       .send({})
       .expect(200)
     return {
       [BROWSER_AUTH_HEADERS.key]: key,
-      [BROWSER_AUTH_HEADERS.audience]: 'product',
+      [BROWSER_AUTH_HEADERS.audience]: audience,
       [BROWSER_AUTH_HEADERS.binding]: bootstrap.body.binding,
       [BROWSER_AUTH_HEADERS.contextId]: bootstrap.body.view.contextId,
       [BROWSER_AUTH_HEADERS.generation]: String(bootstrap.body.view.generation),
@@ -886,6 +895,101 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
       where: { id: ordinary.familyId },
     })
     expect(family.absoluteUntil!.getTime() - family.expiresAt.getTime()).toBe(150 * 86_400_000)
+  })
+
+  async function grantStaffOwner() {
+    const db = context.prisma
+    const userId = await prepareUser()
+    const organization = await db.organization.create({
+      data: { name: 'AMSpace', slug: randomUUID() },
+    })
+    const member = await db.orgMember.create({ data: { organizationId: organization.id, userId } })
+    const role = await db.role.create({
+      data: {
+        id: portalRoleId(organization.id, 'owner'),
+        name: 'AMSpace Owner',
+        isSystem: true,
+        organizationId: organization.id,
+      },
+    })
+    const grant = await db.memberRole.create({ data: { memberId: member.id, roleId: role.id } })
+    await db.organizationBootstrapResult.create({
+      data: {
+        key: INITIAL_ORGANIZATION_KEY,
+        canonicalInputHash: 'a'.repeat(64),
+        organizationId: organization.id,
+        userId,
+        memberId: member.id,
+        adminRoleId: role.id,
+        adminGrantId: grant.id,
+      },
+    })
+    return () => db.memberRole.delete({ where: { id: grant.id } })
+  }
+
+  async function startStaffOwnerLogin() {
+    const revoke = await grantStaffOwner()
+    const headers = await browserProposal('staff')
+    const started = await login().set(headers).send({ email, password }).expect(202)
+    headers[BROWSER_AUTH_HEADERS.generation] = String(started.body.browser.generation)
+    const proof = { purpose: 'login', operationId: randomUUID(), vaultBinding: mfaCredential() }
+    const complete = () =>
+      pendingCall(context, 'complete', started.body.continuation).set(headers).send(proof)
+    const publish = (issued: Awaited<ReturnType<typeof complete>>) => {
+      const publication = issued.body.publication
+      return pendingCall(context, 'publication/acknowledge', publication.continuation)
+        .set(headers)
+        .send({
+          ...proof,
+          operationId: publication.operationId,
+          accessToken: issued.body.accessToken,
+          receipt: publication.receipt,
+        })
+    }
+    return { revoke, complete, publish, headers }
+  }
+
+  it('denies staff session issuance after the owner grant is removed', async () => {
+    const staff = await startStaffOwnerLogin()
+    await staff.revoke()
+    await staff.complete().expect(403)
+    expect(await context.prisma.authSessionFamily.count()).toBe(0)
+  })
+
+  it('denies staff session publication after the owner grant is removed', async () => {
+    const staff = await startStaffOwnerLogin()
+    const issued = await staff.complete().expect(200)
+    await staff.revoke()
+    await staff.publish(issued).expect(403)
+    const family = await context.prisma.authSessionFamily.findUniqueOrThrow({
+      where: { id: issued.body.publication.familyId },
+    })
+    expect(family.publicationState).toBe('pending')
+  })
+
+  it('denies staff session use and refresh after the owner grant is removed', async () => {
+    const staff = await startStaffOwnerLogin()
+    const issued = await staff.complete().expect(200)
+    await staff.publish(issued).expect(200)
+    await me(issued.body.accessToken).set(staff.headers).expect(200)
+    await staff.revoke()
+    await me(issued.body.accessToken).set(staff.headers).expect(403)
+    const cookies: unknown = issued.headers['set-cookie']
+    const cookie = Array.isArray(cookies)
+      ? cookies.find(
+          (value): value is string =>
+            typeof value === 'string' && value.startsWith('refresh_token=')
+        )
+      : undefined
+    if (!cookie) throw new Error('Staff login did not issue a refresh cookie')
+    await request(context.app.getHttpServer())
+      .post('/auth/refresh')
+      .set(staff.headers)
+      .set('Cookie', cookie.split(';')[0]!)
+      .expect(403)
+    expect(
+      await context.prisma.session.count({ where: { familyId: issued.body.publication.familyId } })
+    ).toBe(1)
   })
 
   it('reserves and publishes an ordinary browser family without a human MFA receipt', async () => {

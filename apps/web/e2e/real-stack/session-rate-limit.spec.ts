@@ -7,10 +7,32 @@ import { expect, test } from '@playwright/test'
 import { expectNoAxeViolations } from '../shared/axe'
 import { messages, productPath } from '../shared/product-settings'
 import { guardedExec, guardedSql } from '../support/managed-target.mjs'
+import { prepareOrganization, preparePortalOwner } from '../support/organization-fixture'
 
-import { logoutViaApi, signInPreparedAccount, uniqueEmail } from './helpers'
+import {
+  ensureAdministrationSession,
+  logoutViaApi,
+  productAdministrationOrigin,
+  signInPreparedAccount,
+  uniqueEmail,
+} from './helpers'
 
 const user = 'Session Recovery'
+const ownerLabel = (name: string) => `${name}, ${messages.account.menuLabel}`
+
+async function prepareStaff(
+  context: Parameters<typeof ensureAdministrationSession>[0],
+  email: string
+) {
+  const id = guardedSql(`SELECT id FROM core.users WHERE "emailCanonical" = :'email';`, {
+    email,
+  }).trim()
+  const organization = prepareOrganization(id, 'Session Recovery Organization')
+  preparePortalOwner(id, organization.id)
+  await ensureAdministrationSession(context, email)
+  return productAdministrationOrigin()
+}
+
 const mePath = '**/api/auth/me'
 
 /** Only the test's disposable Redis is reachable through guardedExec. */
@@ -46,11 +68,12 @@ return stamp`,
   }
 }
 
-test('rechecks server admission before displaying the dashboard', async ({ page }) => {
+test('rechecks server admission before displaying the dashboard', async ({ page, context }) => {
   const email = uniqueEmail('session-retry')
   await signInPreparedAccount(page, email, { name: user })
   const menu = page.getByLabel(messages.account.menuLabel)
   await expect(menu).toBeVisible()
+  const staff = await prepareStaff(context, email)
   const budget = probeBudget(email)
   let reads = 0
   await page.route(mePath, async (route) => {
@@ -62,14 +85,23 @@ test('rechecks server admission before displaying the dashboard', async ({ page 
     await (i === 0 ? page.goto(productPath()) : page.reload())
     await expect(menu).toBeVisible()
     const next = budget.read()
-    expect(next - stamp).toBe(1200)
+    // Each probe costs 600 ms. The portal checks admission, loads app access,
+    // and confirms the account once in the browser.
+    expect(next - stamp).toBe(1800)
     stamp = next
   }
   expect(reads).toBe(4)
 
-  const heading = page.getByRole('heading', { name: new RegExp(user) })
   const waiting = page.getByRole('status').filter({ hasText: /\d/ })
-  for (const [index, path] of [productPath(), productPath(productAdminPath())].entries()) {
+  const destinations = [
+    { url: productPath(), title: messages.portal.applications },
+    {
+      url: new URL(productPath(productAdminPath('/settings/sessions')), staff).href,
+      title: messages.sessions.title,
+    },
+  ]
+  for (const [index, { url: path, title }] of destinations.entries()) {
+    const heading = page.getByRole('heading', { name: title, exact: true })
     await test.step(`recover ${path}`, async () => {
       // Limit only the server read. Release capacity before automatic recovery.
       budget.start(33_500)
@@ -80,6 +112,7 @@ test('rechecks server admission before displaying the dashboard', async ({ page 
       expect(reads).toBe(4 + index)
       budget.release()
       await expect(heading).toBeVisible({ timeout: 12_000 })
+      await expect(page).toHaveURL(new URL(path, page.url()).href)
       expect(Date.now() - started).toBeGreaterThanOrEqual(3000)
       await expect(menu).toBeVisible()
       expect(reads).toBe(5 + index)
@@ -89,9 +122,12 @@ test('rechecks server admission before displaying the dashboard', async ({ page 
 
 test('retries page admission during navigation under an already visible shell', async ({
   page,
+  context,
 }) => {
   const email = uniqueEmail('session-navigation')
   await signInPreparedAccount(page, email, { name: user })
+  const staff = await prepareStaff(context, email)
+  await page.goto(new URL(productPath(productAdminPath('/organizations')), staff).href)
   const menu = page.getByLabel(messages.account.menuLabel)
   await expect(menu).toBeVisible()
   const budget = probeBudget(email)
@@ -129,20 +165,27 @@ test('hides the previous account while confirming a new session after 429', asyn
   context,
 }) => {
   await signInPreparedAccount(page, uniqueEmail('session-before'), { name: user })
-  const before = page.getByRole('heading', { name: new RegExp(user) })
+  const before = page.getByRole('button', { name: ownerLabel(user), exact: true })
   await expect(before).toBeVisible()
   await expect(page.getByLabel(messages.account.menuLabel)).toBeVisible()
 
-  await page.evaluate((name) => {
+  await page.evaluate((label) => {
     let hidden = false
     document.documentElement.dataset.sessionRecovery = 'checking'
     const observer = new MutationObserver(() => {
-      const shown = [...document.querySelectorAll('h1')].some((h) => h.textContent?.includes(name))
+      const shown = Array.from(document.querySelectorAll('[aria-label]')).some(
+        (element) => element.getAttribute('aria-label') === label
+      )
       if (!shown) hidden = true
       if (shown && hidden) document.documentElement.dataset.sessionRecovery = 'exposed'
     })
-    observer.observe(document.body, { childList: true, subtree: true, characterData: true })
-  }, user)
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['aria-label'],
+    })
+  }, ownerLabel(user))
 
   const pathname = new URL(page.url()).pathname
   let refreshStarted = false
@@ -178,7 +221,9 @@ test('hides the previous account while confirming a new session after 429', asyn
     await expect.poll(() => refreshStarted).toBe(true)
     await expect(before).toHaveCount(0)
     releaseRefresh.resolve()
-    await expect(page.getByRole('heading', { name: /New Account/ })).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: ownerLabel('New Account'), exact: true })
+    ).toBeVisible()
     await expect(before).toHaveCount(0)
     await expect(page.locator('html')).toHaveAttribute('data-session-recovery', 'checking')
     expect(confirmations).toBe(2)
@@ -215,7 +260,7 @@ for (const seconds of [1, 6]) {
       await button.press('Enter')
     }
     await expect(page).toHaveURL(new RegExp(productPath('/login') + '$'))
-    await expect(page.getByRole('heading', { name: new RegExp(user) })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: ownerLabel(user), exact: true })).toHaveCount(0)
     expect(reads).toBe(2)
   })
 }
