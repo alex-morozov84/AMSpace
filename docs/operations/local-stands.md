@@ -1,5 +1,7 @@
 # Local development, preview and browser tests
 
+Managed stand startup shares a [local resource queue](local-resources.md) with builds and integration tests. If startup waits, check `pnpm resources` before looking for a record in the stand list.
+
 Use managed commands when a checkout's ordinary `.env` points to a remote database
 or another checkout is running. They create their own Postgres/Redis resources,
 ports and configuration. Host package commands and ordinary `docker compose` retain
@@ -28,6 +30,11 @@ Edit files in the same checkout. Compose Watch applies edits from `apps/web/src`
 Web and API code update in place. Shared changes restart web, API and worker.
 Compose watches only the source formats used there. In `public`, these are JS,
 PNG and ICO files.
+In the standard SWC setup, the API reports type errors for the shared API and
+worker source. Both services still compile and reload their own runtime.
+Managed Watch does not suppress the worker's checker when the fork uses Nest
+CLI plugins or custom startup commands.
+
 Use Watch only in a trusted local checkout. Keep source files in the checkout.
 While Watch is running, avoid replacing a watched directory with a symbolic
 link to a directory outside the checkout. Compose can copy files through that
@@ -212,6 +219,57 @@ Scoped tests use `pnpm stand e2e --lane real-stack -- credential-containment.spe
 Low-level Playwright configs require an active supervisor lease; overriding
 baseURL/project/environment does not authorize an external target.
 
+### Diagnose a slow or unavailable stand
+
+1. From the checkout that started the preview, find its ID with `pnpm stand list`.
+2. Run `pnpm stand status --id mobile-review --diagnostics` with that ID.
+   This read-only snapshot sends one login request to the selected HTTPS preview.
+   It can warm the route. HTTP-only previews report `not-applicable`.
+3. Check `errors` first. Exit 1 means invalid arguments, missing or invalid records
+   or incomplete inspection. Check the ID, Docker context and permissions.
+   Keep available observations. Exit 0 means the check completed, even for a failed site.
+
+Match the selected ID to a `verified: true` container. Other checkouts on the
+local engine appear by UUID and attempt. Never act on a matching name alone.
+`lastStage` and `recordedMobileReady` describe the saved launch. The flag
+can remain true after shutdown. Watch tracks files. Check current container
+state and HTTPS separately. Rows can reflect slightly different times.
+
+| Observation                                                       | Next action                                                                                                                                                                                                                                               |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Starting or still waiting for preview                             | Check the terminal or `.amcore/stands/<id>/mobile-preview.log`. A running but unhealthy API can block web startup. Run the command in `checkCompilation` for recent web logs. Look for a fresh compilation message and its completion. Keep logs private. |
+| HTTPS 200 with `lateResponse`                                     | Headers arrived after the normal eight-second mobile check. Allow the page to load. Compare memory and restart counts before repeating.                                                                                                                   |
+| `portal.name` is `timeout`                                        | Name lookup exceeded three seconds. Even with `portal.https` 200 at the expected address, check name resolution on the device before restarting.                                                                                                          |
+| `portal.https` is `timeout`                                       | No headers within the extended 15 seconds. Check container state and logs. A timeout alone cannot identify the cause.                                                                                                                                     |
+| Name mismatch, missing interface, refused connection or TLS error | Check name resolution, Wi-Fi address, listener and certificate respectively. The request uses the expected address independently of name resolution.                                                                                                      |
+| HTTP 502                                                          | The gateway answered. Check web even when Watch is running.                                                                                                                                                                                               |
+| web exited                                                        | Save exit code, restart count and OOM flag before restarting. Only `confirmedOomExit: true` confirms a Docker out-of-memory termination, even with exit code 0. Code 137 alone is inconclusive. A restart can clear the flag.                             |
+
+A missing Docker network ID can mean a container was created but never started.
+Confirm the startup failure and the selected stand's ownership first.
+For this partial start or a stopped web with a live Wi-Fi owner, stop only your own preview with
+`pnpm stand down --id mobile-review`, then repeat its original preview command.
+For a changed address or interrupted owner follow [Wi-Fi recovery](#review-a-preview-from-a-phone-on-the-same-wi-fi).
+Verify HTTPS 200, running web and the actual page. Leave other stands alone.
+
+`memory` shows Docker stats usage / limit. A null counter is unknown.
+Desktop and OrbStack run containers inside a VM. Never add VM and container
+figures. Docker stats omits swap. A snapshot cannot identify the cause of memory pressure.
+
+**Optional manual swap check.** This starts a short process inside your own
+running container. Skip it unless the selected row is verified and you trust
+its image. Keep the same local Docker context. Set `cid` to that row's full
+`container` ID. Check each step before continuing.
+
+1. `docker info --format '{{.CgroupVersion}}'` must print `2`.
+2. `docker inspect --format '{{.HostConfig.CgroupnsMode}} {{.State.Running}} {{.State.StartedAt}}' "$cid"`
+   must show `private true`. Save the start time.
+3. `docker exec "$cid" /bin/cat /proc/self/cgroup /sys/fs/cgroup/memory.swap.current`
+   should print `0::/` and a byte count. For example, 1048576 means 1 MiB.
+4. Repeat step 2 and the snapshot. Discard the result if the ID, ownership,
+   state or start time changed. Missing files, permissions or unexpected
+   output mean unknown. Do not elevate privileges or inspect a neighbour.
+
 ### Initial organization installation proof
 
 Use a fresh closed-registration fixture for the first account and organization:
@@ -231,6 +289,41 @@ This fixture uses only the list reporter with API-step printing disabled.
 HTML/blob reports retain navigation URLs even without traces, so they are not enabled here.
 The production email provider and environment contract contain no capture feature.
 Each run owns its database, images and cleanup. It cannot reuse an owner preview.
+
+### Practice team access
+
+**Separate panel hostname?** Skip this check. Keep the chosen host and
+[verify the separate sessions](../product-admin/placement-and-sessions.md#session-and-account-behavior)
+and invitations on an authorized installation with that placement. Changing to
+a shared site would change sign-out behavior.
+
+Use a disposable product checkout with the ready panel on the site, open signup
+and self-service organization creation off. Keep the saved languages, panel alias
+and Console settings. Compare them with the agreed handoff before running anything.
+
+1. With permission, prepare a private, ignored `.env` with fake values only.
+   Set `AUTH_PUBLIC_SIGNUP_ENABLED=true` and `ORG_SELF_SERVICE_CREATION_ENABLED=false`
+   explicitly. Check both against the owner's choices. Record the file checksum.
+2. Run `docker compose --env-file .env -f docker-compose.yml config --format json`
+   with no shell overrides. Parse the output in memory. Compare just those two
+   fields in both `services.api.environment` and `services.worker.environment`.
+   Never print the full configuration or copy it into the stand. Stop on missing,
+   changed or conflicting values. Confirm permission for the local test.
+3. Recheck the file checksum and run exactly:
+
+   ```sh
+   pnpm stand e2e --lane real-stack --fixture organization-access -- organization-access.spec.ts
+   ```
+
+4. Match the checkout revision, changes, file checksum, policy pair, run ID and
+   team ID to this trial. Check the checksum again. The stand builds its own
+   environment and checks both running services before assignment. A passing run
+   cannot validate a different input file or replace missing approval.
+
+The test uses the same internal mail collector and cleanup as initial setup.
+It verifies recovery, first administrator sign-in, one invitation, explicit
+acceptance, limited member access and independent registration without team access.
+It sends no external mail and retains no accounts for a preview.
 
 The fixed-shop example uses `--fixture organization-shop` on a fresh Docker E2E
 instead: buyer signup stays enabled and self-service organization creation is disabled.
@@ -374,6 +467,21 @@ For local artifact inspection, the aggregate command requires explicit `--local`
 and rejects inherited GitHub run context. Local inspection still checks checkout
 SHA and full evidence; it does not admit stale evidence in CI.
 A new local full run needs a changed hypothesis or its designated delivery stage.
+
+#### Resolve API E2E preparation errors
+
+From `apps/api`, return to the repository root with `cd ../..`. Use the first
+reported cause before retrying.
+
+- Missing API dependencies or a missing or mismatched installed lock file:
+  run `pnpm install --frozen-lockfile`. Check again before rebuilding.
+- Missing or changed generated files, changed preparation inputs (including
+  schema changes), or a missing, invalid or incomplete preparation receipt:
+  run only `node scripts/api-e2e-ci.mjs --prepare`. Keep the receipt intact.
+- For a version, source file or permission error, resolve that error first.
+
+Run `node scripts/api-e2e-ci.mjs --plan=1` to verify preparation and discovery.
+A successful plan does not run the tests. Repeat the original test command.
 
 ### Managed stand admission
 
@@ -524,10 +632,37 @@ phone_url='https://preview.example.local:4443/ru/example?tab=recent#summary'
 pnpm --filter web exec qrcode -t svg -o "$qr_dir/preview.svg" -- "$phone_url"
 ```
 
-Replace the example URL with the checked phone URL. If the screen requires
-sign-in, add a text area to the local SVG beside the QR. Show the mobile
-stand's test login and password. Escape any XML special characters in those
-values and keep the QR's quiet zone clear. Put only the URL in the QR.
+Replace the example URL with the checked phone URL. Put only that URL in
+the QR. For sign-in, keep the test account next to the code in the local
+SVG. This macOS example uses Python 3 to escape XML characters and leaves
+the QR margin intact. Replace the two placeholders with the stand's test
+credentials, or leave both empty for a public page.
+
+```bash
+preview_user='demo@example.test'
+preview_password='<test password>'
+python3 - "$qr_dir/preview.svg" "$preview_user" "$preview_password" <<'PY'
+import sys
+import xml.etree.ElementTree as xml
+
+path, login, password = sys.argv[1:]
+xml.register_namespace('', 'http://www.w3.org/2000/svg')
+qr = xml.parse(path).getroot()
+qr.attrib.update(x='10', y='48', width='300', height='300')
+width = max(680, 350 + 13 * max(len(login), len(password)))
+page = xml.Element('svg', width=str(width), height='360')
+xml.SubElement(page, 'rect', width='100%', height='100%', fill='white')
+page.append(qr)
+for x, y, label in [(24, 34, 'Scan with your phone to open the preview scenario'),
+                    (320, 168, login), (320, 204, password)]:
+    text = xml.SubElement(page, 'text', x=str(x), y=str(y), fill='black')
+    text.set('font-family', 'monospace')
+    text.set('font-size', '18')
+    text.text = label
+xml.ElementTree(page).write(path, encoding='utf-8', xml_declaration=True)
+PY
+xmllint --noout "$qr_dir/preview.svg"
+```
 
 Open the SVG in the owner's computer browser, for example with
 `open -a Safari "$qr_dir/preview.svg"`. Check that the QR and any sign-in labels
@@ -1339,3 +1474,17 @@ and Redis resource first. Limiter tests use their own setup and retain real budg
 this reset changes no production limits, factors, sessions or browser authority.
 The runner removes the disposable stack after the attempt. A failed attempt remains
 failed; test setup does not certify a production deployment.
+
+## Passkey preview
+
+Prepare the owned HTTPS portal fixture on both devices.
+
+```sh
+pnpm stand preview --id passkeys-review --profile passkeys-user --mobile-ip <private-ip>
+```
+
+Use the printed Mobile portal address on both devices. Sign in with the printed
+user account, open **Account security**, and add a key. The fixture confirms this
+demo user's email. Chromium first proves registration and revocation with a virtual
+authenticator. Use a physical device to check the platform prompt, synchronization
+and cross-device QR authentication. See [Passkeys](../auth/passkeys.md).

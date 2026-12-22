@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import {
   frontendAuthPath,
@@ -23,15 +23,18 @@ export interface AccountSecurityPlacement {
   completeHref: string
 }
 
+interface AccountSecurityProps {
+  placement: AccountSecurityPlacement
+  settingsPage?: { content: ReactNode; contextSession: string }
+}
+
 export function AccountSecurityClient({
   placement,
+  settingsPage,
   guardPersonalLogout,
-}: {
-  placement: AccountSecurityPlacement
-  guardPersonalLogout?: boolean
-}) {
+}: AccountSecurityProps & { guardPersonalLogout?: boolean }) {
   const requestedFlow = useSearchParams().get('flow') ?? ''
-  const props = { placement, requestedFlow }
+  const props = { placement, settingsPage, requestedFlow }
   const key = `${placement.apiBase}:${requestedFlow}`
   return guardPersonalLogout ? (
     <PersonalAccountSecurity key={key} {...props} />
@@ -40,10 +43,7 @@ export function AccountSecurityClient({
   )
 }
 
-function PersonalAccountSecurity(props: {
-  placement: AccountSecurityPlacement
-  requestedFlow: string
-}) {
+function PersonalAccountSecurity(props: AccountSecurityProps & { requestedFlow: string }) {
   const { request, feedback } = useFinanceLogoutGuard()
   return (
     <>
@@ -55,13 +55,10 @@ function PersonalAccountSecurity(props: {
 
 function AccountSecurityInstance({
   placement,
+  settingsPage,
   requestedFlow,
   requestLogout,
-}: {
-  placement: AccountSecurityPlacement
-  requestedFlow: string
-  requestLogout?: RequestFinanceLogout
-}) {
+}: AccountSecurityProps & { requestedFlow: string; requestLogout?: RequestFinanceLogout }) {
   const router = useRouteProgressRouter()
   const queryClient = useQueryClient()
   const [controller] = useState(
@@ -96,11 +93,12 @@ function AccountSecurityInstance({
   return (
     <AccountMfaJourney
       controller={controller}
+      settingsContent={settingsPage?.content}
       passwordRecoveryHref={placement.passwordRecoveryHref}
       deferSettingsConceal={!!requestLogout}
       onExit={async () => {
         const flowBinding = controller.getFlowBinding()
-        const contextSession = controller.getSessionIntent()
+        const contextSession = controller.getSessionIntent() ?? settingsPage?.contextSession
         async function exit() {
           try {
             if (flowBinding)

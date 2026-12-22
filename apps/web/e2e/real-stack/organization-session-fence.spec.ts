@@ -9,6 +9,7 @@ import { signInPreparedBrowserAccount } from './helpers'
 import {
   browserCredentialRequest,
   ensureAdministrationSession,
+  logoutViaApi,
   productAdministrationOrigin,
   TEST_PASSWORD,
   uniqueEmail,
@@ -74,6 +75,11 @@ async function settle() {
 
 async function replace(page: Page, f: Awaited<ReturnType<typeof fixture>>) {
   mark('credential-dispatch')
+  await logoutViaApi(
+    page.request,
+    f.origin,
+    f.separate ? '/api/product-admin/auth/logout' : '/api/auth/logout'
+  )
   const path = f.separate ? '/api/product-admin/auth/login' : '/api/auth/login'
   const login = await browserCredentialRequest(page.request, path, {
     headers: { origin: f.origin },

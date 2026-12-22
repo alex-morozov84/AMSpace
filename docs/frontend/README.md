@@ -28,11 +28,16 @@
 
 ## Start here
 
+- Enabling passkeys or replacing the portal home page → [Keep the setup suggestion](../auth/passkeys.md#keep-the-setup-suggestion-on-your-home-page)
+
+- Adding a photo picker → [Photo attachments and camera capture](./photo-attachments.md)
+
 - Auditing loaded pages and opening Lighthouse reports → [Automatic audits](./testing.md#lighthouse-audits)
 
 - Connecting administration to a product → [Adoption recipes and custom styling](../product-admin/adoption.md)
 
-- Designing or reviewing a user journey → [Short UI/UX checklist](./ux-checklist.md)
+- Choosing a screen design workflow in a fork → [UI design](./ui-design.md).
+- Designing or reviewing a user journey → [UI/UX checklist](./ux-checklist.md). To record decisions in a fork, use the [DESIGN.md template](./examples/DESIGN.template.md)
 
 [Organization creation and initial setup](../product-admin/organization-establishment.md) — ready and headless journeys, recovery and fixed shops.
 

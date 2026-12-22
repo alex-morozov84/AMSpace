@@ -125,8 +125,10 @@ test.describe('account menu and avatar', () => {
     })
     await expect(profile.getByText(t.avatar.invalidType)).toBeVisible()
 
-    await input.setInputFiles(png('big.png', Buffer.alloc(2 * 1024 * 1024 + 1)))
-    await expect(profile.getByText(t.avatar.tooLarge)).toBeVisible()
+    await input.setInputFiles(png('bad.png', Buffer.alloc(2 * 1024 * 1024 + 1)))
+    await expect(profile.getByText(t.avatar.prepareFailed)).toBeVisible()
+    await input.setInputFiles(png('big.png', Buffer.alloc(24 * 1024 * 1024 + 1)))
+    await expect(profile.getByText(t.avatar.sourceLarge)).toBeVisible()
     await expect(profile.getByRole('button', { name: t.avatar.remove })).toHaveCount(0)
   })
 
@@ -156,7 +158,8 @@ test.describe('account menu and avatar', () => {
       await expect(page.getByRole('menu')).toBeVisible()
       await expectNoAxeViolations(page)
       await page.keyboard.press('Escape')
-      await openProfile(page)
+      const profile = await openProfile(page)
+      await expect(profile.getByRole('button', { name: t.avatar.choose })).toBeVisible()
       await expectNoAxeViolations(page)
     }
   )

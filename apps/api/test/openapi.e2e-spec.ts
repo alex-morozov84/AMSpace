@@ -49,6 +49,22 @@ const EXPECTED: Record<string, Expected> = {
   // auth
   'post /auth/register': { status: '201', kind: 'json' },
   'post /auth/login': { status: ['200', '202'], kind: 'json' },
+  'post /auth/passkeys/capabilities': { status: '200', kind: 'json' },
+  'post /auth/passkeys/login/options': { status: '200', kind: 'json' },
+  'post /auth/passkeys/login/verify': { status: '202', kind: 'json' },
+  'post /auth/passkeys/mail/signup': { status: '204', kind: 'none' },
+  'post /auth/passkeys/mail/options': { status: '200', kind: 'json' },
+  'post /auth/passkeys/mail/complete-signup': { status: '201', kind: 'json' },
+  'post /auth/passkeys/mail/recover-key': { status: '204', kind: 'none' },
+  'post /auth/passkeys/mail/recover-password': { status: '204', kind: 'none' },
+  'post /auth/passkeys/settings/list': { status: '200', kind: 'json' },
+  'post /auth/passkeys/settings/proof/options': { status: '200', kind: 'json' },
+  'post /auth/passkeys/settings/proof/verify': { status: '200', kind: 'json' },
+  'post /auth/passkeys/settings/add/options': { status: '200', kind: 'json' },
+  'post /auth/passkeys/settings/add/verify': { status: '200', kind: 'json' },
+  'post /auth/passkeys/settings/rename': { status: '204', kind: 'none' },
+  'post /auth/passkeys/settings/revoke': { status: '204', kind: 'none' },
+  'post /auth/passkeys/settings/first-password': { status: '204', kind: 'none' },
   'post /auth/mfa/password': { status: '200', kind: 'json' },
   'post /auth/mfa/verify': { status: '200', kind: 'json' },
   'post /auth/mfa/status': { status: '200', kind: 'json' },
@@ -86,6 +102,7 @@ const EXPECTED: Record<string, Expected> = {
   'delete /auth/sessions/{sessionId}': { status: '204', kind: 'none' },
   'delete /auth/sessions': { status: '204', kind: 'none' },
   'post /auth/forgot-password': { status: '200', kind: 'json' },
+  'post /auth/change-password': { status: '204', kind: 'none' },
   'post /auth/reset-password': { status: '204', kind: 'none' },
   'post /auth/verify-email': { status: '204', kind: 'none' },
   'post /auth/resend-verification': { status: '200', kind: 'json' },
@@ -362,7 +379,15 @@ describe('OpenAPI success surface (e2e)', () => {
 
   it('documents browser lifetime metadata on existing bootstrap and completion routes', () => {
     const bootstrap = document.paths['/auth/browser-publications/bootstrap']!.post!
-    expect(bootstrap.description).toContain('createdAt and sidLifetimeMs')
+    expect(bootstrap.description).toContain('retain the neutral binding')
+    const refresh = document.paths['/auth/refresh']!.post!.responses['200']
+    expect(refresh).toMatchObject({
+      headers: {
+        'X-AMCore-Session-Idle-Expires-At': {
+          schema: { type: 'string', format: 'date-time' },
+        },
+      },
+    })
     const completed = document.paths['/auth/mfa/complete']!.post!.responses['200']
     expect(completed).toMatchObject({
       description: expect.stringContaining('sidExpiresAt'),
@@ -391,6 +416,23 @@ describe('OpenAPI success surface (e2e)', () => {
       expect(responses['429']).toBeDefined()
       expect(responses['503']).toBeDefined()
     }
+  })
+
+  it('documents password change validation and the shared limiter response', () => {
+    const operation = document.paths['/auth/change-password']!.post!
+    expect(operation.security).toEqual([{ bearer: [] }])
+    expect(operation.requestBody).toMatchObject({
+      required: true,
+      content: {
+        'application/json': { schema: { $ref: expect.stringContaining('ChangePasswordDto') } },
+      },
+    })
+    expect(Object.keys(operation.responses)).toEqual(
+      expect.arrayContaining(['204', '400', '401', '403', '409', '429', '503'])
+    )
+    expect(operation.responses['429']).toMatchObject({
+      headers: { 'Retry-After': { schema: { type: 'integer' } } },
+    })
   })
 
   it('documents credential-free partial step-up separately from a complete token response', () => {
@@ -1751,6 +1793,14 @@ describe('OpenAPI success surface (e2e)', () => {
         schema: expect.objectContaining({ enum: ['small', 'medium'] }),
       })
     )
+  })
+
+  it('documents a multipart/form-data request body with a binary file field for both upload operations', () => {
+    const avatar = document.paths['/auth/me/avatar']?.post?.responses?.['400']
+    expect(avatar).toMatchObject({
+      description: expect.stringContaining('AVATAR_DIMENSIONS_EXCEEDED'),
+    })
+    expect(avatar).toMatchObject({ description: expect.stringContaining('AVATAR_INVALID_IMAGE') })
   })
 
   it('documents a multipart/form-data request body with a binary file field for the upload operations', () => {

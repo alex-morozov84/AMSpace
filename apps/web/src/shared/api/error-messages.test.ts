@@ -1,6 +1,7 @@
 import {
   ApiKeyScopeErrorCode,
   AuthErrorCode,
+  AvatarErrorCode,
   CommonErrorCode,
   FINANCE_ATTACHMENT_LIMIT_REACHED,
   FINANCE_CATALOG_DUPLICATE_NAME,
@@ -35,6 +36,7 @@ import { ClientErrorCode } from './error-codes'
  */
 const backendCodeFamilies = {
   AuthErrorCode,
+  AvatarErrorCode,
   ResourceErrorCode,
   InfrastructureErrorCode,
   IntegrationErrorCode,

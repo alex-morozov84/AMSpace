@@ -4,8 +4,8 @@ import type { BrowserVaultBinding } from './browser-binding.server'
 
 /**
  * A Next-held record of a browser session's real backend credentials.
- * The browser only ever holds the opaque session id (as the `amcore_session`
- * cookie) that keys this entry — see ADR-068.
+ * The opaque SID selects the entry. A separate HttpOnly cookie binds it
+ * to the browser. The API checks the current family and generation.
  */
 export interface VaultRecord {
   /** Old persisted records are readable for rejection only; they acquire no inferred browser authority. */
@@ -15,7 +15,10 @@ export interface VaultRecord {
   accessToken: string
   /** Epoch milliseconds. */
   accessTokenExpiresAt: number
+  idleExpiresAt?: number
   userSnapshot: UserResponse
+  /** Presentation hint from the originating portal flow. Carries no authority. */
+  passwordSignIn?: true
 }
 
 export interface VaultEntry extends VaultRecord {
@@ -76,6 +79,7 @@ export interface VaultLock {
 export interface UpstreamRefreshResult {
   accessToken: string
   accessTokenExpiresAt: number
+  idleExpiresAt?: number
   refreshToken: string
 }
 

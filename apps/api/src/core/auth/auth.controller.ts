@@ -73,6 +73,7 @@ import { Auth } from './decorators/auth.decorator.js'
 import { CurrentUser } from './decorators/current-user.decorator.js'
 import {
   AvatarResponseDto,
+  ChangePasswordDto,
   ForgotPasswordDto,
   LoginDto,
   MessageResponseDto,
@@ -383,6 +384,10 @@ export class AuthController {
     status: 200,
     headers: {
       'Set-Cookie': { schema: { type: 'string' }, description: 'Sets the rotated refresh_token.' },
+      'X-AMCore-Session-Idle-Expires-At': {
+        schema: { type: 'string', format: 'date-time' },
+        description: 'Server-side idle deadline for a browser-bound refresh.',
+      },
     },
   })
   @ApiResponse({
@@ -411,6 +416,7 @@ export class AuthController {
       refreshToken: newRefreshToken,
       accessClaims,
       accessToken: issuedAccessToken,
+      idleExpiresAt,
     } = await this.sessionService.rotateRefreshToken(
       refreshTokenHash,
       {
@@ -424,6 +430,7 @@ export class AuthController {
     // Issuance uses the current owner/family read under the rotation locks, never the earlier guard snapshot.
     const accessToken = issuedAccessToken ?? this.tokenService.generateAccessToken(accessClaims)
 
+    if (idleExpiresAt) res.header('x-amcore-session-idle-expires-at', idleExpiresAt.toISOString())
     res.cookie('refresh_token', newRefreshToken, this.cookieOptions(res))
 
     return { accessToken }
@@ -499,7 +506,8 @@ export class AuthController {
   })
   @ApiResponse({
     status: 400,
-    description: 'Missing file, unsupported image content, or invalid dimensions.',
+    description:
+      'Missing file, invalid type, unreadable or unsupported image (AVATAR_INVALID_IMAGE), or excessive dimensions or pixel count (AVATAR_DIMENSIONS_EXCEEDED).',
   })
   @ApiResponse({ status: 413, description: 'The avatar exceeds an upload size limit.' })
   @ApiServiceUnavailableResponse({
@@ -653,6 +661,37 @@ export class AuthController {
       userId,
       currentHash,
       browserSessionContext(req)?.binding ?? null
+    )
+  }
+
+  @Post('change-password')
+  @Auth(AuthType.Bearer)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiBearerAuth()
+  @ApiBody({ type: ChangePasswordDto })
+  @ApiOperation({ summary: 'Change the signed-in user’s local password' })
+  @ApiNoContentResponse({ description: 'Password changed and previous sessions revoked' })
+  @ApiResponse({ status: 400, description: 'Password validation failed' })
+  @ApiResponse({ status: 401, description: 'Invalid or missing bearer session' })
+  @ApiResponse({
+    status: 403,
+    description: 'INVALID_CREDENTIALS, STEP_UP_METHOD_UNAVAILABLE, or forbidden authorization',
+  })
+  @ApiConflictResponse({ description: 'SESSION_CHANGED' })
+  @ApiTooManyRequestsResponse({
+    description: 'RATE_LIMIT_EXCEEDED',
+    headers: { 'Retry-After': { schema: { type: 'integer' } } },
+  })
+  @ApiServiceUnavailableResponse({ description: 'Shared login protection unavailable' })
+  async changePassword(
+    @CurrentUser() principal: RequestPrincipal,
+    @Body({ schema: ChangePasswordDto.schema }) dto: ChangePasswordDto,
+    @Req() req: Request
+  ): Promise<void> {
+    await this.authService.changePassword(
+      principal,
+      dto,
+      resolveVerifiedVisitorIp(req, this.env) ?? req.ip ?? req.socket?.remoteAddress ?? ''
     )
   }
 

@@ -6,6 +6,12 @@ Thanks for your interest in contributing. This document explains how to set up t
 
 ## Getting Started
 
+For a preview timeout, [diagnose the selected stand](docs/operations/local-stands.md#diagnose-a-slow-or-unavailable-stand)
+before restarting. For API tests, [resolve the reported preparation error](docs/operations/local-stands.md#resolve-api-e2e-preparation-errors)
+before reinstalling dependencies.
+
+For open signup and invitation-only team access, [check the saved product settings and practice the full flow](docs/operations/local-stands.md#practice-team-access) with internal test mail.
+
 Use [managed local development](docs/operations/local-stands.md#develop-a-configured-product)
 for day-to-day work. Run `pnpm local` from the project root.
 
@@ -19,6 +25,8 @@ inline exceptions and paired presets. Run `pnpm lint:fix` for supported autofixe
 
 ## Development Commands
 
+Use `pnpm resources` to inspect the [shared local build and test queue](docs/operations/local-resources.md).
+
 | Command                                                           | Description                                                                                                                                                                                                                                          |
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm local`                                                      | Start the managed product with automatic updates                                                                                                                                                                                                     |
@@ -28,7 +36,7 @@ inline exceptions and paired presets. Run `pnpm lint:fix` for supported autofixe
 | `pnpm test`                                                       | Run all unit tests                                                                                                                                                                                                                                   |
 | `pnpm format:check`                                               | Check Prettier formatting                                                                                                                                                                                                                            |
 | `pnpm format`                                                     | Format code with Prettier                                                                                                                                                                                                                            |
-| `pnpm init:product`                                               | Initialize a downstream fork's identity, brand, assets, and theme choices                                                                                                                                                                            |
+| `pnpm init:product`                                               | [Choose access](docs/product-admin/adoption.md#choose-a-recipe), then initialize identity, brand, assets and theme                                                                                                                                   |
 | `docker compose --profile local-infra --profile monitoring up -d` | Optional dev-only Prometheus + Grafana + Alertmanager harness scraping this stack's real metrics — needs `METRICS_AUTH_TOKEN`/`GF_SECURITY_ADMIN_PASSWORD` set in `.env`; see [`docs/operations/observability.md`](docs/operations/observability.md) |
 | `pnpm test:observability-contract`                                | Static observability-contract checks (metric references, runbook links/anchors/panel citations, private-path ratchet, image-pin consistency) — no Docker needed                                                                                      |
 | `pnpm test:observability-contract:live`                           | Live observability-contract checks — boots the monitoring harness above and Grafana's old-volume migration smoke, then tears both down; needs Docker                                                                                                 |
@@ -49,9 +57,15 @@ coverage in CI; this focused command remains available locally. See the
 Migration image dependencies use a minimal workspace manifest and the root lock.
 Follow [migration image maintenance](docs/operations/migrator-image.md#installation-and-maintenance)
 and run `node scripts/migrator-contract.mjs` before image checks. Keep the Prisma
-CLI/client/adapter family coherent; the image uses its own filtered preparation.
+CLI/client/adapter family coherent. For pnpm updates, refresh both archive hashes
+and check [isolated preparation](docs/operations/migrator-image.md#verify-isolated-preparation)
+on AMD64 and ARM64.
 
 Single app: `pnpm --filter api dev`, `pnpm --filter web test`, etc.
+
+In a product, check the [UI design choice](docs/frontend/ui-design.md).
+For a new or substantially changed screen, apply the
+[UI/UX checklist](docs/frontend/ux-checklist.md) before development and preview.
 
 For a portal review on Mac and phone, follow the
 [owner preview procedure](docs/contributing/team-workflow.md#prepare-the-owner-preview)
@@ -78,7 +92,8 @@ parse a changed file, without blocking the commit; inspect the diff directly
 in that case. The reporter can also be rerun with
 `node scripts/code-size-report.mjs` while the change is staged.
 
-`pnpm init:product` initializes a downstream fork's identity, brand assets and theme.
+Before the first `pnpm init:product`, [choose who can sign up, create organizations and invite staff](docs/product-admin/adoption.md#choose-a-recipe).
+The wizard saves identity, brand assets and theme. [Set up and check team access](docs/product-admin/adoption.md#set-up-and-verify-team-access) separately.
 [Add a site language](docs/frontend/i18n-and-errors.md#recipe-add-a-third-locale) before selecting it in the wizard.
 For a new product, follow the [fork update guide](docs/operations/updating-a-fork.md) to select and verify the latest supported release before running the command.
 See [`docs/frontend/brand-theme-and-tokens.md` → Configure a new product](docs/frontend/brand-theme-and-tokens.md#configure-a-new-product).
@@ -156,6 +171,14 @@ Pure schema/lib contract tests for `packages/shared` live beside their source
 | `pnpm audit:web path-standard`                | Audit a new isolated production stand; [setup, HTML reports and limits](docs/frontend/testing.md#lighthouse-audits)                                                |
 | `pnpm --filter web test:e2e`                  | Playwright mocked + server-mocked E2E lanes (auto-starts `next dev`)                                                                                               |
 | `pnpm --filter web test:e2e:real-stack`       | Playwright real-stack E2E lane — managed isolated startup and cleanup; see [local stands](docs/operations/local-stands.md)                                         |
+
+When changing a screen or connecting data, check
+[loading skeletons](docs/frontend/architecture-and-conventions.md#loading-skeletons)
+and [the catalogue example](docs/frontend/shared-ui-and-shadcn.md#try-the-catalogue).
+
+For file selection, camera access and upload examples, see [Choose files and take photos](docs/frontend/photo-attachments.md).
+
+For inherited browser scenarios, see [Write a browser test for the product settings](docs/frontend/testing.md#write-a-browser-test-for-the-product-settings).
 
 On a clean checkout, build the shared package before running Storybook's browser
 test runner directly: `pnpm --filter @amcore/shared build`. The CI `storybook`
@@ -321,14 +344,13 @@ and [CI gate map](docs/operations/ci-security.md#current-gates).
    behavior, required action/order, checks and rollback limits. Review extension-fixture
    adaptations for contract impact. Never rewrite already shared/applied migrations.
    Skip internal refactors, tests, and typo-only documentation changes.
-6. **Next.js-specific changes** (see the trigger list in root `AGENTS.md` →
-   _Next.js reference_ bullet): list the installed Next.js docs pages checked
-   in the PR description or handoff, or say explicitly why none applied. This
-   is a review expectation, not a CI check — reviewers should expect to see
-   this list for a Next.js-specific PR, not find it enforced automatically.
-   For Turborepo configuration, tasks or CLI changes, likewise list the relevant
-   bundled docs pages checked from the installed `turbo` package (see root
-   `AGENTS.md` → _Turborepo reference_).
+6. Before changing `apps/web/next.config.ts`, `apps/web/src/app/**`, `apps/web/src/proxy.ts`,
+   routing, caching, App Router APIs, Server/Client Component boundaries or the Next.js version,
+   read the relevant installed pages in `apps/web/node_modules/next/dist/docs/`.
+   Before changing Turborepo configuration, tasks or CLI usage, locate the installed
+   `turbo` package and read its `docs/README.md` followed by the applicable pages.
+   List pages checked in the PR or handoff, or explain why none apply. Reviewers
+   check this manually.
 7. **CSP-affecting changes** (a new third-party script/style origin, a
    `shared/ui` addition using `ScrollArea`/`Tabs.Indicator`/`Slider.Thumb`/
    `Select` with `alignItemWithTrigger`, or anything touching
@@ -388,5 +410,9 @@ The API uses Fastify. Follow [HTTP runtime](docs/backend/http-runtime.md) when
 adding plugins, cookies, uploads, raw responses or middleware. Run affected HTTP
 contract fixtures and API typecheck; full API E2E and generated consumer checks
 remain required CI.
+
+When changing a protected page, preserve its access check and use the existing
+[session recovery](docs/frontend/api-consumption.md#recover-a-rate-limited-session-read)
+for a known rate-limit refusal.
 
 Web server requests must use the [enforced transport boundary](docs/frontend/api-consumption.md#server-request-boundary). Preserve original request headers and exact adapter exceptions.

@@ -21,9 +21,7 @@ conventions, see [`docs/backend/architecture-and-conventions.md`](../backend/arc
 - **Framework-level Next.js APIs and behavior** (routing, caching, App Router
   conventions, config options) live in the version-matched docs bundled with
   the installed package at `apps/web/node_modules/next/dist/docs/`, not in
-  this guide or in a model's training data. See the root `AGENTS.md` →
-  _Next.js reference_ bullet for exactly when this applies and what's expected
-  in a PR.
+  this guide or in a model's training data. See [when to read and report installed pages](../../CONTRIBUTING.md#before-submitting-a-pr).
 
 ## Layers: Next App Router vs FSD
 
@@ -277,6 +275,10 @@ of the journey.
 
 ## Loading skeletons
 
+When creating a screen, changing its structure or connecting real data, trace
+every wait from the route to nested lists. Find each Suspense fallback, lazy
+import and request state. Update their skeletons in the same change.
+
 A loading state preserves the page's stable context. Do not replace persistent
 chrome such as an application shell, sidebar, header, breadcrumbs, or the
 current user context merely because page data is loading. Put the Suspense
@@ -289,6 +291,22 @@ containers, column or card layout, spacing, and responsive behavior. In
 particular, a narrow-screen table skeleton must use the same horizontal-scroll
 or reflow strategy as the real table. Reuse the same layout primitives where
 practical, and visually verify both a narrow and desktop viewport.
+
+1. Compare the first load, opening a nested list, searching and changing a
+   filter with the ready view. Keep the input and focus in place. Replace
+   changing rows when a new result is pending. A background refresh of the
+   same resource can keep valid data visible with a progress indication.
+2. On a cold page, hold the component's JavaScript request. The shell must
+   already include the fallback. Separately let the code load and hold the
+   data response. For a service worker mock, delay its handler. If there is
+   no separate chunk or request, record which wait applies.
+3. At phone and desktop widths, compare positions before and after each
+   response, especially the first row, headers, actions and scroll area.
+   Confirm that the page does not jump or overflow. Check focus, one
+   localized status outside hidden or busy content, and removal of
+   `aria-busy` when done. Hide decorative rows with `aria-hidden`.
+   Use `inert` on decorative scroll containers so Tab skips them during loading.
+   Use [the catalogue example](./shared-ui-and-shadcn.md#try-the-catalogue).
 
 Use route-level `loading.tsx` only when replacing the entire route segment is
 intentional and safe. If the route has an admission, authorization, or other
@@ -478,8 +496,7 @@ result and navigation policy; shared primitives remain Console-independent.
 `docs/frontend/` documents **consumption patterns** — how the frontend calls
 the backend, maps errors, and structures query keys. It never re-documents
 endpoint shapes; those live in the Swagger/OpenAPI document at `/docs`
-(`apps/api/src/swagger.config.ts`), per `AGENTS.md`'s "OpenAPI is public
-documentation" rule. When in doubt about a request/response shape, the
+(`apps/api/src/swagger.config.ts`), see the [OpenAPI inventory](../backend/architecture-and-conventions.md#tests). When in doubt about a request/response shape, the
 answer is `/docs` or the shared Zod schema in `packages/shared`, not this
 guide.
 
@@ -495,14 +512,14 @@ The BFF keeps backend tokens server-side. See
 The main Route Handler shapes live under
 `apps/web/src/app/api/`:
 
-- **Session-minting handlers** for auth-specific concerns that need the raw
+- **Dedicated session handlers** for auth-specific actions that need the raw
   backend `refresh_token` server-side
   (`/api/auth/{login,register,logout}`, the OAuth init/callback/exchange
   routes) — see `shared/api/bff/credential-auth-handler.ts`. OAuth briefly
   relays a temporary HttpOnly callback nonce. The localized callback is
   a public document; its native form posts to the literal site/admin completion
-  Route Handler. That admitted POST consumes/deletes the temporary cookie;
-  see [OAuth](../auth/oauth.md). Dedicated session list/revoke handlers attach
+  Route Handler. Follow the [OAuth completion rules](../auth/oauth.md#how-oauth-login-works)
+  for exchange, cleanup and temporary failures. Session list/revoke handlers attach
   the stored refresh cookie server-side as well.
 - **Public action handlers** for the four email-link auth flows
   (`/api/auth/{forgot-password,reset-password,verify-email,resend-verification}`)

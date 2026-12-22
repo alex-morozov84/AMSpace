@@ -13,11 +13,11 @@ import { prepareOrganization, preparePortalOwner } from '../support/organization
 import { preparePasswordAccount } from '../support/password-account'
 
 import { directApi } from './credential-containment.helpers'
-import { signInPreparedBrowserAccount } from './helpers'
 import {
   ensureAdministrationSession,
   probeRefusalEvidence,
   productAdministrationOrigin,
+  signInPreparedBrowserAccount,
   TEST_PASSWORD,
   uniqueEmail,
 } from './helpers'
@@ -199,7 +199,7 @@ test('adoption denies foreign documents and API without exposing data', async ({
     page.getByRole('link', { name: messages.productAdmin.visitSite, exact: true })
   ).toBeVisible()
   await expect(page.getByText('Foreign tenant', { exact: true })).toHaveCount(0)
-  await expect(page.getByText(outsider.user.email, { exact: true })).toHaveCount(0)
+  await expect(page.getByText(outsiderEmail, { exact: true })).toHaveCount(0)
   foreignDocument!.unavailableVisible = true
   foreignDocument!.foreignNameVisible = false
   const bootstrap = await context.request.get('/api/product-access/bootstrap')
@@ -275,7 +275,8 @@ test('adoption assigns a custom role and records the actual actor', async ({ pag
   const savedRoles = page.waitForResponse(
     (response) =>
       response.request().method() === 'PATCH' &&
-      response.url().endsWith(`/members/${colleague.user.id}/roles`)
+      new URL(response.url()).pathname.endsWith(`/members/${colleague.user.id}/roles`),
+    { timeout: 15_000 }
   )
   await roleDialog.getByRole('button', { name: members.save, exact: true }).click()
   expect((await savedRoles).status()).toBe(200)

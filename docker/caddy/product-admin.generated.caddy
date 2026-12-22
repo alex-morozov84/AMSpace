@@ -36,7 +36,7 @@
     }
     @trailing path_regexp adminTrailing ^(.+[^/])/$
     redir @trailing {re.adminTrailing.1}?{query} 308
-    @pages path_regexp adminPage ^/(en|ru)((?:/auth/linked|/forgot-password|/invite/accept|/invite/bootstrap/[^/]+|/invite/flow/[^/]+|/invite/unusable|/login|/mfa|/resend-verification|/reset-password|/sign-in-again|/verify-email|/account/security|/organizations/[^/]+/invites|/organizations/[^/]+/members|/organizations/[^/]+|/organizations/[^/]+/roles/[^/]+|/organizations/[^/]+/roles|/organizations||/settings/api-keys|/settings/sessions|/auth/callback))$
+    @pages path_regexp adminPage ^/(en|ru)((?:/auth/linked|/forgot-password|/invite/accept|/invite/bootstrap/[^/]+|/invite/flow/[^/]+|/invite/unusable|/login|/mfa|/passkey-password|/passkey-recovery|/resend-verification|/reset-password|/sign-in-again|/verify-email|/account/security|/organizations/[^/]+/invites|/organizations/[^/]+/members|/organizations/[^/]+|/organizations/[^/]+/roles/[^/]+|/organizations/[^/]+/roles|/organizations||/settings/api-keys|/settings/sessions|/auth/callback))$
     handle @pages {
       rewrite * /{re.adminPage.1}/admin{re.adminPage.2}
       reverse_proxy web:3000 {

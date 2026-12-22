@@ -7,9 +7,14 @@ import { type BrowserReturnProof, SystemRole } from '@amcore/shared'
 
 import { PrismaService } from '../../../prisma/index.js'
 import { lockInvitationAuthAttempt } from '../../invitations/invitation-auth-handoff.js'
+import type { VerifiedPasskeyLogin } from '../passkeys/passkey-login-proof.js'
 
 import type { BrowserRequestBinding } from './browser-binding.js'
-import { lockBrowserLoginBinding, reserveBrowserLogin } from './browser-login-reservation.js'
+import {
+  hasLiveBrowserLogin,
+  lockBrowserLoginBinding,
+  reserveBrowserLogin,
+} from './browser-login-reservation.js'
 import { linkReturnReservation } from './browser-return-transition.js'
 import { chargeFlowStart } from './mfa-account-budgets.js'
 import { accountRequiresMfa } from './mfa-account-policy.js'
@@ -109,17 +114,63 @@ export class MfaLoginStartService {
     return this.start(identity, source, frame, operationId, 'oauth', verified, invited)
   }
 
+  async passkey(
+    verified: VerifiedPasskeyLogin,
+    source: string,
+    frame: Extract<LoginFrame, { kind: 'browser' }>,
+    operationId: string
+  ): Promise<LoginStart> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: verified.userId },
+      select: {
+        id: true,
+        emailCanonical: true,
+        systemRole: true,
+        mfaAccount: true,
+        mfaFactor: { select: { version: true } },
+      },
+    })
+    if (!user) return { kind: 'invalid_credentials' }
+    const securityVersion = user.mfaAccount?.securityVersion ?? 0
+    return this.start(
+      {
+        userId: user.id,
+        verifiedAt: verified.verifiedAt,
+        securityVersion,
+        protectedAccount: accountRequiresMfa({
+          systemRole: user.systemRole,
+          required: user.mfaAccount?.required ?? false,
+          emergencyRequired: user.mfaAccount?.emergencyRequired ?? false,
+          factorVersion: user.mfaFactor?.version ?? null,
+        }),
+        matches: (current, version) =>
+          current.id === user.id &&
+          current.emailCanonical === user.emailCanonical &&
+          current.systemRole === user.systemRole &&
+          version === securityVersion,
+      },
+      source,
+      frame,
+      operationId,
+      'passkey',
+      undefined,
+      undefined,
+      verified
+    )
+  }
+
   private async start(
     identity: LoginIdentity,
     source: string,
     frame: LoginFrame,
     operationId: string,
-    method: 'password' | 'oauth',
+    method: 'password' | 'oauth' | 'passkey',
     oauth?: OAuthIdentitySnapshot,
-    invited?: InvitationLoginScope | StoredInvitationIntent
+    invited?: InvitationLoginScope | StoredInvitationIntent,
+    passkey?: VerifiedPasskeyLogin
   ): Promise<LoginStart> {
     z.string().uuid().parse(operationId)
-    const identityWindow = method === 'oauth' ? 300_000 : 600_000
+    const identityWindow = method === 'password' ? 600_000 : 300_000
     // Ordinary password admission retains its existing limits; MFA-source debt covers human MFA starts.
     if (identity.protectedAccount) await this.sourceLimiter.consume('start', source)
     const credential = mfaCredential()
@@ -136,6 +187,7 @@ export class MfaLoginStartService {
             ? await lockBrowserLoginBinding(tx, browser, identity.userId)
             : null
           if (browser && !locked) return { kind: 'restart_required' }
+          if (locked && (await hasLiveBrowserLogin(tx, locked))) return { kind: 'restart_required' }
           if (!browser) await lockMfaAccounts(tx, [identity.userId])
           const users = await tx.$queryRaw<
             { id: string }[]
@@ -190,6 +242,7 @@ export class MfaLoginStartService {
           }
           const setupRequired =
             protectedAccount && (!stored?.setupComplete || !factor || !!stored?.emergencyRequired)
+          if (passkey) await passkey.commit(tx)
           const purpose = setupRequired ? 'initial_setup' : 'login'
           const expiresAt = new Date(
             Math.min(
@@ -229,10 +282,16 @@ export class MfaLoginStartService {
               browserContextId: context?.id ?? null,
               publicationGeneration: context?.generation ?? null,
               expiresAt,
-              primaryAt: method === 'password' ? identity.verifiedAt : null,
+              primaryAt:
+                method === 'password' || (passkey && !setupRequired) ? identity.verifiedAt : null,
               data: {
+                ...(context &&
+                  !invitation &&
+                  !returnEntry &&
+                  !stored?.emergencyRequired && { standaloneSignIn: true }),
                 ...(returnEntry ? { returnEntry } : {}),
                 ...(invitation ? { invitation } : {}),
+                ...(passkey && { passkeyLogin: { ...passkey.proof } }),
                 ...(oauth && {
                   identity: {
                     method: 'oauth',
@@ -250,7 +309,14 @@ export class MfaLoginStartService {
                           verifiedAt: identity.verifiedAt.toISOString(),
                           origin: { kind: 'flow', flowId },
                         }
-                      : null,
+                      : passkey && !setupRequired
+                        ? {
+                            method: 'passkey',
+                            eventId: randomUUID(),
+                            verifiedAt: identity.verifiedAt.toISOString(),
+                            origin: { kind: 'flow', flowId },
+                          }
+                        : null,
                   secondFactor: null,
                 },
               },
@@ -283,7 +349,8 @@ export class MfaLoginStartService {
             flowId,
             expiresAt,
             setupRequired,
-            passwordRequired: method === 'oauth' && protectedAccount,
+            passwordRequired:
+              protectedAccount && (method === 'oauth' || (!!passkey && setupRequired)),
             userId: identity.userId,
             remainingCodes: await tx.mfaRecoveryCode.count({
               where: {

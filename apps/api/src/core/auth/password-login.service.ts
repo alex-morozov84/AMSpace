@@ -22,6 +22,7 @@ import type {
   OAuthIdentitySnapshot,
 } from './mfa/mfa-login-start.service.js'
 import { MfaLoginStartService } from './mfa/mfa-login-start.service.js'
+import type { VerifiedPasskeyLogin } from './passkeys/passkey-login-proof.js'
 import { TokenService } from './token.service.js'
 
 export type PasswordLoginResult =
@@ -57,6 +58,16 @@ export class PasswordLoginService {
       metadata.invited
     )
     return this.finishStart(start, metadata)
+  }
+
+  async beginPasskey(
+    verified: VerifiedPasskeyLogin,
+    metadata: LoginMetadata & { frame: Extract<LoginFrame, { kind: 'browser' }> }
+  ): Promise<PasswordLoginResult> {
+    return this.finishStart(
+      await this.starts.passkey(verified, metadata.source, metadata.frame, randomUUID()),
+      metadata
+    )
   }
 
   async beginOAuth(
@@ -128,6 +139,7 @@ export class PasswordLoginService {
             operationId,
             receipt: issued.receipt,
             ...(issued.sidExpiresAt ? { sidExpiresAt: issued.sidExpiresAt } : {}),
+            ...(issued.idleExpiresAt ? { idleExpiresAt: issued.idleExpiresAt } : {}),
             familyId: issued.publication.familyId,
             securityVersion: issued.publication.securityVersion,
             browser: browser
