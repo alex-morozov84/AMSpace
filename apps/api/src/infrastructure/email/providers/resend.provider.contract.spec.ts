@@ -77,16 +77,16 @@ describe('ResendEmailProvider against the real Resend SDK', () => {
     global.fetch = jest.fn(
       (_url: string | URL | Request, init?: RequestInit) =>
         new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener('abort', () =>
-            reject(Object.assign(new Error('SENTINEL-abort-text'), { name: 'AbortError' }))
-          )
+          const signal = init?.signal
+          signal?.throwIfAborted()
+          signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
         })
     ) as unknown as typeof fetch
     jest.spyOn(console, 'error').mockImplementation(() => undefined)
     const controller = new AbortController()
 
     const pending = send({ signal: controller.signal })
-    controller.abort()
+    controller.abort(new DOMException('SENTINEL-abort-text', 'AbortError'))
     const result = await pending
 
     expect(result).toMatchObject({ success: false, retryable: true })
