@@ -13,6 +13,7 @@ separate product from the starter.
 - **Upstream sync policy:** Review AMCore releases before updating.
 - **Workflow mode:** `strict` — see "Workflow Modes" below.
 - **Team process:** amcore
+- **UI design:** impeccable
 - **Public workflow:** See `AGENTS.md` and `CONTRIBUTING.md`.
 - **Current maintainer status:** In confirmed AMCore maintainer context, if `ai/` exists, read `ai/STATUS.md`.
 - **theme_persistence:** local-storage
