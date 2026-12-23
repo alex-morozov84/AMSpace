@@ -54,6 +54,7 @@ export const managedAccountSchema = financeAccountSchema
     accountType: z.enum(accountTypes),
     favorite: z.boolean().optional(),
     includeInTotal: z.boolean().optional(),
+    freeMoneyOverride: z.boolean().nullable().optional(),
     allowExpense: z.boolean(),
     allowIncome: z.boolean(),
     details: properties,
@@ -84,3 +85,11 @@ export const accountChangeSchema = z.strictObject({
 export type ManagedAccount = z.infer<typeof managedAccountSchema>
 export type AccountDirectory = z.infer<typeof accountDirectorySchema>
 export type AccountChange = z.infer<typeof accountChangeSchema>
+
+export function includesFreeMoney(account: ManagedAccount) {
+  return (
+    account.includeInTotal !== false &&
+    (account.freeMoneyOverride ??
+      !['deposit', 'investment', 'credit'].includes(account.accountType))
+  )
+}

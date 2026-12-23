@@ -13,6 +13,10 @@ import { FinanceCatalogService } from './finance-catalog.service.js'
 import { FinanceCatalogManagementController } from './finance-catalog-management.controller.js'
 import { FinanceCatalogManagementService } from './finance-catalog-management.service.js'
 import { FinanceComparisonService } from './finance-comparison.service.js'
+import { FinanceDeductionLinksController } from './finance-deduction-links.controller.js'
+import { FinanceDeductionLinksService } from './finance-deduction-links.service.js'
+import { FinanceIncomeReportController } from './finance-income-report.controller.js'
+import { FinanceIncomeReportService } from './finance-income-report.service.js'
 import { FinanceOperationsController } from './finance-operations.controller.js'
 import { FinanceOperationsService } from './finance-operations.service.js'
 import { FinanceReportsService } from './finance-reports.service.js'
@@ -26,6 +30,8 @@ import { FinanceTripsService } from './finance-trips.service.js'
   imports: [PrismaModule, OrganizationsModule, StorageModule],
   controllers: [
     FinanceOperationsController,
+    FinanceIncomeReportController,
+    FinanceDeductionLinksController,
     FinanceBalancesController,
     FinanceTripsController,
     FinanceTagsController,
@@ -44,6 +50,8 @@ import { FinanceTripsService } from './finance-trips.service.js'
     FinanceCatalogService,
     FinanceCatalogManagementService,
     FinanceReportsService,
+    FinanceIncomeReportService,
+    FinanceDeductionLinksService,
   ],
 })
 export class FinanceModule {}

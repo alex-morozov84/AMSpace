@@ -101,6 +101,7 @@ export function MonthlyReport({
               className={monthSlot}
               aria-pressed={month.key === current}
               aria-label={[
+                label(month.key),
                 monthHeading.format(new Date(month.key + '-01T00:00Z')),
                 ...visibleSeries.map(
                   ({ kind, label }) => label + ' ' + exactMoney(month[kind], locale)

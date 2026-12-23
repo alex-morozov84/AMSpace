@@ -15,14 +15,19 @@ import { usePrivateAttachmentUrl } from './use-private-attachment-url'
 export function JournalFiles({
   row,
   attachmentOwner,
+  showLabels = false,
 }: {
   row: Operation
   attachmentOwner?: QueryOwner
+  showLabels?: boolean
 }) {
   const t = useTranslations('financePreview')
   const links = row.receiptLinks ?? []
   const stored = attachmentOwner ? (row.storedFiles ?? []) : []
   const totalFiles = row.files.length + stored.length
+  const buttonClass = showLabels
+    ? 'h-auto min-h-11 max-w-full py-2 text-start whitespace-normal'
+    : 'max-md:min-h-11 max-md:min-w-11'
   if (!totalFiles && !links.length) return '-'
 
   return (
@@ -30,6 +35,7 @@ export function JournalFiles({
       <div className="flex flex-wrap gap-1">
         {row.files.map((file, index) => {
           const Icon = file.type?.startsWith('image/') ? FileImageIcon : FileTextIcon
+          const label = t('previewFile', { name: file.name })
           return (
             <Button
               key={file.url}
@@ -37,19 +43,21 @@ export function JournalFiles({
               role="link"
               variant="outline"
               size="sm"
-              className="max-md:min-h-11 max-md:min-w-11"
+              className={buttonClass}
               render={<a href={file.url} target="_blank" rel="noreferrer" />}
-              aria-label={t('previewFile', { name: file.name })}
+              aria-label={label}
               title={file.name}
             >
               <Icon aria-hidden="true" />
-              {totalFiles > 1 && <span aria-hidden="true">{index + 1}</span>}
+              {showLabels && <span className="min-w-0 wrap-anywhere">{label}</span>}
+              {!showLabels && totalFiles > 1 && <span aria-hidden="true">{index + 1}</span>}
             </Button>
           )
         })}
         {attachmentOwner &&
           stored.map((file, index) => {
             const Icon = file.contentType.startsWith('image/') ? FileImageIcon : FileTextIcon
+            const label = t('previewFile', { name: file.name })
             return (
               <Tooltip key={file.id}>
                 <StoredAttachmentViewer
@@ -63,12 +71,13 @@ export function JournalFiles({
                         <Button
                           type="button"
                           size="sm"
-                          className="max-md:min-h-11 max-md:min-w-11"
+                          className={buttonClass}
                           variant="outline"
-                          aria-label={t('previewFile', { name: file.name })}
+                          aria-label={label}
                         >
                           <Icon aria-hidden="true" />
-                          {totalFiles > 1 && (
+                          {showLabels && <span className="min-w-0 wrap-anywhere">{label}</span>}
+                          {!showLabels && totalFiles > 1 && (
                             <span aria-hidden="true">{row.files.length + index + 1}</span>
                           )}
                         </Button>
@@ -97,7 +106,7 @@ export function JournalFiles({
                     role="link"
                     variant="outline"
                     size="sm"
-                    className="max-md:min-h-11 max-md:min-w-11"
+                    className={buttonClass}
                     render={
                       <a
                         href={url}
@@ -109,7 +118,8 @@ export function JournalFiles({
                     aria-label={label}
                   >
                     <LinkIcon aria-hidden="true" />
-                    {links.length > 1 && <span aria-hidden="true">{index + 1}</span>}
+                    {showLabels && <span className="min-w-0 wrap-anywhere">{label}</span>}
+                    {!showLabels && links.length > 1 && <span aria-hidden="true">{index + 1}</span>}
                   </Button>
                 }
               />

@@ -90,7 +90,7 @@ function toInput(row: Operation): FinanceOperationInput {
   }
 }
 
-function operationSearch(filters?: FinanceOperationFilters) {
+export function operationSearch(filters?: FinanceOperationFilters) {
   const search = new URLSearchParams()
   for (const [name, value] of Object.entries(filters ?? {})) {
     if (typeof value === 'string') search.set(name, value)

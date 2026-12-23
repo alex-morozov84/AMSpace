@@ -1,4 +1,8 @@
-import { financeProfiles, financeSamplesProfile } from './amspace-profiles.mjs'
+import {
+  financeProfiles,
+  financeReportProfiles,
+  financeSamplesProfile,
+} from './amspace-profiles.mjs'
 import { consumeSetupMail } from './setup-mail-consume.mjs'
 import { save } from './state.mjs'
 
@@ -49,6 +53,7 @@ export async function prepareFinanceParticipants({
 }) {
   if (m.purpose !== 'preview' || !financeProfiles.includes(m.fixtureProfile))
     throw new Error('Finance participants require their own managed preview')
+  const reportDataset = financeReportProfiles.indexOf(m.fixtureProfile) + 1
   const route = m.origins.product + m.localePrefix + '/apps/finance'
   for (const participant of participants) {
     const { email, allowed } = participant
@@ -61,6 +66,7 @@ export async function prepareFinanceParticipants({
       else await invite({ m, owner, guest, copy, extractLink, password, participant })
       const samples =
         allowed && m.fixtureProfile === financeSamplesProfile && !m.financeSamplesReady
+      const report = allowed && reportDataset > 0
       const [response, journal] = await Promise.all([
         guest.goto(route),
         samples &&
@@ -73,7 +79,7 @@ export async function prepareFinanceParticipants({
       ])
       if (response?.status() !== (allowed ? 200 : 404))
         throw new Error('Unexpected finance route access')
-      if (allowed)
+      if (allowed && !report)
         await guest.getByRole('heading', { name: copy.financePreview.title, exact: true }).waitFor()
       m.financeParticipants = [...new Set([...(m.financeParticipants ?? []), email])]
       if (samples) m.financeSamplesAt ??= new Date().toISOString()
@@ -83,6 +89,19 @@ export async function prepareFinanceParticipants({
         await prepareFinanceSamples(guest, journal, m.origins.product, m.financeSamplesAt)
         m.financeSamplesReady = true
         await save(m)
+      }
+      if (report) {
+        const { financePreviewApi } = await import('./amspace-finance-api.mjs')
+        const { seedFinanceReport } = await import('./amspace-finance-report-samples.mjs')
+        const api = await financePreviewApi(guest, undefined, m.origins.product)
+        if (!m.financeReportReady) {
+          await seedFinanceReport(api, reportDataset)
+          m.financeReportReady = true
+          await save(m)
+        }
+        const { checkFinanceReportData } = await import('./amspace-finance-report-check.mjs')
+        await checkFinanceReportData(api, reportDataset)
+        console.log('Finance report sample ' + reportDataset + ': API and private receipt verified')
       }
     } finally {
       await context.close()

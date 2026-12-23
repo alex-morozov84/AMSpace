@@ -84,7 +84,11 @@ export class FinanceCatalogController {
   @Header('Cache-Control', 'private, no-store')
   @ApiOperation({ summary: 'Rename or merge a personal catalog entry and update journal history' })
   @ApiResponse({ status: 404, description: 'Catalog entry not found' })
-  @ApiResponse({ status: 409, description: 'Preview no longer matches journal or catalog' })
+  @ApiResponse({
+    status: 409,
+    description:
+      'Preview no longer matches journal or catalog, or a deduction link blocks the merge',
+  })
   @SchemaResponse({ type: RenameImpactDto, status: 200 })
   rename(
     @CurrentUser('sub') ownerId: string,
