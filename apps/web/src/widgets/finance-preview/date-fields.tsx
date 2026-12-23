@@ -5,6 +5,7 @@ import { coerceSupportedLocale } from '@amcore/shared'
 import { CalendarDays } from 'lucide-react'
 
 import { calendarLocales } from '@/shared/lib/calendar-locales'
+import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/button'
 import { Calendar } from '@/shared/ui/calendar'
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover'
@@ -21,6 +22,7 @@ function CalendarField({
   setOpen,
   children,
   compact,
+  triggerClassName,
 }: {
   label: string
   text: string
@@ -28,6 +30,7 @@ function CalendarField({
   setOpen: (open: boolean) => void
   children: ReactNode
   compact?: boolean
+  triggerClassName?: string
 }) {
   const id = useId()
   return (
@@ -41,11 +44,12 @@ function CalendarField({
             <Button
               type="button"
               variant="outline"
-              className={
+              className={cn(
                 compact
                   ? 'h-11 w-full justify-between gap-2 sm:h-9'
-                  : 'h-9 w-full justify-between gap-2'
-              }
+                  : 'h-9 w-full justify-between gap-2',
+                triggerClassName
+              )}
             />
           }
           aria-labelledby={id + ' ' + id + '-value'}
@@ -106,8 +110,10 @@ export function RangeField({
   value,
   apply,
   compact,
+  triggerClassName,
 }: {
   compact?: boolean
+  triggerClassName?: string
   value?: DateInterval
   apply: (interval: DateInterval) => void
 }) {
@@ -130,6 +136,7 @@ export function RangeField({
       <CalendarField
         label={t('range')}
         compact={compact}
+        triggerClassName={triggerClassName}
         text={text}
         open={open}
         setOpen={(next) => {

@@ -1742,6 +1742,27 @@ describe('OpenAPI success surface (e2e)', () => {
     expect(
       document.paths['/finance/operations/income-report/operations']?.get?.parameters
     ).toContainEqual(expect.objectContaining({ name: 'month', required: true, in: 'query' }))
+    const details = document.paths['/finance/operations/income-report/operations']?.get
+    for (const operation of [report?.get, details]) {
+      expect(operation?.description).toContain('Use excludedCategoryIds only with groupIds.')
+      for (const name of ['groupIds', 'categoryIds', 'excludedCategoryIds']) {
+        expect(operation?.parameters).toContainEqual(
+          expect.objectContaining({
+            name,
+            required: false,
+            in: 'query',
+            schema: expect.objectContaining({ maxLength: 4095 }),
+          })
+        )
+      }
+    }
+    expect(report?.get?.description).toContain('allocationByGroup')
+    expect(document.paths['/finance/catalog/entries']?.get?.parameters).toContainEqual(
+      expect.objectContaining({
+        name: 'archived',
+        schema: expect.objectContaining({ enum: ['true', 'all'] }),
+      })
+    )
     expect(
       document.paths['/finance/catalog/deduction-links']?.put?.responses?.['409']
     ).toBeDefined()

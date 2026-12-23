@@ -13,16 +13,18 @@ import type { Prisma } from '../../generated/prisma/client.js'
 import { calculateFinanceIncome } from './finance-income-calculation.js'
 import { financeIncomePeriod } from './finance-income-period.js'
 import {
+  financeCashTotals,
   financeIncomeDeductions,
   financeIncomeMonths,
   financeIncomeOperationPage,
 } from './finance-income-report-queries.js'
+import { calculateSelectedIncome, type IncomeProject } from './finance-income-selection.js'
 import { FinanceSessionService } from './finance-session.service.js'
 
 async function readGroup(
   db: Prisma.TransactionClient,
   ownerId: string,
-  scope: FinanceIncomeReportQuery
+  scope: FinanceIncomeReportQuery & { groupId: string }
 ): Promise<{
   id: string
   name: string
@@ -46,6 +48,43 @@ async function readGroup(
   return group
 }
 
+async function readSelectionCatalog(
+  db: Prisma.TransactionClient,
+  ownerId: string,
+  scope: FinanceIncomeReportQuery
+): Promise<IncomeProject[]> {
+  const projects = scope.categoryIds?.toLowerCase().split(',') ?? []
+  const groups = scope.excludedCategoryIds ? (scope.groupIds?.toLowerCase().split(',') ?? []) : []
+  if (!projects.length && !groups.length) return []
+  return db.financeCatalogChoice.findMany({
+    where: {
+      ownerId,
+      group: 'income',
+      categoryKey: '',
+      OR: [{ id: { in: projects } }, { groupId: { in: groups } }],
+    },
+    select: { id: true, groupId: true, categoryGroup: { select: { name: true } } },
+  })
+}
+
+async function explainCashFlow(
+  db: Prisma.TransactionClient,
+  ownerId: string,
+  period: FinanceIncomeReportQuery & { futureMonth?: string },
+  totals: FinanceIncomeReport['totals']
+): Promise<FinanceIncomeReport['cashFlowDifference']> {
+  if (period.groupId || period.groupIds || period.categoryIds) return
+  const cash = await financeCashTotals(db, ownerId, period)
+  return {
+    pendingIncomeMinor: cash.pendingIncome,
+    otherExpenseMinor: String(
+      BigInt(cash.expense) -
+        BigInt(totals.directDeductionMinor) -
+        BigInt(totals.groupDeductionMinor)
+    ),
+  }
+}
+
 @Injectable()
 export class FinanceIncomeReportService {
   constructor(private readonly session: FinanceSessionService) {}
@@ -55,16 +94,28 @@ export class FinanceIncomeReportService {
       ownerId,
       async (db) => {
         const { months, futureMonth } = financeIncomePeriod(scope)
-        const { choices, ...group } = await readGroup(db, ownerId, scope)
+        const selectedGroup = scope.groupId
+          ? await readGroup(db, ownerId, { ...scope, groupId: scope.groupId })
+          : undefined
+        const catalog = await readSelectionCatalog(db, ownerId, scope)
         const period = { ...scope, futureMonth }
         const income = months.length ? await financeIncomeMonths(db, ownerId, period) : []
         const deductions = months.length ? await financeIncomeDeductions(db, ownerId, period) : []
+        const calculated = selectedGroup
+          ? calculateFinanceIncome(months, income, deductions, scope.categoryId)
+          : calculateSelectedIncome(scope, months, income, deductions, catalog)
+        const cashFlowDifference = await explainCashFlow(db, ownerId, period, calculated.totals)
         return {
           scope,
-          group,
-          categories: choices.map(({ id, value, archived }) => ({ id, name: value, archived })),
+          group: selectedGroup ? { id: selectedGroup.id, name: selectedGroup.name } : null,
+          categories: (selectedGroup?.choices ?? []).map(({ id, value, archived }) => ({
+            id,
+            name: value,
+            archived,
+          })),
           currency: 'RUB',
-          ...calculateFinanceIncome(months, income, deductions, scope.categoryId),
+          ...calculated,
+          ...(cashFlowDifference && { cashFlowDifference }),
         }
       },
       'RepeatableRead'
@@ -79,7 +130,7 @@ export class FinanceIncomeReportService {
       ownerId,
       async (db) => {
         const { months } = financeIncomePeriod(query)
-        await readGroup(db, ownerId, query)
+        if (query.groupId) await readGroup(db, ownerId, { ...query, groupId: query.groupId })
         if (!months.includes(query.month)) return { items: [], next: null }
         return financeIncomeOperationPage(db, ownerId, query)
       },

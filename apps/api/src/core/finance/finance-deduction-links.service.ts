@@ -63,8 +63,17 @@ export class FinanceDeductionLinksService {
         await db.financeDeductionLink.findMany({
           where: { ownerId },
           orderBy: { expenseCategoryId: 'asc' },
+          include: {
+            incomeCategory: { select: { value: true, categoryGroup: { select: { name: true } } } },
+            incomeGroup: { select: { name: true } },
+          },
         })
-      ).map((row) => ({ expenseCategoryId: row.expenseCategoryId, target: targetOf(row) })),
+      ).map((row) => ({
+        expenseCategoryId: row.expenseCategoryId,
+        target: targetOf(row),
+        targetName: row.incomeCategory?.value ?? row.incomeGroup?.name,
+        targetGroupName: row.incomeCategory?.categoryGroup?.name,
+      })),
     }))
   }
 

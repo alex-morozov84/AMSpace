@@ -321,6 +321,18 @@ it('upgrades mixed history without rewriting it and restricts income groups to t
     await db.query(sql('20261213130000_finance_accounts'))
     await db.query(sql('20261213142000_finance_favorite_account'))
     await db.query(sql('20261213163000_finance_account_total'))
+    const beforeFreeMoney = await db.query(
+      'SELECT to_jsonb(a) AS row FROM finance.accounts a WHERE id = $1',
+      [accountId]
+    )
+    await db.query(sql('20261223120000_finance_free_money'))
+    const afterFreeMoney = await db.query(
+      'SELECT to_jsonb(a) AS row FROM finance.accounts a WHERE id = $1',
+      [accountId]
+    )
+    expect(afterFreeMoney.rows).toEqual([
+      { row: { ...beforeFreeMoney.rows[0].row, freeMoneyOverride: null } },
+    ])
     expect(await balances.list('a')).toEqual(history)
     const directory = await balances.directory('a')
     const legacy = directory.accounts[0]!

@@ -43,8 +43,8 @@ function report(path: string) {
   const scope = Object.fromEntries(new URLSearchParams(path.split('?')[1]))
   return {
     scope,
-    group: { id: scope.groupId, name: 'Group' },
-    categories: scope.groupId === group ? [{ id: category, name: 'South', archived: false }] : [],
+    group: null,
+    categories: [],
     currency: 'RUB',
     monthCount: 1,
     months: [{ month, grossMinor: '1300', count: 1 }],
@@ -62,17 +62,9 @@ function report(path: string) {
 }
 
 function respond(path: string) {
-  if (path.startsWith('/finance/catalog/groups?')) {
-    return {
-      items: [
-        { id: group, name: 'Group' },
-        { id: another, name: 'Another' },
-      ],
-    }
-  }
   if (path.startsWith(url + '/operations?'))
     return path.includes('beforeId=')
-      ? { items: [{ ...row, id: nextId }], next: null }
+      ? { items: [row, { ...row, id: nextId }], next: null }
       : { items: [row], next: cursor }
   return report(path)
 }
@@ -96,12 +88,17 @@ beforeEach(() => {
 
 it('preserves exact period and account scope across detail, retry and explicit date changes', async () => {
   const { result, client } = start()
-  await waitFor(() => expect(result.current.groups.isSuccess).toBe(true))
+  await waitFor(() => expect(result.current.summary.isSuccess).toBe(true))
   expect(result.current.isDefault).toBe(true)
-  act(() => result.current.selectGroup(group))
-  await waitFor(() => expect(result.current.report?.group.id).toBe(group))
-  act(() => result.current.selectCategory(category))
-  await waitFor(() => expect(result.current.report?.scope.categoryId).toBe(category))
+  act(() => result.current.setIncomeSelection({ [group]: { all: true, exceptions: [] } }))
+  await waitFor(() => expect(result.current.report?.scope.groupIds).toBe(group))
+  act(() =>
+    result.current.setIncomeSelection({
+      [group]: { all: false, exceptions: ['project:' + category] },
+    })
+  )
+  await waitFor(() => expect(result.current.report?.scope.categoryIds).toBe(category))
+  expect(result.current.isDefault).toBe(false)
   request.mockRejectedValueOnce(
     new ApiRequestError(503, {
       statusCode: 503,
@@ -116,16 +113,25 @@ it('preserves exact period and account scope across detail, retry and explicit d
   await waitFor(() => expect(result.current.operations.isError).toBe(true))
   expect(result.current.period).toEqual(exact)
   expect(result.current.month).toBe(month)
-  expect(result.current.categoryId).toBe(category)
+  expect(result.current.report?.scope.categoryIds).toBe(category)
   await act(async () => {
     await result.current.operations.refetch()
   })
   await waitFor(() => expect(result.current.rows.map(({ id }) => id)).toEqual([operation]))
   act(() => result.current.selectOperation(operation))
   expect(result.current.operation?.receiptLinks).toEqual(row.receiptLinks)
+  request.mockRejectedValueOnce(new Error('Second page unavailable'))
   await act(async () => {
-    await result.current.operations.fetchNextPage()
+    await result.current.operations.fetchNextPage({ cancelRefetch: false })
   })
+  await waitFor(() => expect(result.current.operations.isFetchNextPageError).toBe(true))
+  expect(result.current.rows.map(({ id }) => id)).toEqual([operation])
+  const firstCursorRequest = request.mock.lastCall?.[0]
+  await act(async () => {
+    await result.current.operations.fetchNextPage({ cancelRefetch: false })
+  })
+  expect(firstCursorRequest).toContain('beforeId=' + cursor.id)
+  expect(request.mock.lastCall?.[0]).toBe(firstCursorRequest)
   await waitFor(() => expect(result.current.rows.map(({ id }) => id)).toEqual([operation, nextId]))
   const calls = request.mock.calls.length
   await act(async () => {
@@ -142,8 +148,7 @@ it('preserves exact period and account scope across detail, retry and explicit d
     expect(result.current.report?.scope).toEqual({
       ...april,
       accountScope: 'reconciliation',
-      groupId: group,
-      categoryId: category,
+      categoryIds: category,
     })
   )
   act(() => result.current.setAccountScope('all'))
@@ -166,18 +171,22 @@ it('never carries a project, month or late response into another group or sessio
     return respond(path) as never
   })
   const { result, rerender } = start()
-  await waitFor(() => expect(result.current.groups.isSuccess).toBe(true))
-  act(() => result.current.selectGroup(group))
-  await waitFor(() => expect(result.current.report?.group.id).toBe(group))
-  act(() => result.current.selectCategory(category))
-  await waitFor(() => expect(result.current.report?.scope.categoryId).toBe(category))
+  await waitFor(() => expect(result.current.summary.isSuccess).toBe(true))
+  act(() => result.current.setIncomeSelection({ [group]: { all: true, exceptions: [] } }))
+  await waitFor(() => expect(result.current.report?.scope.groupIds).toBe(group))
+  act(() =>
+    result.current.setIncomeSelection({
+      [group]: { all: false, exceptions: ['project:' + category] },
+    })
+  )
+  await waitFor(() => expect(result.current.report?.scope.categoryIds).toBe(category))
   act(() => result.current.selectMonth(month))
   await waitFor(() => expect(pending).toHaveLength(1))
-  act(() => result.current.selectGroup(another))
+  act(() => result.current.setIncomeSelection({ [another]: { all: true, exceptions: [] } }))
   expect(pending[0]?.signal?.aborted).toBe(true)
-  expect(result.current.categoryId).toBeUndefined()
+  expect(result.current.incomeSelection).toEqual({ [another]: { all: true, exceptions: [] } })
   expect(result.current.month).toBeUndefined()
-  await waitFor(() => expect(result.current.report?.group.id).toBe(another))
+  await waitFor(() => expect(result.current.report?.scope.groupIds).toBe(another))
 
   act(() => result.current.selectMonth(month))
   await waitFor(() => expect(pending).toHaveLength(2))
@@ -186,12 +195,12 @@ it('never carries a project, month or late response into another group or sessio
   await act(async () => {
     for (const { resolve } of pending) resolve({ items: [row], next: null } as never)
   })
-  expect(result.current.groupId).toBeUndefined()
+  expect(result.current.incomeSelection).toEqual({})
   expect(result.current.report).toBeUndefined()
   expect(result.current.rows).toEqual([])
-  await waitFor(() => expect(result.current.groups.isSuccess).toBe(true))
-  act(() => result.current.selectGroup(another))
-  await waitFor(() => expect(result.current.report?.group.id).toBe(another))
+  await waitFor(() => expect(result.current.summary.isSuccess).toBe(true))
+  act(() => result.current.setIncomeSelection({ [another]: { all: true, exceptions: [] } }))
+  await waitFor(() => expect(result.current.report?.scope.groupIds).toBe(another))
   expect(request).toHaveBeenLastCalledWith(
     expect.stringContaining(another),
     expect.objectContaining({

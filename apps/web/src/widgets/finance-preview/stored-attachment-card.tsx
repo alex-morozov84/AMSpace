@@ -117,7 +117,7 @@ export function StoredAttachmentViewer({
   }, [files, initialFile])
   const firstIndex = photos.findIndex((item) => item.id === initialFile.id)
   const file = image ? (photos[index ?? firstIndex] ?? initialFile) : initialFile
-  const resource = usePrivateAttachmentUrl(owner, operationId, initialFile.id)
+  const resource = usePrivateAttachmentUrl(owner, operationId, initialFile.id, undefined, true)
   function changeOpen(next: boolean) {
     if (next === open) return
     if (next && !image) resource.load()

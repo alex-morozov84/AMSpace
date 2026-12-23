@@ -30,10 +30,12 @@ import { useAttachmentUrls } from './attachment-urls'
 import { attachmentQueryKey, listAttachments } from './attachments-api'
 import { AccountsSkeleton, BalanceSkeleton } from './balance-loading'
 import { loadBalances } from './balances-api'
+import { CapitalReport } from './capital-report'
 import { useFinanceCatalog } from './catalog'
 import type { CatalogTab, RenameListener } from './catalog-mutation'
 import { CatalogPrototype } from './catalog-prototype'
 import { type EditorState, OperationEditor } from './editor'
+import { IncomeReport } from './income-report'
 import { JournalTable, Metrics } from './journal'
 import {
   asJournalRow,
@@ -363,14 +365,36 @@ function OwnedJournal({ owner }: { owner: QueryOwner }) {
             />
           </TabsContent>
           <TabsContent value="reports">
-            <ServerReports
-              initialBounds={reportBounds}
-              owner={owner}
-              accounts={accounts}
-              trips={trips}
-              options={filterOptions.data}
-              edit={(row) => open(row.kind, row)}
-            />
+            <div className="space-y-4">
+              <CapitalReport
+                data={balanceResource.data}
+                pending={balanceResource.isPending}
+                error={balanceResource.error}
+                retry={() => void balanceResource.refetch()}
+              />
+              <IncomeReport
+                owner={owner}
+                initialBounds={reportBounds}
+                accountScopeVisibility={
+                  accounts.some(({ includeInTotal }) => includeInTotal === false)
+                    ? 'available'
+                    : balanceResource.isPending
+                      ? 'pending'
+                      : 'hidden'
+                }
+                add={(kind) => open(kind)}
+                renderFlow={(scope) => (
+                  <ServerReports
+                    scope={scope}
+                    options={filterOptions.data}
+                    owner={owner}
+                    accounts={accounts}
+                    trips={trips}
+                    edit={(row) => open(row.kind, row)}
+                  />
+                )}
+              />
+            </div>
           </TabsContent>
           <TabsContent value="accounts">
             <Suspense fallback={panel === 'balance' ? <BalanceSkeleton /> : <AccountsSkeleton />}>

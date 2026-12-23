@@ -26,6 +26,12 @@ class IncomeOperationsQueryDto extends createSchemaDto(financeIncomeReportOperat
 class IncomeReportDto extends createSchemaDto(financeIncomeReportSchema) {}
 class OperationListDto extends createSchemaDto(financeOperationListSchema) {}
 
+const selectionDescription =
+  'Omit selection to report all categorized income. Use groupId with optional categoryId in that group, ' +
+  'or comma-separated UUIDs in groupIds and/or categoryIds. Each nonempty list may contain up to 4095 characters. ' +
+  'Use excludedCategoryIds only with groupIds. Explicit categoryIds take precedence over exclusions. ' +
+  'Legacy and list parameters cannot be combined.'
+
 @ApiTags('finance')
 @ApiBearerAuth()
 @ApiResponse({
@@ -46,9 +52,14 @@ export class FinanceIncomeReportController {
   @Header('Cache-Control', 'private, no-store')
   @ApiResponse({ status: 200, headers: PRIVATE_NO_STORE_HEADERS })
   @ApiOperation({
-    summary: 'Calculate income and deductions for a personal group or one of its categories',
+    summary: 'Calculate income and deductions for selected personal groups and categories',
     description:
-      'The range is (after, through]. Reconciliation uses current account inclusion and keeps unassigned operations. A category selection preserves the whole group allocation base.',
+      'The range is (after, through]. Reconciliation uses current account inclusion and keeps unassigned operations. ' +
+      selectionDescription +
+      ' A single grouped project without a whole group selection returns allocation, including equivalent group exclusions. ' +
+      'Otherwise allocationByGroup explains partially selected groups with actual deductions. ' +
+      'Both fields distinguish actual group deductions from their applied shares and preserve the full group income base. ' +
+      'An unfiltered response explains income awaiting review and expenses outside deductions.',
   })
   @ApiQuerySchema(IncomeQueryDto.schema)
   @SchemaResponse({ type: IncomeReportDto, status: 200 })
@@ -66,7 +77,8 @@ export class FinanceIncomeReportController {
   @ApiOperation({
     summary: 'List the income operations contributing to a selected Moscow month',
     description:
-      'A month is intersected with the original report range. Include both cursor fields for subsequent pages.',
+      'A month is intersected with the original report range. Include both cursor fields for subsequent pages. ' +
+      selectionDescription,
   })
   @ApiQuerySchema(IncomeOperationsQueryDto.schema)
   @SchemaResponse({ type: OperationListDto, status: 200 })

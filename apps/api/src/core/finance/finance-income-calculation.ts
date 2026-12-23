@@ -3,11 +3,12 @@ import type { FinanceIncomeReport } from '@amcore/shared'
 export type IncomeMonthRow = {
   month: string
   categoryId: string
+  groupId?: string | null
   amount: bigint
   count: bigint
 }
 
-export type DeductionRow = { categoryId: string | null; amount: bigint }
+export type DeductionRow = { categoryId: string | null; groupId?: string | null; amount: bigint }
 
 function sum(values: Iterable<bigint>): bigint {
   let total = 0n
@@ -48,7 +49,7 @@ export function financeMonthlyAverage(amount: bigint, months: number): string | 
 function summarizeIncome(
   months: string[],
   rows: IncomeMonthRow[],
-  categoryId?: string
+  includes: (id: string) => boolean
 ): {
   gross: Map<string, bigint>
   months: FinanceIncomeReport['months']
@@ -57,7 +58,7 @@ function summarizeIncome(
   const plot = new Map(months.map((month) => [month, { amount: 0n, count: 0n }]))
   for (const row of rows) {
     gross.set(row.categoryId, (gross.get(row.categoryId) ?? 0n) + row.amount)
-    if (categoryId && row.categoryId !== categoryId) continue
+    if (!includes(row.categoryId)) continue
     const bucket = plot.get(row.month)!
     bucket.amount += row.amount
     bucket.count += row.count
@@ -76,21 +77,26 @@ export function calculateFinanceIncome(
   months: string[],
   income: IncomeMonthRow[],
   deductions: DeductionRow[],
-  categoryId?: string
+  categoryId?: string,
+  selection?: (id: string) => boolean
 ): Pick<FinanceIncomeReport, 'months' | 'monthCount' | 'totals' | 'allocation'> {
-  const plot = summarizeIncome(months, income, categoryId)
+  const includes = selection ?? ((id: string) => !categoryId || id === categoryId)
+  const partial = Boolean(categoryId || selection)
+  const plot = summarizeIncome(months, income, includes)
   const base = sum(plot.gross.values())
   const groupDeduction = sum(
     deductions.filter((row) => row.categoryId === null).map((row) => row.amount)
   )
-  const shares = categoryId ? incomeShares(plot.gross, groupDeduction, base) : undefined
-  const applied = categoryId ? (shares?.get(categoryId) ?? 0n) : groupDeduction
+  const shares = partial ? incomeShares(plot.gross, groupDeduction, base) : undefined
+  const applied = shares
+    ? sum([...shares].filter(([id]) => includes(id)).map(([, amount]) => amount))
+    : groupDeduction
   const direct = sum(
     deductions
-      .filter((row) => row.categoryId !== null && (!categoryId || row.categoryId === categoryId))
+      .filter((row) => row.categoryId !== null && includes(row.categoryId))
       .map((row) => row.amount)
   )
-  const gross = categoryId ? (plot.gross.get(categoryId) ?? 0n) : base
+  const gross = sum([...plot.gross].filter(([id]) => includes(id)).map(([, amount]) => amount))
   const net = gross - direct - applied
   return {
     monthCount: months.length,
@@ -99,12 +105,12 @@ export function calculateFinanceIncome(
       grossMinor: String(gross),
       directDeductionMinor: String(direct),
       groupDeductionMinor: String(applied),
-      unallocatedDeductionMinor: String(!categoryId && !base ? groupDeduction : 0n),
+      unallocatedDeductionMinor: String(!partial && !base ? groupDeduction : 0n),
       netMinor: String(net),
       averageGrossMinor: financeMonthlyAverage(gross, months.length),
       averageNetMinor: financeMonthlyAverage(net, months.length),
     },
-    allocation: categoryId
+    allocation: partial
       ? {
           calculated: base > 0n && groupDeduction > 0n,
           groupGrossMinor: String(base),

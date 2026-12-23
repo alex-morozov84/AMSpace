@@ -37,7 +37,9 @@ export class FinanceDeductionLinksController {
   @RequestContextPolicy({ kind: 'personal' })
   @Header('Cache-Control', 'private, no-store')
   @ApiResponse({ status: 200, headers: PRIVATE_NO_STORE_HEADERS })
-  @ApiOperation({ summary: 'List personal report deduction links, including archived categories' })
+  @ApiOperation({
+    summary: 'List personal report deduction links and target names, including archived categories',
+  })
   @SchemaResponse({ type: LinksDto, status: 200 })
   list(@CurrentUser('sub') ownerId: string): Promise<LinksDto> {
     return this.links.list(ownerId)

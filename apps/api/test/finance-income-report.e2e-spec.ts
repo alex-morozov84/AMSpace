@@ -178,7 +178,7 @@ describe('Finance income report (e2e)', () => {
   }
 
   it('uses the same scope for totals and cursor pages and leaves cash flow unchanged', async () => {
-    const { freelance, south, foreign, withReceipt } = await seedReport()
+    const { freelance, north, south, foreign, withReceipt } = await seedReport()
     const query = { ...scope, groupId: freelance.id }
     const group1 = await get(report).query(query).expect(200)
     expect(group1.headers['cache-control']).toBe('private, no-store')
@@ -212,6 +212,31 @@ describe('Finance income report (e2e)', () => {
       .query({ ...scope, groupId: foreign.id })
       .expect(200)
     expect(salary.body.totals.grossMinor).toBe('500000')
+    const combined = { ...scope, groupIds: foreign.id, categoryIds: south.id }
+    expect((await get(report).query(combined).expect(200)).body.totals).toMatchObject({
+      grossMinor: '12500000',
+      groupDeductionMinor: '1200000',
+      netMinor: '11300000',
+    })
+    expect((await get(report).query(scope).expect(200)).body.totals.netMinor).toBe('32900000')
+    const withoutSouth = { ...scope, groupIds: freelance.id, excludedCategoryIds: south.id }
+    expect((await get(report).query(withoutSouth).expect(200)).body.totals.netMinor).toBe(
+      '21600000'
+    )
+    expect(
+      (
+        await get(report + '/operations')
+          .query({ ...withoutSouth, month: '2026-03' })
+          .expect(200)
+      ).body
+    ).toEqual({ items: [], next: null })
+    expect(
+      (
+        await get(report + '/operations')
+          .query({ ...scope, categoryIds: north.id, month: '2026-02' })
+          .expect(200)
+      ).body.items
+    ).toHaveLength(1)
     const all = await get(report)
       .query({ ...query, accountScope: 'all' })
       .expect(200)
@@ -256,6 +281,288 @@ describe('Finance income report (e2e)', () => {
     await get(report)
       .query({ ...query, through: '2037-01-01T00:00:00.000Z' })
       .expect(400)
+  })
+
+  it('selects projects by catalog membership even when the period has no receipts', async () => {
+    const db = context.prisma
+    const projects = await group('2025 Projects')
+    const north = await choice('2025 North', 'income', projects.id)
+    const south = await choice('2025 South', 'income', projects.id)
+    const expense = await choice('2025 Overhead', 'expense')
+    const direct = await choice('2025 Direct North', 'expense')
+    await link(expense.id, { kind: 'group', id: projects.id }).expect(200)
+    await link(direct.id, { kind: 'category', id: north.id }).expect(200)
+    await db.financeOperation.createMany({
+      data: [
+        payment(north.value, '2025-01-15T12:00:00+03:00', 24_000_000),
+        payment(south.value, '2025-03-15T12:00:00+03:00', 12_000_000),
+        payment(expense.value, '2025-04-04T12:00:00+03:00', 3_600_000, 'expense'),
+      ],
+    })
+    const period = {
+      after: '2025-04-01T00:00:00.000+03:00',
+      through: '2025-04-30T23:59:59.999+03:00',
+      accountScope: 'reconciliation',
+    }
+    const entire = { groupIds: projects.id }
+    const directSouth = { categoryIds: south.id }
+    const minusNorth = { ...entire, excludedCategoryIds: north.id }
+    async function read(selection: object, range = period) {
+      return (
+        await get(report)
+          .query({ ...range, ...selection })
+          .expect(200)
+      ).body
+    }
+    expect((await read(entire)).totals).toMatchObject({
+      netMinor: '-3600000',
+      unallocatedDeductionMinor: '3600000',
+    })
+    expect((await read(minusNorth)).totals.netMinor).toBe('0')
+    expect((await read(directSouth)).totals.netMinor).toBe('0')
+    await db.financeOperation.create({
+      data: payment(direct.value, '2025-04-08T12:00:00+03:00', 10_000, 'expense'),
+    })
+    expect((await read(entire)).totals).toMatchObject({
+      directDeductionMinor: '10000',
+      groupDeductionMinor: '3600000',
+      unallocatedDeductionMinor: '3600000',
+      netMinor: '-3610000',
+    })
+    const afterDirectExpense = await read(minusNorth)
+    expect(afterDirectExpense.totals).toEqual((await read(directSouth)).totals)
+    expect(afterDirectExpense.totals).toMatchObject({
+      directDeductionMinor: '0',
+      groupDeductionMinor: '0',
+      netMinor: '0',
+    })
+    const halfYear = {
+      ...period,
+      after: '2025-01-01T00:00:00.000+03:00',
+      through: '2025-06-30T23:59:59.999+03:00',
+    }
+    const expected = {
+      calculated: true,
+      groupGrossMinor: '36000000',
+      groupDeductionMinor: '3600000',
+      shareMinor: '1200000',
+    }
+    for (const filters of [
+      { categoryId: south.id },
+      { excludedCategoryIds: north.id },
+      { groupId: projects.id, groupIds: projects.id },
+      { groupId: projects.id, excludedCategoryIds: north.id },
+      { categoryIds: Array(111).fill(south.id).join(',') },
+    ]) {
+      await get(report)
+        .query({ ...halfYear, ...filters })
+        .expect(400)
+    }
+    expect(
+      (await read({ categoryIds: Array(110).fill(south.id).join(',') }, halfYear)).allocation
+    ).toEqual(expected)
+    const explicitNorth = await read(
+      {
+        ...entire,
+        excludedCategoryIds: north.id,
+        categoryIds: north.id,
+      },
+      halfYear
+    )
+    expect(explicitNorth.allocation).toBeNull()
+    expect(explicitNorth.totals.netMinor).toBe('32390000')
+    const southOnly = await read(directSouth, halfYear)
+    expect(southOnly.totals.netMinor).toBe('10800000')
+    expect(
+      (await read({ groupId: projects.id, categoryId: south.id }, halfYear)).allocation
+    ).toEqual(expected)
+    expect(southOnly.allocation).toEqual(expected)
+    expect(await read(minusNorth, halfYear)).toMatchObject({
+      totals: southOnly.totals,
+      allocation: expected,
+    })
+    const leaves = await read({ categoryIds: [north.id, south.id].join(',') }, halfYear)
+    expect(leaves.allocation).toBeNull()
+    expect(leaves.allocationByGroup).toEqual([
+      {
+        ...expected,
+        shareMinor: '3600000',
+        groupId: projects.id,
+        groupName: projects.name,
+        selectedGrossMinor: '36000000',
+      },
+    ])
+    const secondGroup = await group('2025 Salary')
+    const combined = await read({ ...directSouth, groupIds: secondGroup.id }, halfYear)
+    expect(combined.allocation).toBeNull()
+    expect(combined.allocationByGroup).toEqual([
+      {
+        ...expected,
+        groupId: projects.id,
+        groupName: projects.name,
+        selectedGrossMinor: '12000000',
+      },
+    ])
+
+    await patchEntry({ id: north.id, archived: true }).expect(204)
+    const getProjects = (filters: object) =>
+      get(catalog + '/entries')
+        .query({ kind: 'income', groupId: projects.id, ...filters })
+        .expect(200)
+    const filters = { query: '2025 North' }
+    expect((await getProjects(filters)).body.items).toEqual([])
+    const search = await getProjects({ ...filters, archived: 'all' })
+    expect(search.body.items).toMatchObject([{ id: north.id, archived: true }])
+    expect(
+      (await read({ ...entire, excludedCategoryIds: south.id }, halfYear)).totals.netMinor
+    ).toBe('21590000')
+    await db.financeCatalogChoice.createMany({
+      data: Array.from({ length: 30 }, (_, index) => ({
+        ownerId,
+        group: 'income',
+        groupId: projects.id,
+        value: '2025 A' + index,
+        nameKey: '2025 a' + index,
+      })),
+    })
+    const first = await getProjects({ archived: 'all' })
+    expect(first.body.items).toHaveLength(30)
+    expect(first.body.next).toBeTruthy()
+    const next = await getProjects({ archived: 'all', after: first.body.next })
+    expect(next.body.items).toMatchObject([
+      { id: north.id, archived: true },
+      { id: south.id, archived: false },
+    ])
+  })
+
+  it('honors the exact Moscow reconciliation end in totals and pages', async () => {
+    const category = await choice('2025 Cutoff', 'income')
+    const boundary = payment(category.value, '2025-06-15T18:00:00.000+03:00', 100)
+    const evening = payment(category.value, '2025-06-15T19:00:00.000+03:00', 200)
+    await context.prisma.financeOperation.createMany({ data: [boundary, evening] })
+    const query = {
+      ...scope,
+      after: '2025-06-14T23:59:59.999+03:00',
+      through: '2025-06-15T18:00:00.000+03:00',
+      categoryIds: category.id,
+    }
+    const wholeDay = { ...query, through: '2025-06-15T23:59:59.999+03:00' }
+    for (const [filters, amount, ids] of [
+      [query, '100', [boundary.id]],
+      [wholeDay, '300', [evening.id, boundary.id]],
+    ] as const) {
+      expect((await get(report).query(filters).expect(200)).body.totals.grossMinor).toBe(amount)
+      expect((await get(report).query(filters).expect(200)).body.allocation).toBeNull()
+      const page = await get(report + '/operations')
+        .query({ ...filters, month: '2025-06' })
+        .expect(200)
+      expect(page.body.items.map(({ id }: { id: string }) => id)).toEqual(ids)
+    }
+  })
+
+  it('reconciles all income with cash using a pending operation and an ordinary expense', async () => {
+    const known = await choice('Other earnings', 'income')
+    const at = '2024-03-12T10:00:00.000+03:00'
+    const range = {
+      after: '2024-03-01T00:00:00.000+03:00',
+      through: '2024-03-31T23:59:59.999+03:00',
+    }
+    const pending = payment('Pending earnings', at, 1200)
+    await context.prisma.financeOperation.createMany({
+      data: [payment(known.value, at, 10000), payment('Ordinary expense', at, 2000, 'expense')],
+    })
+    await request(context.app.getHttpServer())
+      .post(operations)
+      .auth(token, { type: 'bearer' })
+      .send({
+        id: pending.id,
+        kind: 'income',
+        amountMinor: pending.amountMinor,
+        currency: 'RUB',
+        occurredAt: at,
+        category: null,
+        merchant: null,
+        description: null,
+        note: null,
+        needsReview: false,
+      })
+      .expect(201)
+      .expect(({ body }) => expect(body.needsReview).toBe(true))
+    const { body } = await get(report)
+      .query({ ...range, accountScope: 'all' })
+      .expect(200)
+    expect(body.totals.netMinor).toBe('10000')
+    expect(body.cashFlowDifference).toEqual({
+      pendingIncomeMinor: '1200',
+      otherExpenseMinor: '2000',
+    })
+    const cash = await get(operations + '/totals')
+      .query(range)
+      .expect(200)
+    expect(BigInt(cash.body.income) - BigInt(cash.body.expense)).toBe(9200n)
+    const listed = await get(report + '/operations')
+      .query({ ...range, month: '2024-03', accountScope: 'all' })
+      .expect(200)
+    expect(listed.body.items.map(({ category }: { category: string }) => category)).toEqual([
+      known.value,
+    ])
+    await request(context.app.getHttpServer())
+      .patch(operations + '/' + pending.id)
+      .auth(token, { type: 'bearer' })
+      .send({
+        kind: 'income',
+        amountMinor: pending.amountMinor,
+        currency: 'RUB',
+        occurredAt: at,
+        category: known.value,
+        merchant: null,
+        description: null,
+        note: null,
+        needsReview: false,
+      })
+      .expect(200)
+    const resolved = await get(report)
+      .query({ ...range, accountScope: 'all' })
+      .expect(200)
+    expect(resolved.body.totals.netMinor).toBe('11200')
+    expect(resolved.body.cashFlowDifference.pendingIncomeMinor).toBe('0')
+  })
+
+  it('retains the available funds override across account types and allows clearing it', async () => {
+    const directory = '/finance/balances/directory'
+    const id = randomUUID()
+    await context.prisma.financeAccount.create({
+      data: { id, ownerId, name: 'Capital test', nameKey: 'capital test', accountType: 'deposit' },
+    })
+    const { body } = await get(directory).expect(200)
+    const account = body.accounts.find((item: { id: string }) => item.id === id)
+    expect(account.freeMoneyOverride).toBeNull()
+
+    const save = async (revision: string, value: object) =>
+      (
+        await put(directory)
+          .send({ revision, change: { account: value } })
+          .expect(200)
+      ).body
+
+    const manual = await save(body.revision, { ...account, freeMoneyOverride: true })
+    const { freeMoneyOverride, ...olderClient } = manual.accounts.find(
+      (item: { id: string }) => item.id === id
+    )
+    expect(freeMoneyOverride).toBe(true)
+    const changed = await save(manual.revision, { ...olderClient, accountType: 'investment' })
+    expect(changed.accounts.find((item: { id: string }) => item.id === id)).toMatchObject({
+      accountType: 'investment',
+      freeMoneyOverride: true,
+    })
+    const reset = await save(changed.revision, {
+      ...olderClient,
+      accountType: 'investment',
+      freeMoneyOverride: null,
+    })
+    expect(
+      reset.accounts.find((item: { id: string }) => item.id === id).freeMoneyOverride
+    ).toBeNull()
   })
 
   it('recalculates earlier reports after a category moves without rewriting payments', async () => {
@@ -393,7 +700,14 @@ describe('Finance income report (e2e)', () => {
       links.body.items.filter(
         (item: { expenseCategoryId: string }) => item.expenseCategoryId === expense.id
       )
-    ).toEqual([{ expenseCategoryId: expense.id, target: direct }])
+    ).toEqual([
+      {
+        expenseCategoryId: expense.id,
+        target: direct,
+        targetName: 'Uno',
+        targetGroupName: 'Local',
+      },
+    ])
     await get(report)
       .query({ ...query, categoryId: a.id })
       .expect(200)
@@ -416,7 +730,15 @@ describe('Finance income report (e2e)', () => {
       saved.body.items.filter(
         (item: { expenseCategoryId: string }) => item.expenseCategoryId === expense.id
       )
-    ).toEqual([{ expenseCategoryId: expense.id, target: winner }])
+    ).toEqual([
+      {
+        expenseCategoryId: expense.id,
+        target: winner,
+        ...(winner.kind === 'group'
+          ? { targetName: 'Local' }
+          : { targetName: 'Two', targetGroupName: 'Local' }),
+      },
+    ])
     await link(expense.id, null, winner).expect(200)
     await removeGroup().expect(204)
 

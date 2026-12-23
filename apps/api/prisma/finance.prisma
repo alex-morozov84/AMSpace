@@ -72,6 +72,7 @@ model FinanceAccount {
   allowExpense Boolean @default(true)
   allowIncome Boolean @default(true)
   includeInTotal Boolean @default(true)
+  freeMoneyOverride Boolean?
   details Json @default("{}")
   position Int @default(0)
   ownerId  String

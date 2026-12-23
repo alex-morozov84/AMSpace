@@ -17,6 +17,7 @@ import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/shared/ui/di
 import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
 
+import { CatalogDeductionEditor } from './catalog-deduction-editor'
 import { CatalogLinksEditor } from './catalog-links-editor'
 import type { Draft, Entry } from './catalog-mutation'
 
@@ -164,6 +165,18 @@ export function CatalogEntryEditor({
                 {t('favoriteCategory')}
               </Button>
             )}
+            {owner &&
+              draft.original &&
+              draft.kind === 'category' &&
+              !draft.income &&
+              !draft.archived && (
+                <CatalogDeductionEditor
+                  key={draft.id}
+                  owner={owner}
+                  expenseId={draft.id}
+                  disabled={busy}
+                />
+              )}
             {draft.kind !== 'group' && !draft.income && !draft.archived && (
               <CatalogLinksEditor
                 key={draft.id + linksVersion}
@@ -192,7 +205,9 @@ export function CatalogEntryEditor({
               <Button
                 type="button"
                 variant="ghost"
-                className={draft.archived ? 'me-auto' : 'me-auto text-destructive'}
+                className={
+                  !owner || draft.kind === 'group' ? 'me-auto text-destructive' : 'me-auto'
+                }
                 disabled={busy}
                 onClick={archiveOrDelete}
               >
