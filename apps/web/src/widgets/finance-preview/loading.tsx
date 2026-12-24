@@ -5,8 +5,10 @@ import { DataTableSurface } from '@/shared/ui/data-table-surface'
 import { Skeleton } from '@/shared/ui/skeleton'
 
 import { AccountsSkeleton, BalanceSkeleton } from './balance-loading'
+import { CapitalReportSkeleton } from './capital-report'
 import { CatalogSkeleton } from './catalog-loading'
 import type { Filters } from './filters'
+import { IncomeReportEntrySkeleton } from './income-report-skeleton'
 import { journalCard, OperationsLayout } from './operations-layout'
 import { barGroup, monthKeys, monthSlot, ReportLegend, useReportSeries } from './report-chart'
 import { TripListHeader } from './trip-list-header'
@@ -118,7 +120,7 @@ export function FinanceLoading() {
 
   return (
     <div className="max-sm:-mx-2">
-      {panel !== 'reports' && panel !== 'catalogPrototype' && (
+      {panel !== 'catalogPrototype' && (
         <span className="sr-only" role="status">
           {t('loading')}
         </span>
@@ -139,10 +141,12 @@ export function FinanceLoading() {
           )}
           {panel === 'trips' && <TripsSkeleton />}
           {panel === 'reports' && (
-            <Card className={journalCard}>
-              <ToolbarSkeleton report />
-              <ReportSkeleton />
-            </Card>
+            <>
+              <CapitalReportSkeleton />
+              <Card className={journalCard}>
+                <IncomeReportEntrySkeleton />
+              </Card>
+            </>
           )}
           {panel === 'accounts' && <AccountsSkeleton />}
           {panel === 'balance' && <BalanceSkeleton />}
@@ -174,16 +178,18 @@ export function TripsSkeleton() {
   )
 }
 
-export function ReportSkeleton({ filters }: { filters?: Filters }) {
+export function ReportSkeleton({ filters, cashFlow }: { filters?: Filters; cashFlow?: boolean }) {
   const t = useTranslations('common')
   const series = useReportSeries(filters?.kind ?? '')
   const months = monthKeys(filters?.interval ?? {})
   return (
     <>
-      <span role="status" className="sr-only">
-        {t('loading')}
-      </span>
-      <div aria-hidden="true" className="space-y-2">
+      {!cashFlow && (
+        <span role="status" className="sr-only">
+          {t('loading')}
+        </span>
+      )}
+      <div aria-hidden="true" inert className="space-y-2">
         <ReportLegend series={series} />
         <div className="flex gap-1 overflow-x-auto pb-1">
           {Array.from({ length: months.length || 12 }, (_, index) => (

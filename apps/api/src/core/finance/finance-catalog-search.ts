@@ -72,7 +72,7 @@ export async function searchFinanceCatalog(
     WHERE entry."ownerId" = ${ownerId}
       AND entry."group" = ${input.kind}::"finance"."FinanceCatalogGroup"
       AND entry."categoryKey" = ''
-      AND entry."archived" = ${input.archived === 'true'}
+      ${input.archived === 'all' ? Prisma.empty : Prisma.sql`AND entry."archived" = ${input.archived === 'true'}`}
       AND (${query} = '' OR strpos(replace(entry."nameKey", 'ё', 'е'), ${query}) > 0
         OR strpos(replace(COALESCE(grp."nameKey", ''), 'ё', 'е'), ${query}) > 0)
       ${groupCondition} ${filterLinks} ${position}

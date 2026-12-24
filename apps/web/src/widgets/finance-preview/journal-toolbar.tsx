@@ -19,6 +19,30 @@ type Props = Omit<ComponentProps<typeof FilterBar>, 'presentation' | 'availableC
   download?: () => void
 }
 
+export function FinanceResetButton({
+  reset,
+  className,
+}: {
+  reset?: () => void
+  className?: string
+}) {
+  const t = useTranslations('financePreview')
+  return (
+    <Button
+      type="button"
+      size="icon"
+      variant="outline"
+      aria-label={t('clearFilters')}
+      title={t('clearFilters')}
+      disabled={!reset}
+      onClick={reset}
+      className={cn('size-11 sm:size-9', className)}
+    >
+      <RotateCcwIcon aria-hidden="true" />
+    </Button>
+  )
+}
+
 export function JournalToolbar({ categories, reset, download, textSearch, ...fields }: Props) {
   const t = useTranslations('financePreview')
   const locale = useLocale()
@@ -132,20 +156,10 @@ export function JournalToolbar({ categories, reset, download, textSearch, ...fie
         )}
       </div>
       {showReset && (
-        <Button
-          size="icon"
-          variant="outline"
-          aria-label={t('clearFilters')}
-          title={t('clearFilters')}
-          disabled={!reset}
-          onClick={reset}
-          className={cn(
-            'col-start-3 row-start-2 size-11 sm:size-9',
-            chips.length > 0 && 'lg:hidden'
-          )}
-        >
-          <RotateCcwIcon aria-hidden="true" />
-        </Button>
+        <FinanceResetButton
+          reset={reset}
+          className={cn('col-start-3 row-start-2', chips.length > 0 && 'lg:hidden')}
+        />
       )}
       <div className="col-start-2 row-start-1">
         <JournalFilterPanel
@@ -172,7 +186,7 @@ export function JournalToolbar({ categories, reset, download, textSearch, ...fie
   )
 }
 
-function JournalFilterPanel({
+export function JournalFilterPanel({
   count,
   disabled,
   categories,

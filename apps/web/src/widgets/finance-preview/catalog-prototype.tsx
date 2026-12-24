@@ -77,6 +77,7 @@ export function CatalogPrototype({
   const [discardOpen, setDiscardOpen] = useState(false)
   const dirty = Boolean(draft && hasCatalogChanges(draft))
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [moveOpen, setMoveOpen] = useState(false)
   const [archived, setArchived] = useState(false)
   const [impact, setImpact] = useState<FinanceCatalogRenameImpact>()
   const categorySearch = archived ? archiveCategorySearch : activeCategorySearch
@@ -214,7 +215,14 @@ export function CatalogPrototype({
   function save() {
     if (!draft?.name.trim() || !dirty || busy || draft.archived) return
     if (owner) {
-      mutation.mutate({ draft })
+      if (
+        draft.income &&
+        draft.kind === 'category' &&
+        draft.original &&
+        (draft.group || '') !== (draft.original.group || '')
+      )
+        setMoveOpen(true)
+      else mutation.mutate({ draft })
       return
     }
     const { kind, ...entry } = draft
@@ -564,9 +572,22 @@ export function CatalogPrototype({
           />
         )}
       </div>
+      {draft && moveOpen && (
+        <ConfirmDialog
+          open
+          backdrop={{ forceRender: true }}
+          onOpenChange={setMoveOpen}
+          title={t('moveIncomeTitle')}
+          description={t('recalculateIncome')}
+          confirmLabel={t('save')}
+          cancelLabel={t('cancel')}
+          onConfirm={() => mutation.mutate({ draft })}
+        />
+      )}
       {impact && draft?.original && (
         <ConfirmDialog
           open
+          backdrop={{ forceRender: true }}
           scrollable
           onOpenChange={(open) => {
             if (!open) setImpact(undefined)
@@ -583,6 +604,7 @@ export function CatalogPrototype({
               {impact.merge &&
                 draft.kind === 'category' &&
                 ' ' + t('mergeGroup', { group: impact.destinationGroup ?? t('noGroup') })}
+              {impact.merge && draft.kind === 'category' && ' ' + t('recalculateIncome')}
             </span>
           }
           confirmLabel={impact.merge ? finance('catalogMerge') : finance('rename')}
@@ -609,9 +631,11 @@ export function CatalogPrototype({
           title={t(owner && draft.kind !== 'group' ? 'archiveConfirm' : 'deleteEntry', {
             name: savedEntry.name,
           })}
-          description={t(
-            draft.kind === 'group' ? 'deleteGroupHint' : owner ? 'archiveHint' : 'deleteLinkHint'
-          )}
+          description={
+            t(
+              draft.kind === 'group' ? 'deleteGroupHint' : owner ? 'archiveHint' : 'deleteLinkHint'
+            ) + (draft.income && draft.kind === 'group' ? ' ' + t('recalculateIncome') : '')
+          }
           confirmLabel={owner && draft.kind !== 'group' ? t('archiveEntry') : finance('delete')}
           cancelLabel={t('cancel')}
           variant="destructive"

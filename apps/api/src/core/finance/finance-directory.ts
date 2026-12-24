@@ -1,11 +1,16 @@
 import { createHash } from 'node:crypto'
 
+import { ServiceUnavailableException } from '@nestjs/common'
+
 import { type AccountChange, type AccountDirectory, managedAccountSchema } from '@amcore/shared'
 
 import { ConflictException, NotFoundException } from '../../common/exceptions/index.js'
-import type { Prisma } from '../../generated/prisma/client.js'
+import { Prisma } from '../../generated/prisma/client.js'
 
 type Db = Prisma.TransactionClient
+
+// A running local preview can receive source updates before regenerating Prisma.
+const supportsFreeMoney = Object.hasOwn(Prisma.FinanceAccountScalarFieldEnum, 'freeMoneyOverride')
 
 export async function readDirectory(
   db: Db,
@@ -35,6 +40,7 @@ export async function readDirectory(
       accountType: true,
       favorite: true,
       includeInTotal: true,
+      ...(supportsFreeMoney && { freeMoneyOverride: true }),
       allowExpense: true,
       allowIncome: true,
     },
@@ -99,11 +105,17 @@ export async function changeDirectory(
     })
     return
   }
-  const { id, groupId, ...account } = change.account
+  const { id, groupId, freeMoneyOverride, ...account } = change.account
+  if (!supportsFreeMoney && freeMoneyOverride != null)
+    throw new ServiceUnavailableException(
+      'Available funds settings require the account schema update'
+    )
+
   if (groupId && !current.groups.some((group) => group.id === groupId))
     throw new NotFoundException('Finance account group')
   const data = {
     ...account,
+    ...(supportsFreeMoney && { freeMoneyOverride }),
     groupId: groupId ?? null,
     nameKey: account.name.normalize('NFKC').toLowerCase(),
   }

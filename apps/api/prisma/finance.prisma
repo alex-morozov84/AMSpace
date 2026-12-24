@@ -72,6 +72,7 @@ model FinanceAccount {
   allowExpense Boolean @default(true)
   allowIncome Boolean @default(true)
   includeInTotal Boolean @default(true)
+  freeMoneyOverride Boolean?
   details Json @default("{}")
   position Int @default(0)
   ownerId  String
@@ -195,6 +196,7 @@ model FinanceCategoryGroup {
   nameKey String
   owner   User                   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   choices FinanceCatalogChoice[]
+  deductionLinks FinanceDeductionLink[]
 
   @@id([ownerId, id])
   @@unique([ownerId, kind, nameKey])
@@ -220,6 +222,8 @@ model FinanceCatalogChoice {
 
   sourceId String? @db.Uuid
   source FinanceSource? @relation(fields: [ownerId, sourceId], references: [ownerId, id], onDelete: NoAction)
+  expenseDeductionLink FinanceDeductionLink? @relation("DeductionExpense")
+  incomeDeductionLinks FinanceDeductionLink[] @relation("DeductionIncome")
 
   @@unique([ownerId, sourceId])
   @@id([ownerId, group, categoryKey, nameKey])
@@ -276,5 +280,23 @@ model FinanceSource {
   @@id([ownerId, id])
   @@unique([ownerId, nameKey])
   @@map("sources")
+  @@schema("finance")
+}
+
+model FinanceDeductionLink {
+  ownerId           String
+  expenseCategoryId String @db.Uuid
+  incomeCategoryId  String? @db.Uuid
+  incomeGroupId     String? @db.Uuid
+
+  owner           User                  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  expenseCategory FinanceCatalogChoice  @relation("DeductionExpense", fields: [ownerId, expenseCategoryId], references: [ownerId, id], onDelete: NoAction)
+  incomeCategory  FinanceCatalogChoice? @relation("DeductionIncome", fields: [ownerId, incomeCategoryId], references: [ownerId, id], onDelete: NoAction)
+  incomeGroup     FinanceCategoryGroup? @relation(fields: [ownerId, incomeGroupId], references: [ownerId, id], onDelete: NoAction)
+
+  @@id([ownerId, expenseCategoryId])
+  @@index([ownerId, incomeCategoryId])
+  @@index([ownerId, incomeGroupId])
+  @@map("deduction_links")
   @@schema("finance")
 }

@@ -1,3 +1,5 @@
+import { financePreviewApi } from './amspace-finance-api.mjs'
+
 // Fixed IDs and the recorded first launch time keep retried operation payloads identical.
 const examples = [
   ['Продукты', 'Магазин у дома', 'Питание', 124000, 'Продукты на неделю'],
@@ -55,27 +57,6 @@ export async function writeFinanceSamples(api, occurredAt) {
 }
 
 export async function prepareFinanceSamples(page, response, origin, occurredAt) {
-  const session = await response.request().headerValue('x-amcore-context-session')
-  if (!response.ok() || !session) throw new Error('Sample journal session unavailable')
-  const api = (path, method = 'GET', body) =>
-    page.evaluate(
-      async ({ origin, session, path, method, body }) => {
-        if (globalThis.location.origin !== origin)
-          throw new Error('Unexpected finance preview origin')
-        const result = await fetch('/api/finance/' + path, {
-          method,
-          redirect: 'error',
-          headers: {
-            'x-amcore-context-session': session,
-            ...(body && { 'Content-Type': 'application/json' }),
-          },
-          body: JSON.stringify(body),
-        })
-        if (!result.ok)
-          throw new Error('Finance sample ' + method + ' ' + path + ' returned ' + result.status)
-        if (method === 'GET') return result.json()
-      },
-      { origin, session, path, method, body }
-    )
+  const api = await financePreviewApi(page, response, origin)
   await writeFinanceSamples(api, occurredAt)
 }

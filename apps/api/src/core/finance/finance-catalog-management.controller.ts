@@ -67,7 +67,11 @@ export class FinanceCatalogManagementController {
   @Get('entries')
   @RequestContextPolicy({ kind: 'personal' })
   @Header('Cache-Control', 'private, no-store')
-  @ApiOperation({ summary: 'Search personal catalog entries' })
+  @ApiOperation({
+    summary: 'Search personal catalog entries',
+    description:
+      'Returns active entries by default. Use archived=true for archived entries or archived=all for both.',
+  })
   @ApiQuerySchema(SearchDto.schema)
   @SchemaResponse({ type: SearchPageDto, status: 200 })
   search(

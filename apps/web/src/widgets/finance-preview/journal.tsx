@@ -344,7 +344,7 @@ function OperationRow({
           className="h-auto w-full max-w-full flex-col items-start gap-0.5 px-1 text-start whitespace-normal hover:bg-transparent"
           aria-haspopup="dialog"
           aria-current={active || undefined}
-          aria-label={t('openOperationDetails', { name: title })}
+          aria-description={t('openOperationDetails', { name: title })}
           onClick={showDetails}
         >
           <span className="text-xs font-semibold text-foreground md:hidden [&_time>span:last-child]:font-normal [&_time>span:last-child]:text-muted-foreground">

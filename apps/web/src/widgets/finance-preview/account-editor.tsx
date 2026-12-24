@@ -6,6 +6,7 @@ import {
   accountProperties,
   type AccountProperty,
   accountTypes,
+  includesFreeMoney,
   type ManagedAccount,
   managedAccountSchema,
 } from '@amcore/shared'
@@ -64,6 +65,7 @@ export function AccountEditor({
         allowExpense: true,
         allowIncome: true,
         includeInTotal: true,
+        freeMoneyOverride: null,
         details: {},
       }
   )
@@ -90,6 +92,7 @@ export function AccountEditor({
     values.allowExpense !== initial.allowExpense ||
     values.allowIncome !== initial.allowIncome ||
     (values.includeInTotal ?? true) !== (initial.includeInTotal ?? true) ||
+    (values.freeMoneyOverride ?? null) !== (initial.freeMoneyOverride ?? null) ||
     fields.some((key) => details[key] !== initial.details[key])
   const { errors } = form.formState
   function submit() {
@@ -223,6 +226,44 @@ export function AccountEditor({
                       </span>
                     </Label>
                   ))}
+                  {(data.accounts.length === 0 ||
+                    data.accounts.some((account) =>
+                      Object.hasOwn(account, 'freeMoneyOverride')
+                    )) && (
+                    <FieldSelect
+                      label={t('freeMoney')}
+                      value={
+                        values.freeMoneyOverride == null
+                          ? 'type'
+                          : values.freeMoneyOverride
+                            ? 'yes'
+                            : 'no'
+                      }
+                      items={[
+                        {
+                          value: 'type',
+                          label: t('freeMoneyByType', {
+                            included: includesFreeMoney({
+                              ...values,
+                              includeInTotal: true,
+                              freeMoneyOverride: null,
+                            })
+                              ? 'yes'
+                              : 'no',
+                          }),
+                        },
+                        { value: 'yes', label: t('freeMoneyInclude') },
+                        { value: 'no', label: t('freeMoneyExclude') },
+                      ]}
+                      change={(value) =>
+                        form.setValue(
+                          'freeMoneyOverride',
+                          value === 'type' ? null : value === 'yes',
+                          { shouldDirty: true }
+                        )
+                      }
+                    />
+                  )}
                 </Disclosure>
               </fieldset>
             </div>

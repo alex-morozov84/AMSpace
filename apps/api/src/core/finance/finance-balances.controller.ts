@@ -76,11 +76,14 @@ export class FinanceBalancesController {
   @Header('Cache-Control', 'private, no-store')
   @ApiOperation({
     summary: 'Save an account, group or complete active order against the current revision',
+    description:
+      'Omit freeMoneyOverride to preserve the saved setting. Set it to null to use the account type default.',
   })
   @ApiResponse({ status: 200, headers: PRIVATE_NO_STORE_HEADERS })
   @ApiResponse({ status: 400, description: 'Invalid account settings or order' })
   @ApiResponse({ status: 404, description: 'Account group unavailable' })
   @ApiResponse({ status: 409, description: 'Stale revision, invalid membership or duplicate name' })
+  @ApiResponse({ status: 503, description: 'Available funds settings are temporarily unavailable' })
   @SchemaResponse({ type: AccountDirectoryDto, status: 200 })
   change(
     @CurrentUser('sub') ownerId: string,

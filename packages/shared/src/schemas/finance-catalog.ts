@@ -64,7 +64,7 @@ export const financeCatalogSearchSchema = z
     groupId: z.union([z.uuid(), z.literal('ungrouped')]).optional(),
     relatedTo: z.uuid().optional(),
     links: z.enum(['linked', 'available']).optional(),
-    archived: z.literal('true').optional(),
+    archived: z.enum(['true', 'all']).optional(),
   })
   .refine(
     ({ links, relatedTo, relatedCategory, kind, quick, after }) =>
