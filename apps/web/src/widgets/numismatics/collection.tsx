@@ -99,7 +99,8 @@ function Owned({ owner }: { owner: QueryOwner }) {
   const props = { api, data, go, start }
   const draft =
     screen.type === 'draft'
-      ? (data.drafts.find((d) => d.id === screen.draft.id) ?? screen.draft)
+      ? (data.drafts.find((d) => d.id === screen.draft.id) ??
+        (screen.draft.photos.length && !api.busy ? undefined : screen.draft))
       : undefined
   const coin = screen.type === 'coin' && !detail.error ? detail.data : undefined
   const place = screen.type === 'place' ? data.places.find((p) => p.id === screen.id) : undefined
@@ -125,6 +126,11 @@ function Owned({ owner }: { owner: QueryOwner }) {
             <Gallery {...props} />
             {(place || screen.type === 'places') && (
               <Places {...props} key={place?.id ?? 'places'} place={place} />
+            )}
+            {screen.type === 'draft' && !draft && (
+              <Modal heading={t('conflict')} close={back}>
+                <Button onClick={back}>{t(origin ? 'places' : 'collection')}</Button>
+              </Modal>
             )}
             {draft && (
               <Capture
