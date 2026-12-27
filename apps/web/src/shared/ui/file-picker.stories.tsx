@@ -89,3 +89,28 @@ export const CustomDraft: Story = {
     await expect(canvas.getByRole('status')).toHaveTextContent('4/5')
   },
 }
+
+function IndependentFiles() {
+  const [counts, set] = useState([0, 0])
+  return (
+    <>
+      <FilePicker
+        label="Photos"
+        accept={['image/jpeg']}
+        maxFiles={2}
+        maxBytes={3}
+        onBatch={(accepted, rejected) => set([accepted.length, rejected.length])}
+      />
+      <output>{counts.join(' / ')}</output>
+    </>
+  )
+}
+export const Partial: Story = {
+  render: () => <IndependentFiles />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const photo = (text: string) => new File([text], 'test.jpg', { type: 'image/jpeg' })
+    await userEvent.upload(canvas.getByLabelText('Photos'), [photo('ok'), photo('large')])
+    await expect(await canvas.findByText('1 / 1')).toBeVisible()
+  },
+}

@@ -7,6 +7,7 @@ import { emailMessages } from '../../../api/src/infrastructure/email/messages'
 import { directApi } from '../real-stack/credential-containment.helpers'
 import { postBrowserCredentials, signOutViaUi } from '../real-stack/helpers'
 import { androidClose, installAndroidCloseProbe } from '../shared/android-close-request'
+import { expectNoAxeViolations } from '../shared/axe'
 import { messages, messagesForLocale, productPath } from '../shared/product-settings'
 import { activeTarget, guardedSql } from '../support/managed-target.mjs'
 import { resetBrowserProbeDomainBudget } from '../support/mfa-domain-fixture.mjs'
@@ -18,6 +19,21 @@ import {
 } from '../support/organization-setup'
 
 test.use({ trace: 'off', screenshot: 'off', video: 'off' })
+
+async function checkCoinCollection(page: Page) {
+  const { coins, portal, meta } = messages
+  await page.getByRole('link', { name: portal.numismatics, exact: true }).click()
+  await expect(page).toHaveTitle(meta.title)
+  await page.getByRole('button', { name: coins.create, exact: true }).click()
+  await expect(page.getByText(coins.first, { exact: true })).toBeVisible()
+  await expectNoAxeViolations(page)
+  await page.getByRole('button', { name: coins.filters, exact: true }).click()
+  const filters = page.getByRole('dialog', { name: coins.filters })
+  await expect(filters.getByRole('combobox', { name: coins.country })).toBeVisible()
+  await expectNoAxeViolations(page)
+  await page.keyboard.press('Escape')
+  await expect(filters).toBeHidden()
+}
 
 async function signIn(page: Page, origin: string, email: string) {
   await page.goto(origin + productPath('/login'))
@@ -229,6 +245,7 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
     await portalPage.goto(product + productPath())
     for (const name of [messages.portal.finance, messages.portal.numismatics])
       await expect(portalPage.getByRole('link', { name, exact: true })).toBeVisible()
+    await checkCoinCollection(portalPage)
     await portalPage.close()
     await owner.reload()
     await expect(owner.getByRole('heading', { name: messages.portal.administration })).toBeVisible()

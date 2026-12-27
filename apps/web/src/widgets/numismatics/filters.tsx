@@ -5,14 +5,15 @@ import { useQuery } from '@tanstack/react-query'
 import { SlidersHorizontal, X } from 'lucide-react'
 
 import { apiClient } from '@/shared/api'
-import { personalKey, type QueryOwner } from '@/shared/api/query-session'
+import { type QueryOwner } from '@/shared/api/query-session'
 import { Button } from '@/shared/ui/button'
 import { Skeleton } from '@/shared/ui/skeleton'
 
 import { Choice, type Place, PlaceChoice, placePath } from './controls'
 import { Busy } from './loading'
 import { Modal, Problem } from './modal'
-import { headersFor } from './use-archive'
+import { Retry } from './retry'
+import { filterKey, headersFor } from './use-archive'
 
 type Filter = Omit<CoinGalleryQuery, 'search' | 'order' | 'id' | 'cursor'>
 export const initial: Filter = { view: 'current', place: 'all' }
@@ -60,7 +61,7 @@ export function Filters({ value, apply, owner, places }: Props & { owner: QueryO
   const [draft, set] = useState<Filter>()
   const count = active(value).length
   const query = useQuery({
-    queryKey: [...personalKey(owner), 'coin-filters'],
+    queryKey: filterKey(owner),
     enabled: !!draft,
     queryFn: async ({ signal }) =>
       coinFiltersSchema.parse(
@@ -124,7 +125,7 @@ export function Filters({ value, apply, owner, places }: Props & { owner: QueryO
             ) : query.error ? (
               <div className="col-span-full">
                 <Problem error={query.error} />
-                <Button onClick={() => query.refetch()}>{t('retry')}</Button>
+                <Retry query={query} />
               </div>
             ) : (
               <>

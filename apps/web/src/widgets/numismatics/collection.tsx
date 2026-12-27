@@ -19,6 +19,7 @@ import { CardSkeleton, Loading } from './loading'
 import { Modal, Problem } from './modal'
 import { LocalPhotos } from './photos'
 import { Places } from './places'
+import { Retry } from './retry'
 import { useArchive, useCoin } from './use-archive'
 
 export function Collection() {
@@ -54,7 +55,7 @@ function Owned({ owner }: { owner: QueryOwner }) {
     },
   }
   const [local] = useState(() => new Map<string, File>())
-  const { data, error, isPending, refetch } = api.query
+  const { data, error, isPending } = api.query
   const [screen, setScreen] = useState<Screen>({ type: 'gallery' })
 
   const [origin, remember] = useState<string>()
@@ -81,7 +82,7 @@ function Owned({ owner }: { owner: QueryOwner }) {
     return (
       <>
         <ApiErrorAlert error={error} />
-        <Button onClick={() => void refetch()}>{t('retry')}</Button>
+        <Retry query={api.query} />
       </>
     )
   function start(kind: 'new' | 'append' | 'place', target?: string) {
@@ -109,9 +110,10 @@ function Owned({ owner }: { owner: QueryOwner }) {
       <div className="space-y-4">
         {screen.type === 'gallery' && <Problem error={api.error} />}
         {!!error && (
-          <Button variant="outline" onClick={() => void refetch()}>
-            {t('retry')}
-          </Button>
+          <>
+            <ApiErrorAlert error={error} />
+            <Retry query={api.query} />
+          </>
         )}
         {!data.exists ? (
           <div className="mx-auto max-w-md space-y-4">
@@ -160,7 +162,7 @@ function Owned({ owner }: { owner: QueryOwner }) {
                 {detail.isError && (
                   <>
                     <ApiErrorAlert error={detail.error} />
-                    <Button onClick={() => detail.refetch()}>{t('retry')}</Button>
+                    <Retry query={detail} />
                   </>
                 )}
                 {coin && (

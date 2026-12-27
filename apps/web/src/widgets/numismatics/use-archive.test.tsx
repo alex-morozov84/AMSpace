@@ -94,3 +94,26 @@ it('does not publish an old response into the replacement session', async () => 
   expect(client.getQueryData([...personalKey(guest), 'coins'])).toBeUndefined()
   expect(result.current.query.data?.drafts).toHaveLength(1)
 })
+
+it('invalidates filter choices only in the session that edited the coin', async () => {
+  const { client, result } = await setup()
+  const key = [...personalKey(owner), 'coin-filters']
+  const other = [...personalKey({ ...owner, contextSession: 'other' }), 'coin-filters']
+  for (const k of [key, other]) client.setQueryData(k, { country: ['A'] })
+  vi.spyOn(apiClient, 'put').mockResolvedValue(blank)
+  await act(async () => {
+    await result.current.change({
+      action: 'edit',
+      id,
+      version: 1,
+      country: 'B',
+      title: '',
+      condition: '',
+      source: '',
+      note: '',
+      contributor: '',
+    })
+  })
+  expect(client.getQueryState(key)?.isInvalidated).toBe(true)
+  expect(client.getQueryState(other)?.isInvalidated).toBe(false)
+})

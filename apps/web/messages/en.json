@@ -20,7 +20,7 @@
     "append": "Add photo",
     "camera": "Camera",
     "gallery": "Choose photos",
-    "formats": "JPEG, PNG or WebP up to 6 MiB, 40 MP and 8000 pixels per side. For HEIC, select a JPEG copy.",
+    "formats": "JPEG, PNG or WebP up to {size}, 40 MP and 8000 pixels per side. For HEIC, select a JPEG copy.",
     "failed": "Could not accept {names}. Check the format, size and connection. Select that photo again or save the others.",
     "pending": "Upload interrupted. Select the missing photo again.",
     "sending": "Saving photos…",

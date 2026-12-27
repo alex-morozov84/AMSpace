@@ -31,7 +31,8 @@ export function useBack(close: () => void, active = true) {
     closeRef.current = close
   })
   useLayoutEffect(() => {
-    if (!active) return
+    // Shared Dialog owns Android Back when CloseWatcher is available.
+    if (!active || ('CloseWatcher' in window && /Android/i.test(navigator.userAgent))) return
     const handler = () => closeRef.current()
     layers.push(handler)
     window.addEventListener('popstate', onBack)

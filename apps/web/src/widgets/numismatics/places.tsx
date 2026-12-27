@@ -13,6 +13,7 @@ import type { Props } from './gallery'
 import { Busy } from './loading'
 import { Leave, Modal, Problem } from './modal'
 import { Cover, Photos } from './photos'
+import { Retry } from './retry'
 import { useGallery } from './use-gallery'
 function PlaceCoins({ api, place, go }: Pick<Props, 'api' | 'go'> & { place: Place }) {
   const t = useTranslations('coins')
@@ -42,22 +43,16 @@ function PlaceCoins({ api, place, go }: Pick<Props, 'api' | 'go'> & { place: Pla
       <div ref={marker}>
         {query.isFetching && (
           <Busy>
-            <div className="flex flex-wrap gap-2">
+            <div className="grid gap-2">
               {[0, 1, 2].map((i) => (
-                <Skeleton key={i} className="h-10 w-32" />
+                <Skeleton key={i} className="h-14 w-full" />
               ))}
             </div>
           </Busy>
         )}
         {query.isPaused && <p role="status">{t('offline')}</p>}
         <Problem error={query.error} />
-        {query.isError && (
-          <Button
-            onClick={() => (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())}
-          >
-            {t('retry')}
-          </Button>
-        )}
+        {query.isError && <Retry query={query} />}
       </div>
     </>
   )

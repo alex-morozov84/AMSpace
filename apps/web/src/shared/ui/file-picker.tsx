@@ -39,28 +39,36 @@ type Options = {
   camera?: 'user' | 'environment'
   prepareImage?: ImagePolicy
   disabled?: boolean
-  onFiles: (files: Files) => void | Promise<void>
   onReject?: (reason: FileRejection) => void
   onPreparing?: (value: boolean) => void
   onStart?: () => () => boolean
   render?: (view: View) => ReactNode
-}
+} & (
+  | { onFiles: (files: Files) => void | Promise<void>; onBatch?: never }
+  | { onFiles?: never; onBatch: (files: File[], rejected: File[]) => void | Promise<void> }
+)
 
-async function collect(files: File[], options: Options): Promise<Files | FileRejection> {
+async function collect(files: File[], options: Options) {
   if (files.length > options.maxFiles) return 'count'
   const accepted: File[] = []
+  const rejected: File[] = []
   for (const file of files) {
-    if (!options.accept.includes(file.type)) return 'invalidType'
-    const result =
-      options.prepareImage && file.type.startsWith('image/')
-        ? await prepareImage(file, options.prepareImage, options.maxBytes)
-        : file
-    if (typeof result === 'string') return result
-    if (result.size > options.maxBytes) return 'tooLarge'
-    accepted.push(result)
+    const result = await validateFile(file, options)
+    if (typeof result !== 'string') accepted.push(result)
+    else if (options.onBatch) rejected.push(file)
+    else return result
   }
-  const [first, ...rest] = accepted
-  return first ? [first, ...rest] : 'count'
+  return { accepted, rejected }
+}
+
+async function validateFile(file: File, options: Options): Promise<File | FileRejection> {
+  if (!options.accept.includes(file.type)) return 'invalidType'
+  const result =
+    options.prepareImage && file.type.startsWith('image/')
+      ? await prepareImage(file, options.prepareImage, options.maxBytes)
+      : file
+  if (typeof result === 'string') return result
+  return result.size > options.maxBytes ? 'tooLarge' : result
 }
 
 function DefaultPicker({ view, label, mixed }: { view: View; label: string; mixed: boolean }) {
@@ -177,7 +185,12 @@ export function FilePicker(options: Options) {
       options.onPreparing?.(false)
       if (!regular.current || current?.() === false) return
       if (typeof result === 'string') reject(result)
-      else await options.onFiles(result)
+      else if (options.onBatch) await options.onBatch(result.accepted, result.rejected)
+      else {
+        const [first, ...rest] = result.accepted
+        if (first) await options.onFiles([first, ...rest])
+        else reject('count')
+      }
     } catch {
       options.onPreparing?.(false)
       if (regular.current && current?.() !== false) reject('failed')

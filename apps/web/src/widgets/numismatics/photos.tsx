@@ -13,6 +13,7 @@ import { cn } from '@/shared/lib/utils'
 import { Dialog, DialogContent, DialogTitle } from '@/shared/ui/dialog'
 import { PhotoZoom } from '@/shared/ui/photo-zoom'
 import { Skeleton } from '@/shared/ui/skeleton'
+import { Timestamp } from '@/shared/ui/timestamp'
 
 import { useBack } from './modal'
 import { headersFor } from './use-archive'
@@ -167,7 +168,11 @@ export function Photos({
             </span>
           </span>
           <span className={draft ? 'sr-only' : undefined}>
-            {overview ? new Date(file.createdAt).toLocaleString() : t(file.role ?? 'photo')}
+            {overview ? (
+              <Timestamp value={file.createdAt} variant="inline" seconds />
+            ) : (
+              t(file.role ?? 'photo')
+            )}
           </span>
         </button>
       ))}

@@ -1,11 +1,5 @@
 import { useContext, useRef, useState } from 'react'
-import {
-  COIN_MAX_BYTES,
-  COIN_MIMES,
-  type CoinArchiveView,
-  type CoinFields,
-  type CoinImage,
-} from '@amcore/shared'
+import { type CoinArchiveView, type CoinFields, type CoinImage } from '@amcore/shared'
 
 import { LocalPhotos } from './photos'
 import type { ArchiveActions } from './use-archive'
@@ -39,11 +33,8 @@ export function useCapture(draft: Draft, api: ArchiveActions, used: CoinImage[])
   const [sending, setSending] = useState(false)
   const [failures, setFailures] = useState<string[]>([])
   const command = useRef({ key: '', id: '' })
-  const guard = useRef(api.current)
   const local = useContext(LocalPhotos)
   const [pending, setPending] = useState<string>()
-  const camera = useRef<HTMLInputElement>(null)
-  const gallery = useRef<HTMLInputElement>(null)
   const ready = draft.photos.filter((p) => p.state === 'ready')
 
   const missing = (['front', 'back'] as const).filter(
@@ -53,32 +44,27 @@ export function useCapture(draft: Draft, api: ArchiveActions, used: CoinImage[])
     const role = roles[f.id] ?? (draft.kind === 'place' ? 'detail' : (missing.shift() ?? 'detail'))
     return role === 'skip' ? [] : [{ id: f.id, role }]
   })
-  function pick(input: React.RefObject<HTMLInputElement | null>) {
-    guard.current = api.current
-    input.current?.click()
-  }
-  async function send(input: HTMLInputElement) {
-    const selected = Array.from(input.files ?? [])
-    input.value = ''
-    if (!selected.length || !guard.current()) return
+  async function send(selected: File[], invalid: File[]) {
+    if (!api.current()) return
     setSending(true)
-    const rejected: string[] = []
+    const rejected = invalid.map((file) => file.name)
     try {
       for (const file of selected) {
-        if (!guard.current()) return
-        if (!COIN_MIMES.some((m) => m === file.type) || file.size > COIN_MAX_BYTES) {
-          rejected.push(file.name)
-          continue
+        if (!api.current()) return
+        let id: string | undefined
+        try {
+          id = await fileId(draft.id, file)
+          if (!api.current()) return
+          local.set(id, file)
+          setPending(id)
+          if (await api.upload(draft, id, file)) continue
+        } catch {
+          // A file read failure must not discard the rest of the selection.
+        } finally {
+          setPending(undefined)
         }
-        const id = await fileId(draft.id, file)
-        if (!guard.current()) return
-        local.set(id, file)
-        setPending(id)
-        if (!(await api.upload(draft, id, file))) {
-          local.delete(id)
-          rejected.push(file.name)
-        }
-        setPending(undefined)
+        if (id) local.delete(id)
+        rejected.push(file.name)
       }
     } finally {
       setSending(false)
@@ -128,15 +114,8 @@ export function useCapture(draft: Draft, api: ArchiveActions, used: CoinImage[])
     for (const f of draft.photos) local.delete(f.id)
     return true
   }
-  const field = {
-    type: 'file',
-    hidden: true,
-    accept: 'image/*',
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) => void send(e.currentTarget),
-  }
-
   return {
-    field,
+    send,
     original,
     setOriginal,
     position,
@@ -145,10 +124,7 @@ export function useCapture(draft: Draft, api: ArchiveActions, used: CoinImage[])
     setRoles,
     sending,
     failures,
-    pick,
     pending,
-    camera,
-    gallery,
     ready,
     files,
     finish,

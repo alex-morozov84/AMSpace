@@ -24,6 +24,7 @@ import { refreshCoin } from './use-gallery'
 import 'client-only'
 
 const path = '/numismatics'
+export const filterKey = (owner: QueryOwner) => [...personalKey(owner), 'coin-filters']
 export const headersFor = (owner: QueryOwner) => ({
   'x-amcore-context-session': owner.contextSession,
 })
@@ -56,7 +57,10 @@ export function useArchive(owner: QueryOwner) {
           ? input.id
           : null
     async function update() {
-      if (!id || !current()) return
+      if (!current()) return
+      if (input.action === 'finish' || input.action === 'edit' || input.action === 'correct')
+        void client.invalidateQueries({ queryKey: filterKey(owner) })
+      if (!id) return
       await client.invalidateQueries({ queryKey: [...personalKey(owner), 'coin', id] })
       if (current())
         await refreshCoin(client, owner, id, current).catch(() =>

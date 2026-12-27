@@ -12,6 +12,7 @@ import { Chips, Filters, initial } from './filters'
 import { type Mode, TileSkeleton, toolLayout } from './loading'
 import { Problem } from './modal'
 import { Photo } from './photos'
+import { Retry } from './retry'
 import { Tiles } from './tiles'
 import type { ArchiveActions } from './use-archive'
 import { useGallery } from './use-gallery'
@@ -189,13 +190,7 @@ export function Gallery({ data, api, go, start }: Props) {
         {query.isFetching && <TileSkeleton mode={mode} size={size} />}
         {query.isPaused && <p role="status">{t('offline')}</p>}
         <Problem error={query.error} />
-        {query.isError && (
-          <Button
-            onClick={() => (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())}
-          >
-            {t('retry')}
-          </Button>
-        )}
+        {query.isError && <Retry query={query} />}
       </div>
     </div>
   )

@@ -6,7 +6,6 @@ import {
   coinFieldsSchema,
   type CoinImage,
 } from '@amcore/shared'
-import { Camera, Images } from 'lucide-react'
 
 import { useLocalizedForm } from '@/shared/hooks/use-localized-form'
 import { Button } from '@/shared/ui/button'
@@ -15,6 +14,7 @@ import { Input } from '@/shared/ui/input'
 
 import { Choice, Membership, type Place, PlaceChoice } from './controls'
 import { actions, blank, Fields } from './fields'
+import { Intake } from './intake'
 import { Confirmation, Leave, Modal, Problem } from './modal'
 import { Photo, Photos } from './photos'
 import type { ArchiveActions } from './use-archive'
@@ -50,7 +50,7 @@ export function Capture({
   })
   const { isDirty } = form.formState
   const {
-    field,
+    send,
     original,
     setOriginal,
     position,
@@ -59,10 +59,7 @@ export function Capture({
     setRoles,
     sending,
     failures,
-    pick,
     pending,
-    camera,
-    gallery,
     ready,
     files,
     finish,
@@ -99,34 +96,7 @@ export function Capture({
       >
         {draft.number && <strong>{t('number', { n: draft.number })}</strong>}{' '}
         <p className="text-sm">{t(draft.kind === 'new' ? 'captureHint' : 'moreHint')}</p>
-        <p className="text-sm text-muted-foreground">{t('formats')}</p>
-        <div className="flex flex-wrap gap-2">
-          <input {...field} ref={camera} capture="environment" />
-          <input {...field} ref={gallery} multiple />
-          <Button
-            type="button"
-            className="h-12 flex-1"
-            disabled={sending}
-            onClick={() => {
-              pick(camera)
-            }}
-          >
-            <Camera />
-            {t('camera')}
-          </Button>
-          <Button
-            type="button"
-            className="h-12 flex-1"
-            variant="outline"
-            disabled={sending}
-            onClick={() => {
-              pick(gallery)
-            }}
-          >
-            <Images />
-            {t('gallery')}
-          </Button>
-        </div>
+        <Intake current={api.current} disabled={sending || api.busy} send={send} />
         {sending && <p role="status">{t('sending')}</p>}
         {failures.length > 0 && (
           <p role="alert" className="break-words text-destructive">
