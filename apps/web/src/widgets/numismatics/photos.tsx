@@ -51,10 +51,12 @@ export function Photo({
   file,
   slide,
   small,
+  captioned,
 }: {
   owner: QueryOwner
   file: CoinImage
   small?: boolean
+  captioned?: boolean
   slide?: Slide
 }) {
   const t = useTranslations('coins')
@@ -121,7 +123,7 @@ export function Photo({
   return (
     <Image
       src={url}
-      alt={alt}
+      alt={captioned ? '' : alt}
       width={256}
       height={256}
       unoptimized
@@ -164,12 +166,12 @@ export function Photos({
         >
           <span
             className={cn(
-              'relative grid aspect-square overflow-hidden rounded-xl bg-muted [&>img]:size-full',
+              'relative grid aspect-square overflow-hidden rounded-xl bg-muted [&>img]:absolute [&>img]:inset-0 [&>img]:size-full',
               files.length === 1 && 'md:aspect-[1.45]',
               compact && 'aspect-[1.65] md:aspect-[2]'
             )}
           >
-            <Photo owner={owner} file={file} small={draft} />
+            <Photo owner={owner} file={file} small={draft} captioned />
             <span className="absolute right-2 bottom-2 rounded-lg bg-card p-1.5 text-foreground">
               <Expand className="size-4" />
             </span>
