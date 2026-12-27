@@ -157,7 +157,7 @@ function Owned({ owner }: { owner: QueryOwner }) {
                 ) : (
                   detail.isPending && <CardSkeleton />
                 )}
-                {detail.error && (
+                {detail.isError && (
                   <>
                     <ApiErrorAlert error={detail.error} />
                     <Button onClick={() => detail.refetch()}>{t('retry')}</Button>

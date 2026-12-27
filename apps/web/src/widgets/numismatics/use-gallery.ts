@@ -3,6 +3,7 @@ import { type CoinGalleryQuery, type CoinPage, coinPageSchema } from '@amcore/sh
 import { type InfiniteData, type QueryClient, useInfiniteQuery } from '@tanstack/react-query'
 
 import { apiClient } from '@/shared/api'
+import { retryRateLimitedRead } from '@/shared/api/query-client'
 import { personalKey, type QueryOwner } from '@/shared/api/query-session'
 
 import 'client-only'
@@ -22,7 +23,7 @@ export function useGallery(owner: QueryOwner, input: CoinGalleryQuery) {
     initialPageParam: undefined as string | undefined,
     queryFn: ({ signal, pageParam }) => request(owner, { ...input, cursor: pageParam }, signal),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
-    retry: false,
+    retry: retryRateLimitedRead,
     staleTime: Infinity,
     gcTime: 0,
   })

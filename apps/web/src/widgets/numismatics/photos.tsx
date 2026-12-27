@@ -7,6 +7,7 @@ import { Expand } from 'lucide-react'
 import { ImageSlide } from 'yet-another-react-lightbox'
 
 import { apiClient } from '@/shared/api'
+import { retryRateLimitedRead } from '@/shared/api/query-client'
 import { personalKey, type QueryOwner } from '@/shared/api/query-session'
 import { cn } from '@/shared/lib/utils'
 import { Dialog, DialogContent, DialogTitle } from '@/shared/ui/dialog'
@@ -65,7 +66,7 @@ export function Photo({
       coinPreviewSchema.parse(await apiClient.get(path, { signal, headers: headersFor(owner) })),
     refetchInterval: (q) => (q.state.data?.preview || q.state.error ? false : 10000),
     staleTime: Infinity,
-    retry: false,
+    retry: retryRateLimitedRead,
   })
   const ready = file.preview || status.data?.preview
 
@@ -78,8 +79,8 @@ export function Photo({
         headers: headersFor(owner),
         signal,
       }),
-    gcTime: 0,
-    retry: false,
+    gcTime: variant === 'small' ? 60_000 : 0,
+    retry: retryRateLimitedRead,
   })
   const blob = data ?? local.get(file.id)
   const [url, setUrl] = useState('')

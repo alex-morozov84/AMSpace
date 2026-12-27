@@ -10,6 +10,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { apiClient } from '@/shared/api'
 import { getErrorStatus } from '@/shared/api/errors'
+import { retryRateLimitedRead } from '@/shared/api/query-client'
 import {
   captureQuerySession,
   isCurrentQuerySession,
@@ -38,7 +39,7 @@ export function useArchive(owner: QueryOwner) {
     queryKey,
     queryFn: async ({ signal }) =>
       archiveSchema.parse(await apiClient.get(path, { signal, headers })),
-    retry: false,
+    retry: retryRateLimitedRead,
   })
   const [error, setError] = useState<unknown>()
   const [busy, setBusy] = useState(false)
@@ -160,7 +161,7 @@ export function useCoin(owner: QueryOwner, id?: string) {
     queryKey: [...personalKey(owner), 'coin', id],
     enabled: !!id,
     queryFn: ({ signal }) => readCoin(owner, id!, signal),
-    retry: false,
+    retry: retryRateLimitedRead,
     gcTime: 0,
   })
 }
