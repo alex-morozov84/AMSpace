@@ -37,7 +37,12 @@ export function Capture({
   used: CoinImage[]
 }) {
   const t = useTranslations('coins')
-  const [confirm, ask] = useState(false)
+  const [confirm, ask] = useState<{ snapshot: string; run: () => Promise<boolean> }>()
+  const snapshot = JSON.stringify([
+    draft.selection?.revision,
+    draft.photos.map((f) => [f.id, f.state]),
+  ])
+  const stale = confirm !== undefined && confirm.snapshot !== snapshot
   const [leave, warn] = useState(false)
   const [placeId, choose] = useState(draft.selection ? draft.selection.placeId : draft.placeId)
   const form = useLocalizedForm<CoinFields>(coinFieldsSchema, {
@@ -214,21 +219,22 @@ export function Capture({
           variant="ghost"
           className="text-destructive"
           disabled={sending || api.busy}
-          onClick={() => ask(true)}
+          onClick={() => ask({ snapshot, run: discard })}
         >
           {t('discard')}
         </Button>
       )}
+      {stale && <p role="alert">{t('conflict')}</p>}
       <Confirmation
-        open={confirm}
-        onOpenChange={ask}
+        open={!!confirm && !stale}
+        onOpenChange={() => ask(undefined)}
         title={t('discardTitle')}
         description={t('discardHint', { count: draft.photos.length })}
         variant="destructive"
         confirmLabel={t('discard')}
         cancelLabel={t('cancel')}
         onConfirm={async () => {
-          if (await discard()) back()
+          if (confirm && !stale && (await confirm.run())) back()
         }}
       />
       <Leave open={leave} hide={() => warn(false)} leave={back} />
