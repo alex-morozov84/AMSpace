@@ -79,27 +79,42 @@ export async function refreshCoin(
   }
 }
 
+type Position = Pick<CoinPage['data'][number], 'id' | 'createdAt'>
+type CachedPage = CoinPage & { boundary?: Position }
+
 export function updatePages(
-  pages: CoinPage[],
+  pages: CachedPage[],
   order: CoinGalleryQuery['order'],
   id: string,
   result: CoinPage
-): CoinPage[] {
+): CachedPage[] {
   const row = result.data[0]
   // An unloaded match can be an existing coin beyond the last cursor.
   // Only the server knows whether it already contributed to the filtered total.
   const next = pages.map((page, index) => {
     const data = page.data.flatMap((item) => (item.id !== id ? [item] : row ? [row] : []))
-    return index === 0 ? { ...page, data, total: result.total } : { ...page, data }
+    const updated: CachedPage = { ...page, data }
+    if (index === 0) updated.total = result.total
+    // The next cursor excludes its anchor even when an edit hides that row.
+    const last = page.data.at(-1)
+    if (page.hasMore && !page.boundary && !row && last?.id === id)
+      updated.boundary = { id, createdAt: last.createdAt }
+    return updated
   })
   if (!row || next.some((page) => page.data.some((item) => item.id === id))) return next
+  const follows = (item: Position) => {
+    const comparison = item.createdAt.localeCompare(row.createdAt) || item.id.localeCompare(row.id)
+    return order === 'recent' ? comparison < 0 : comparison > 0
+  }
   for (const page of next) {
-    const index = page.data.findIndex((item) => {
-      const comparison =
-        item.createdAt.localeCompare(row.createdAt) || item.id.localeCompare(row.id)
-      return order === 'recent' ? comparison < 0 : comparison > 0
-    })
-    if (index < 0 && page.hasMore) continue
+    const index = page.data.findIndex(follows)
+    if (
+      index < 0 &&
+      page.hasMore &&
+      page.boundary?.id !== id &&
+      !(page.boundary && follows(page.boundary))
+    )
+      continue
     page.data.splice(index < 0 ? page.data.length : index, 0, row)
     break
   }

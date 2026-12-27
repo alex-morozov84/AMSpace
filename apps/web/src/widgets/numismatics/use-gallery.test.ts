@@ -43,3 +43,21 @@ it('inserts a match once in tied date order and removes it when filtered out', (
   expect(updatePages(added, 'recent', item.id, match)).toEqual(added)
   expect(updatePages(added, 'recent', item.id, { ...end, total: 60, data: [] })).toEqual(pages)
 })
+
+it.each(['oldest', 'recent'] as const)(
+  'restores a filtered cursor row before fetching the next page (%s)',
+  (order) => {
+    const all = Array.from({ length: 60 }, (_, i) => coin(order === 'oldest' ? i + 1 : 60 - i))
+    const boundary = all[29]
+    const input = [{ ...first, data: all.slice(0, 30) }]
+    const hidden = updatePages(input, order, boundary.id, { ...end, total: 59, data: [] })
+    expect(hidden[0].data).toHaveLength(29)
+    const restored = updatePages(hidden, order, boundary.id, {
+      ...end,
+      total: 60,
+      data: [boundary],
+    })
+    expect(restored[0].nextCursor).toBe(first.nextCursor)
+    expect([...restored[0].data, ...all.slice(30)]).toEqual(all)
+  }
+)
