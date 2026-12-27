@@ -83,7 +83,34 @@ describe('Private coin archive', () => {
     await upload(extra, Buffer.from('bad')).expect(400)
     expect((await read()).body.drafts[0].photos).toHaveLength(1)
     await upload(extra).expect(200)
+    const selection = {
+      revision: randomUUID(),
+      placeId,
+      position: '3',
+      original: true,
+      choices: [
+        { id: photo, role: 'back' },
+        { id: extra, role: 'skip' },
+      ],
+      details: {
+        title: 'Trial',
+        country: '',
+        year: '',
+        denomination: '',
+        condition: '',
+        source: '',
+        contributor: '',
+        note: '',
+      },
+    }
+    const pause = { action: 'pause', id, selection, previous: null }
+    await write(pause).expect(200)
+    await write(pause).expect(200)
+    expect((await read()).body.drafts[0].selection).toEqual(selection)
+    await write({ ...pause, selection: { ...selection, revision: randomUUID() } }).expect(409)
+    await read(owner, '/photos/' + photo + '/medium').expect(200)
     const finish = {
+      previous: selection.revision,
       action: 'finish',
       id,
       command: randomUUID(),
@@ -91,7 +118,10 @@ describe('Private coin archive', () => {
       original: true,
       position: '3',
     }
+    await write({ ...finish, previous: null }).expect(409)
     await Promise.all([write(finish).expect(200), write(finish).expect(200)])
+    await write(pause).expect(409)
+    expect((await db.coinBatch.findFirstOrThrow({ where: { id } })).selection).toBeNull()
     const retry = () => write({ ...finish, files: [{ id: extra, role: 'back' }] }).expect(409)
     await checkCleanup(ctx, owner.id, extra, retry)
     await retry()
@@ -102,6 +132,18 @@ describe('Private coin archive', () => {
     for (const variant of ['small', 'medium']) await read(owner, path + variant).expect(200)
     expect((await read(owner, path + 'original').expect(200)).body).toEqual(png)
     await write({ ...place, name: 'Renamed' }).expect(200)
+    const historic = await http
+      .post('/numismatics/gallery')
+      .auth(owner.token, { type: 'bearer' })
+      .send({
+        view: 'initial',
+        search: 'tray',
+        order: 'recent',
+        place: placeId,
+        initialPath: ['Tray'],
+      })
+      .expect(200)
+    expect(historic.body.total).toBe(1)
     const move = { action: 'move', id, version: 1, placeId: null, position: '' }
     const results = await Promise.all([write(move), write(move)])
     expect(results.map((r) => r.status).sort()).toEqual([200, 409])
@@ -126,6 +168,7 @@ describe('Private coin archive', () => {
       .expect(200)
     await write({
       ...finish,
+      previous: null,
       id: second,
       command: randomUUID(),
       details: {
@@ -166,6 +209,7 @@ describe('Private coin archive', () => {
       .expect(200)
     await write({
       ...finish,
+      previous: null,
       id: overview,
       command: randomUUID(),
       original: null,
@@ -188,6 +232,7 @@ describe('Private coin archive', () => {
       .expect(200)
     await write({
       ...finish,
+      previous: null,
       id: extraBatch,
       command: randomUUID(),
       files: [{ id: side, role: 'back' }],
@@ -210,6 +255,7 @@ describe('Private coin archive', () => {
     const [saved, removed] = await Promise.all([
       write({
         ...finish,
+        previous: null,
         id: draftId,
         command: randomUUID(),
         files: [{ id: file, role: 'front' }],

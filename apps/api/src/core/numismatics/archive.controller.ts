@@ -128,7 +128,9 @@ export class ArchiveController {
   @Put()
   @RequestContextPolicy({ kind: 'personal' })
   @Header('Cache-Control', 'private, no-store')
-  @ApiOperation({ summary: 'Create the archive, record a place, manage photos or update a coin' })
+  @ApiOperation({
+    summary: 'Create the archive, record a place, pause or finish uploads or update a coin',
+  })
   @SchemaResponse({ type: ArchiveDto, status: 200 })
   change(
     @CurrentUser() actor: RequestPrincipal,

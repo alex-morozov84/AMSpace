@@ -94,6 +94,7 @@ model CoinBatch {
   createdAt DateTime    @default(now()) @db.Timestamptz(3)
   command   String?     @db.Uuid
   digest    String?
+  selection Json?
   photos    CoinPhoto[]
 
   @@id([ownerId, id])

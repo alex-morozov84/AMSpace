@@ -38,12 +38,12 @@ export async function snapshot(db: Db, ownerId: string): Promise<CoinArchiveView
       photos: { some: { state: { in: ['pending', 'ready'] } } },
     },
     orderBy: { createdAt: 'asc' },
-    include: { photos },
+    include: { photos, coin: { select: { number: true } } },
   })
   return archiveSchema.parse({
     exists: true,
     places: places.map((p) => ({ ...p, photos: p.batches.flatMap((b) => b.photos.map(picture)) })),
-    drafts: drafts.map((d) => ({ ...d, photos: d.photos.map(picture) })),
+    drafts: drafts.map((d) => ({ ...d, number: d.coin?.number, photos: d.photos.map(picture) })),
   })
 }
 export async function detail(db: Db, ownerId: string, id: string): Promise<CoinView> {

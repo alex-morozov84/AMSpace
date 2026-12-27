@@ -69,7 +69,26 @@ export async function refreshCoin(
     if (!current()) return
     const loaded = old.pages.some((p) => p.data.some((c) => c.id === id))
     if (!loaded) {
-      if (row) await client.resetQueries({ queryKey, exact: true })
+      if (row)
+        client.setQueryData<InfiniteData<CoinPage>>(queryKey, (previous) => {
+          if (!previous || previous.pages.some((p) => p.data.some((c) => c.id === id)))
+            return previous
+          const before = (item: typeof row) => {
+            const comparison =
+              item.createdAt.localeCompare(row.createdAt) || item.id.localeCompare(row.id)
+            return input.order === 'recent' ? comparison < 0 : comparison > 0
+          }
+          const index = previous.pages.findIndex((p) => p.data.some(before))
+          const pages = previous.pages.map((p, i) => {
+            const total = p.total === undefined ? undefined : p.total + 1
+            if (index !== i && !(index < 0 && i === previous.pages.length - 1 && !p.hasMore))
+              return { ...p, total }
+            const data = p.data.slice()
+            data.splice(index < 0 ? data.length : data.findIndex(before), 0, row)
+            return { ...p, total, data }
+          })
+          return { ...previous, pages }
+        })
       continue
     }
     client.setQueryData<InfiniteData<CoinPage>>(

@@ -16,7 +16,7 @@ import { Input } from '@/shared/ui/input'
 import { Choice, Membership, type Place, PlaceChoice } from './controls'
 import { actions, blank, Fields } from './fields'
 import { Confirmation, Leave, Modal, Problem } from './modal'
-import { Photo } from './photos'
+import { Photo, Photos } from './photos'
 import type { ArchiveActions } from './use-archive'
 import { useCapture } from './use-capture'
 
@@ -39,8 +39,10 @@ export function Capture({
   const t = useTranslations('coins')
   const [confirm, ask] = useState(false)
   const [leave, warn] = useState(false)
-  const [placeId, choose] = useState(draft.placeId)
-  const form = useLocalizedForm<CoinFields>(coinFieldsSchema, { defaultValues: blank })
+  const [placeId, choose] = useState(draft.selection ? draft.selection.placeId : draft.placeId)
+  const form = useLocalizedForm<CoinFields>(coinFieldsSchema, {
+    defaultValues: draft.selection?.details ?? blank,
+  })
   const { isDirty } = form.formState
   const {
     field,
@@ -60,15 +62,18 @@ export function Capture({
     files,
     finish,
     discard,
+    pause,
   } = useCapture(draft, api, used)
   const exit = () => {
     if (!sending && !api.busy) {
       if (
         isDirty ||
-        position ||
-        original !== null ||
-        placeId !== draft.placeId ||
-        Object.keys(roles).length
+        position !== (draft.selection?.position ?? '') ||
+        original !== (draft.selection?.original ?? null) ||
+        placeId !== (draft.selection ? draft.selection.placeId : draft.placeId) ||
+        Object.entries(roles).some(
+          ([id, role]) => draft.selection?.choices.find((c) => c.id === id)?.role !== role
+        )
       )
         warn(true)
       else back()
@@ -76,7 +81,9 @@ export function Capture({
   }
   return (
     <Modal
-      heading={t(draft.kind === 'place' ? 'overview' : draft.kind === 'append' ? 'append' : 'add')}
+      heading={t(
+        draft.kind === 'place' ? 'overview' : draft.kind === 'append' ? 'append' : 'addCoin'
+      )}
       close={exit}
     >
       <form
@@ -85,6 +92,7 @@ export function Capture({
           if (await finish(placeId, details)) done()
         })}
       >
+        {draft.number && <strong>{t('number', { n: draft.number })}</strong>}{' '}
         <p className="text-sm">{t(draft.kind === 'new' ? 'captureHint' : 'moreHint')}</p>
         <p className="text-sm text-muted-foreground">{t('formats')}</p>
         <div className="flex flex-wrap gap-2">
@@ -131,7 +139,7 @@ export function Capture({
           )}
           {ready.map((f) => (
             <div key={f.id} className="space-y-2">
-              <Photo file={f} owner={api.owner} small />
+              <Photos files={[f]} owner={api.owner} compact draft />
               <Choice
                 label={t('role')}
                 value={files.find((x) => x.id === f.id)?.role ?? 'skip'}
@@ -167,18 +175,32 @@ export function Capture({
                 onChange={(e) => setPosition(e.target.value)}
               />
             )}
+            {original && placeId && (
+              <p className="text-sm text-muted-foreground">{t('bothLocations')}</p>
+            )}
             <Disclosure label={t('details')}>
               <Fields form={form} />
             </Disclosure>
           </>
         )}
         {files.length > 12 && <p role="alert">{t('limit')}</p>}
-
         <Problem error={api.error} />
         <div className={actions}>
           <Button type="button" variant="ghost" disabled={sending || api.busy} onClick={exit}>
             {t('cancel')}
           </Button>
+          {ready.length > 0 && (
+            <Button
+              variant="outline"
+              type="button"
+              disabled={sending || api.busy}
+              onClick={form.handleSubmit(async (details) => {
+                if (await pause(placeId, details)) back()
+              })}
+            >
+              {t('pause')}
+            </Button>
+          )}
           <Button
             type="submit"
             disabled={sending || !files.length || files.length > 12 || api.busy}

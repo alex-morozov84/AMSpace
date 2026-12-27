@@ -12,7 +12,7 @@ import { type Place, PlaceChoice, placePath } from './controls'
 import type { Props } from './gallery'
 import { Busy } from './loading'
 import { Leave, Modal, Problem } from './modal'
-import { Photos } from './photos'
+import { Cover, Photos } from './photos'
 import { useGallery } from './use-gallery'
 function PlaceCoins({ api, place, go }: Pick<Props, 'api' | 'go'> & { place: Place }) {
   const t = useTranslations('coins')
@@ -25,8 +25,18 @@ function PlaceCoins({ api, place, go }: Pick<Props, 'api' | 'go'> & { place: Pla
   return (
     <>
       {list.map((c) => (
-        <Button key={c.id} variant="outline" onClick={() => go({ type: 'coin', id: c.id })}>
-          {t('number', { n: c.number })} {c.title}
+        <Button
+          key={c.id}
+          className="h-auto w-full justify-start whitespace-normal"
+          variant="outline"
+          onClick={() => go({ type: 'coin', id: c.id })}
+        >
+          {c.cover && (
+            <span className="grid w-14 shrink-0">
+              <Cover file={c.cover} owner={api.owner} />
+            </span>
+          )}
+          {t('number', { n: c.number })} {c.denomination} {c.title}
         </Button>
       ))}
       <div ref={marker}>

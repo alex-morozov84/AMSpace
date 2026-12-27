@@ -59,7 +59,7 @@ function Timeline({ coin }: { coin: CoinView }) {
     ]
       .filter(Boolean)
       .join(t('separator'))
-    events.push({ at: c.at, title: t('corrected'), text, reason: c.reason, until: null })
+    events.push({ at: c.at, title: t('ownerCorrection'), text, reason: c.reason, until: null })
   }
   const date = (v: string) => fmt.dateTime(new Date(v), { dateStyle: 'short', timeStyle: 'short' })
   return (

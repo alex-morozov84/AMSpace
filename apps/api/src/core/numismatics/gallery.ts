@@ -33,16 +33,10 @@ function boundary(query: CoinGalleryQuery): Prisma.CoinWhereInput {
   throw new BadRequestException('Invalid collection cursor')
 }
 
-function filters({
-  view,
-  place,
-  search,
-  id,
-  country,
-  year,
-  denomination,
-  initialPath,
-}: CoinGalleryQuery): Prisma.CoinWhereInput {
+function filters(
+  { view, place, search, id, country, year, denomination, initialPath }: CoinGalleryQuery,
+  paths: string[][]
+): Prisma.CoinWhereInput {
   const original = view === 'initial'
   const current = {
     original,
@@ -68,7 +62,13 @@ function filters({
         { contributor: text },
         { source: text },
         { condition: text },
-        { placements: { some: { ...current, place: { name: text } } } },
+        ...(original
+          ? paths
+              .filter((path) =>
+                path.some((name) => name.toLowerCase().includes(term.toLowerCase()))
+              )
+              .map((path) => ({ placements: { some: { ...current, path: { equals: path } } } }))
+          : [{ placements: { some: { ...current, place: { name: text } } } }]),
       ]
       const n = term.replace(/^№/, '')
       if (/^\d+$/.test(n) && Number(n) <= 2147483647) OR.push({ number: Number(n) })
@@ -82,7 +82,20 @@ export async function gallery(
   ownerId: string,
   query: CoinGalleryQuery
 ): Promise<CoinPage> {
-  const where = { ownerId, ...filters(query) }
+  const paths =
+    query.view === 'initial' && query.search
+      ? await db.coinPlacement.groupBy({
+          by: ['path'],
+          where: { ownerId, original: true, until: null },
+        })
+      : []
+  const where = {
+    ownerId,
+    ...filters(
+      query,
+      paths.map((p) => p.path)
+    ),
+  }
   const direction = query.order === 'recent' ? 'desc' : 'asc'
   const rows = await db.coin.findMany({
     where: { AND: [where, boundary(query)] },

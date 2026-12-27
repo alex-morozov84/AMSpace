@@ -79,6 +79,14 @@ export function useArchive(owner: QueryOwner) {
       if (!current()) return
       const state = refreshed.data
       if (
+        input.action === 'pause' &&
+        !refreshed.error &&
+        state?.drafts.some(
+          (d) => d.id === input.id && d.selection?.revision === input.selection.revision
+        )
+      )
+        return state
+      if (
         input.action === 'discard' &&
         state &&
         !refreshed.error &&

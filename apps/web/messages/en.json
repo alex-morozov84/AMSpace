@@ -1,5 +1,9 @@
 {
   "coins": {
+    "pause": "Continue later",
+    "paused": "Draft saved",
+    "bothLocations": "This location will be both original and current.",
+    "ownerCorrection": "Owner corrected original record",
     "saved": "Saved",
     "moved": "Coin moved",
     "discarded": "Draft deleted",

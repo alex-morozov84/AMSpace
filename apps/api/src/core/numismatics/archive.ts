@@ -7,7 +7,7 @@ import {
   ConflictException,
   NotFoundException,
 } from '../../common/exceptions/index.js'
-import type { Prisma } from '../../generated/prisma/client.js'
+import { Prisma } from '../../generated/prisma/client.js'
 
 type Db = Prisma.TransactionClient
 export function conflict(): never {
@@ -71,10 +71,28 @@ export async function apply(
     })
     return
   }
+  if (input.action === 'pause') {
+    const batch = await db.coinBatch.findUnique({
+      where,
+      include: { photos: { where: { state: { in: ['ready', 'pending'] } }, select: { id: true } } },
+    })
+    if (!batch || batch.command || !batch.photos.length) conflict()
+    const prior = (batch.selection as { revision: string } | null)?.revision ?? null
+    if (prior === input.selection.revision) return
+    if (
+      prior !== input.previous ||
+      input.selection.choices.some((f) => !batch.photos.some((p) => p.id === f.id))
+    )
+      conflict()
+    await pathFor(db, ownerId, input.selection.placeId)
+    await db.coinBatch.update({ where, data: { selection: input.selection } })
+    return
+  }
   if (input.action === 'discard') {
     const batch = await db.coinBatch.findUnique({ where })
     if (!batch) missing()
     if (batch.command) conflict()
+    await db.coinBatch.update({ where, data: { selection: Prisma.DbNull } })
     await db.coinPhoto.updateMany({
       where: { ownerId, batchId: id, state: { in: ['pending', 'ready'] } },
       data: { state: 'discard' },
@@ -139,6 +157,11 @@ async function finish(
     if (batch.command !== command || batch.digest !== digest) conflict()
     return
   }
+  if (
+    ((batch.selection as { revision: string } | null)?.revision ?? null) !==
+    (input.previous ?? null)
+  )
+    conflict()
   if (await db.coinBatch.findFirst({ where: { ownerId, command } })) conflict()
   for (const [ordinal, file] of files.entries()) {
     const result = await db.coinPhoto.updateMany({
@@ -176,7 +199,12 @@ async function finish(
   }
   await db.coinBatch.update({
     where,
-    data: { command, digest, coinId: batch.kind === 'new' ? id : batch.coinId },
+    data: {
+      command,
+      digest,
+      selection: Prisma.DbNull,
+      coinId: batch.kind === 'new' ? id : batch.coinId,
+    },
   })
 }
 

@@ -97,7 +97,9 @@ export class ArchiveService {
         return snapshot(db, ownerId)
       },
       input.action === 'create' ? 'create' : 'existing',
-      input.action === 'finish' || input.action === 'discard' ? input.id : undefined
+      input.action === 'pause' || input.action === 'finish' || input.action === 'discard'
+        ? input.id
+        : undefined
     )
   }
   preview(actor: RequestPrincipal, id: string): Promise<{ preview: boolean }> {
@@ -114,7 +116,7 @@ export class ArchiveService {
     const result = await this.run(actor, async (db, ownerId) => {
       const row = await db.coinPhoto.findUnique({ where: { ownerId_id: { ownerId, id } } })
       if (!row || !['ready', 'attached'].includes(row.state)) missing()
-      if (row.state === 'ready' && variant === 'small') return { source: sourceKey(ownerId, id) }
+      if (row.state === 'ready' && variant !== 'original') return { source: sourceKey(ownerId, id) }
       if (variant !== 'original' && !row.preview) missing()
       return photoKey(ownerId, id, variant)
     })
@@ -122,7 +124,7 @@ export class ArchiveService {
     // Reopened drafts have no browser File. Render a transient thumbnail so cancellation
     // cannot leave stored derivatives or race a worker publishing them.
     const input = await this.storage.download(result.source)
-    const spec = MEDIA_PRESETS['private-attachment'].derivatives.find((d) => d.name === 'small')!
+    const spec = MEDIA_PRESETS['private-attachment'].derivatives.find((d) => d.name === variant)!
     return (await this.processor.process(input, spec)).buffer
   }
   async upload(

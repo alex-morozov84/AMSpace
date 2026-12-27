@@ -11,6 +11,7 @@ import { Choice, placePath } from './controls'
 import { Chips, Filters, initial } from './filters'
 import { type Mode, TileSkeleton, toolLayout } from './loading'
 import { Problem } from './modal'
+import { Photo } from './photos'
 import { Tiles } from './tiles'
 import type { ArchiveActions } from './use-archive'
 import { useGallery } from './use-gallery'
@@ -138,8 +139,20 @@ export function Gallery({ data, api, go, start }: Props) {
       {data.drafts
         .filter((d) => d.photos.length)
         .map((d) => (
-          <Button key={d.id} variant="outline" onClick={() => go({ type: 'draft', draft: d })}>
-            {t('resume', { n: d.photos.length })} {placePath(data.places, d.placeId)}
+          <Button
+            key={d.id}
+            className="h-auto min-h-11 max-w-full whitespace-normal"
+            variant="outline"
+            onClick={() => go({ type: 'draft', draft: d })}
+          >
+            {d.photos[0]?.state === 'ready' && (
+              <span className="w-10 shrink-0">
+                <Photo file={d.photos[0]} owner={api.owner} small />
+              </span>
+            )}
+            {t('resume', { n: d.photos.length })}{' '}
+            {d.number ? t('number', { n: d.number }) : t(d.kind === 'new' ? 'addCoin' : 'overview')}{' '}
+            {placePath(data.places, d.selection ? d.selection.placeId : d.placeId)}
           </Button>
         ))}
       <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">

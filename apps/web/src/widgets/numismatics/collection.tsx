@@ -39,13 +39,15 @@ function Owned({ owner }: { owner: QueryOwner }) {
         toast.add({
           type: 'success',
           title: t(
-            input.action === 'discard'
-              ? 'discarded'
-              : input.action === 'move'
-                ? 'moved'
-                : input.action === 'correct'
-                  ? 'corrected'
-                  : 'saved'
+            input.action === 'pause'
+              ? 'paused'
+              : input.action === 'discard'
+                ? 'discarded'
+                : input.action === 'move'
+                  ? 'moved'
+                  : input.action === 'correct'
+                    ? 'corrected'
+                    : 'saved'
           ),
         })
       return saved

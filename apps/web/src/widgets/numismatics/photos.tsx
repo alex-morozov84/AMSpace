@@ -70,10 +70,7 @@ export function Photo({
   const ready = file.preview || status.data?.preview
 
   const { data, error } = useQuery({
-    enabled:
-      !!ready ||
-      variant === 'original' ||
-      (small === true && file.state === 'ready' && !local.has(file.id)),
+    enabled: !!ready || variant === 'original' || (file.state === 'ready' && !local.has(file.id)),
     staleTime: Infinity,
     queryKey: [...personalKey(owner), 'coin-image', file.id, variant],
     queryFn: ({ signal }) =>
@@ -128,11 +125,13 @@ export function Photos({
   owner,
   compact = false,
   overview = false,
+  draft = false,
 }: {
   files: CoinImage[]
   owner: QueryOwner
   compact?: boolean
   overview?: boolean
+  draft?: boolean
 }) {
   const [index, setIndex] = useState<number>()
   const t = useTranslations('coins')
@@ -161,12 +160,12 @@ export function Photos({
               compact && 'aspect-[1.65] md:aspect-[2]'
             )}
           >
-            <Photo owner={owner} file={file} />
+            <Photo owner={owner} file={file} small={draft} />
             <span className="absolute right-2 bottom-2 rounded-lg bg-card p-1.5 text-foreground">
               <Expand className="size-4" />
             </span>
           </span>
-          <span>
+          <span className={draft ? 'sr-only' : undefined}>
             {overview ? new Date(file.createdAt).toLocaleString() : t(file.role ?? 'photo')}
           </span>
         </button>

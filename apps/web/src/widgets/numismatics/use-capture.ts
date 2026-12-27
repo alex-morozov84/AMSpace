@@ -29,9 +29,13 @@ async function fileId(batch: string, file: File) {
 }
 
 export function useCapture(draft: Draft, api: ArchiveActions, used: CoinImage[]) {
-  const [original, setOriginal] = useState<boolean | null>(null)
-  const [position, setPosition] = useState('')
-  const [roles, setRoles] = useState<Record<string, Role | 'skip'>>({})
+  const [saved] = useState(draft.selection)
+  const previous = saved?.revision ?? null
+  const [original, setOriginal] = useState<boolean | null>(saved?.original ?? null)
+  const [position, setPosition] = useState(saved?.position ?? '')
+  const [roles, setRoles] = useState<Record<string, Role | 'skip'>>(() =>
+    Object.fromEntries(saved?.choices.map((f) => [f.id, f.role]) ?? [])
+  )
   const [sending, setSending] = useState(false)
   const [failures, setFailures] = useState<string[]>([])
   const command = useRef({ key: '', id: '' })
@@ -42,9 +46,11 @@ export function useCapture(draft: Draft, api: ArchiveActions, used: CoinImage[])
   const gallery = useRef<HTMLInputElement>(null)
   const ready = draft.photos.filter((p) => p.state === 'ready')
 
-  const missing = (['front', 'back'] as const).filter((role) => !used.some((f) => f.role === role))
-  const files = ready.flatMap((f, i) => {
-    const role = roles[f.id] ?? (draft.kind === 'place' ? 'detail' : (missing[i] ?? 'detail'))
+  const missing = (['front', 'back'] as const).filter(
+    (role) => !used.some((f) => f.role === role) && !Object.values(roles).includes(role)
+  )
+  const files = ready.flatMap((f) => {
+    const role = roles[f.id] ?? (draft.kind === 'place' ? 'detail' : (missing.shift() ?? 'detail'))
     return role === 'skip' ? [] : [{ id: f.id, role }]
   })
   function pick(input: React.RefObject<HTMLInputElement | null>) {
@@ -87,6 +93,7 @@ export function useCapture(draft: Draft, api: ArchiveActions, used: CoinImage[])
     if (
       !(await api.change({
         action: 'finish',
+        previous,
         id: draft.id,
         command: command.current.id,
         files,
@@ -98,6 +105,18 @@ export function useCapture(draft: Draft, api: ArchiveActions, used: CoinImage[])
       return false
     for (const f of ready) if (!files.some((chosen) => chosen.id === f.id)) local.delete(f.id)
     return true
+  }
+  async function pause(placeId: string | null, details: CoinFields) {
+    const choices = ready.map((f) => ({
+      id: f.id,
+      role: files.find((c) => c.id === f.id)?.role ?? ('skip' as const),
+    }))
+    return api.change({
+      action: 'pause',
+      id: draft.id,
+      previous,
+      selection: { choices, original, position, placeId, details, revision: crypto.randomUUID() },
+    })
   }
   async function discard() {
     if (!(await api.change({ action: 'discard', id: draft.id }))) return false
@@ -129,5 +148,6 @@ export function useCapture(draft: Draft, api: ArchiveActions, used: CoinImage[])
     files,
     finish,
     discard,
+    pause,
   }
 }

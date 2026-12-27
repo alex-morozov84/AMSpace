@@ -31,6 +31,13 @@ const batch = {
   coinId: id.nullable(),
 }
 const role = z.enum(['front', 'back', 'edge', 'detail'])
+const selection = z.strictObject({
+  ...location,
+  original: z.boolean().nullable(),
+  details: coinFieldsSchema,
+  choices: z.array(z.strictObject({ id, role: role.or(z.literal('skip')) })).max(120),
+  revision: id,
+})
 export const coinCommandSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('create') }),
   z.strictObject({
@@ -41,8 +48,10 @@ export const coinCommandSchema = z.discriminatedUnion('action', [
     parentId: id.nullable(),
   }),
   z.strictObject({ action: z.literal('discard'), id }),
+  z.strictObject({ action: z.literal('pause'), id, selection, previous: id.nullable() }),
   z.strictObject({
     action: z.literal('finish'),
+    previous: id.nullable().optional(),
     id,
     command: id,
     details: coinFieldsSchema.optional(),
@@ -85,7 +94,14 @@ export const archiveSchema = z.object({
   places: z.array(
     z.object({ id, name: short, kind: short, parentId: id.nullable(), photos: z.array(photo) })
   ),
-  drafts: z.array(z.object({ ...batch, photos: z.array(photo) })),
+  drafts: z.array(
+    z.object({
+      ...batch,
+      number: z.number().nullish(),
+      selection: selection.nullish(),
+      photos: z.array(photo),
+    })
+  ),
 })
 export const coinDetailSchema = z.object({
   ...version,
