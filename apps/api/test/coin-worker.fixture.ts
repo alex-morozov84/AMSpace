@@ -1,3 +1,5 @@
+import { jest } from '@jest/globals'
+
 import { sourceKey } from '../src/core/numismatics/photos'
 import { PhotoWorker } from '../src/core/numismatics/photos-worker.module'
 import { MediaService } from '../src/infrastructure/media/index'
