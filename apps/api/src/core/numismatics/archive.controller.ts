@@ -9,7 +9,7 @@ import {
   Put,
   Query,
   Res,
-  type StreamableFile,
+  StreamableFile,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common'
@@ -170,6 +170,12 @@ export class ArchiveController {
     @Res({ passthrough: true }) response: Response
   ): Promise<StreamableFile> {
     const key = await this.service.download(actor, path.id, path.variant)
+    if (Buffer.isBuffer(key))
+      return new StreamableFile(key, {
+        type: 'image/webp',
+        disposition: 'attachment',
+        length: key.length,
+      })
     return this.downloads.streamObject(key, response)
   }
 }

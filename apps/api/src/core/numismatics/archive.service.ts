@@ -12,7 +12,11 @@ import {
 
 import { ForbiddenException } from '../../common/exceptions/index.js'
 import type { Prisma } from '../../generated/prisma/client.js'
-import { IMAGE_PROCESSOR, type ImageProcessor } from '../../infrastructure/media/index.js'
+import {
+  IMAGE_PROCESSOR,
+  type ImageProcessor,
+  MEDIA_PRESETS,
+} from '../../infrastructure/media/index.js'
 import { StorageService } from '../../infrastructure/storage/index.js'
 import { PrismaService } from '../../prisma/index.js'
 import { PortalAccessService } from '../organizations/portal-access.service.js'
@@ -102,17 +106,20 @@ export class ArchiveService {
       return row
     })
   }
-  download(actor: RequestPrincipal, id: string, variant: string): Promise<string> {
-    return this.run(actor, async (db, ownerId) => {
+  async download(actor: RequestPrincipal, id: string, variant: string): Promise<string | Buffer> {
+    const result = await this.run(actor, async (db, ownerId) => {
       const row = await db.coinPhoto.findUnique({ where: { ownerId_id: { ownerId, id } } })
-      if (
-        !row ||
-        !['ready', 'attached'].includes(row.state) ||
-        (variant !== 'original' && !row.preview)
-      )
-        missing()
+      if (!row || !['ready', 'attached'].includes(row.state)) missing()
+      if (row.state === 'ready' && variant === 'small') return { source: sourceKey(ownerId, id) }
+      if (variant !== 'original' && !row.preview) missing()
       return photoKey(ownerId, id, variant)
     })
+    if (typeof result === 'string') return result
+    // Reopened drafts have no browser File. Render a transient thumbnail so cancellation
+    // cannot leave stored derivatives or race a worker publishing them.
+    const input = await this.storage.download(result.source)
+    const spec = MEDIA_PRESETS['private-attachment'].derivatives.find((d) => d.name === 'small')!
+    return (await this.processor.process(input, spec)).buffer
   }
   async upload(
     actor: RequestPrincipal,

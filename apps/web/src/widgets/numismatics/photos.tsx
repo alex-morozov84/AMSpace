@@ -67,7 +67,10 @@ export function Photo({
   const ready = file.preview || status.data?.preview
 
   const { data, error } = useQuery({
-    enabled: !!ready || variant === 'original',
+    enabled:
+      !!ready ||
+      variant === 'original' ||
+      (small === true && file.state === 'ready' && !local.has(file.id)),
     staleTime: Infinity,
     queryKey: [...personalKey(owner), 'coin-image', file.id, variant],
     queryFn: ({ signal }) =>

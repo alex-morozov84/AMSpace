@@ -161,7 +161,7 @@ export function Capture({
         )}
         {ready.map((f) => (
           <div key={f.id} className="space-y-2">
-            <Photo file={f} owner={api.owner} />
+            <Photo file={f} owner={api.owner} small />
             <Choice
               label={t('role')}
               value={files.find((x) => x.id === f.id)?.role ?? 'skip'}
