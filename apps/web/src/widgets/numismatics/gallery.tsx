@@ -6,11 +6,12 @@ import { ArrowUpDown, GalleryHorizontal, Grid2X2, List, MapPin, Minus, Plus } fr
 import { Button } from '@/shared/ui/button'
 import { DebouncedSearchField } from '@/shared/ui/debounced-search-field'
 import { Empty, EmptyDescription } from '@/shared/ui/empty'
-import { Skeleton } from '@/shared/ui/skeleton'
 
 import { Choice, placePath } from './controls'
 import { Chips, Filters, initial } from './filters'
-import { type Mode, Tiles } from './tiles'
+import { type Mode, TileSkeleton, toolLayout } from './loading'
+import { Problem } from './modal'
+import { Tiles } from './tiles'
 import type { ArchiveActions } from './use-archive'
 import { useGallery } from './use-gallery'
 
@@ -88,7 +89,7 @@ export function Gallery({ data, api, go, start }: Props) {
           <span className="hidden sm:inline">{t('addCoin')}</span>
         </Button>
       </div>
-      <div className="grid grid-cols-[1fr_1.36fr] gap-2 md:grid-cols-[1fr_auto_12rem] md:gap-3 lg:grid-cols-[1fr_auto_12rem_auto]">
+      <div className={toolLayout}>
         <div className="col-span-2 md:col-span-1 [&_input]:h-11 [&_input]:rounded-lg [&_input]:bg-card [&_input]:text-base">
           <DebouncedSearchField
             identity="coin"
@@ -172,7 +173,8 @@ export function Gallery({ data, api, go, start }: Props) {
         open={(id) => go({ type: 'coin', id })}
       />
       <div ref={marker}>
-        {query.isFetching && <Skeleton className="h-20 w-full" />}
+        {query.isFetching && <TileSkeleton mode={mode} size={size} />}
+        <Problem error={query.error} />
         {query.isError && (
           <Button
             onClick={() => (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())}

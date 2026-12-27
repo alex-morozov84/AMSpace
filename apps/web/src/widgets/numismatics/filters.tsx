@@ -10,6 +10,7 @@ import { Button } from '@/shared/ui/button'
 import { Skeleton } from '@/shared/ui/skeleton'
 
 import { Choice, type Place, PlaceChoice, placePath } from './controls'
+import { Busy } from './loading'
 import { Modal, Problem } from './modal'
 import { headersFor } from './use-archive'
 
@@ -106,7 +107,16 @@ export function Filters({ value, apply, owner, places }: Props & { owner: QueryO
               />
             </div>
             {query.isPending ? (
-              <Skeleton className="col-span-full h-36" />
+              <Busy className="col-span-full">
+                <div className="grid grid-cols-2 gap-3">
+                  {[0, 1, 2, 3].map((i) => (
+                    <div key={i} className="grid gap-1">
+                      <Skeleton className="h-5 w-20" />
+                      <Skeleton className="h-11" />
+                    </div>
+                  ))}
+                </div>
+              </Busy>
             ) : query.error ? (
               <div className="col-span-full">
                 <Problem error={query.error} />

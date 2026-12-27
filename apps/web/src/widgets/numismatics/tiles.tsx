@@ -8,8 +8,8 @@ import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/button'
 
 import { type Place, placePath } from './controls'
+import type { Mode } from './loading'
 import { Cover } from './photos'
-export type Mode = 'grid' | 'catalog' | 'list'
 type Item = CoinPage['data'][number]
 type Props = {
   owner: QueryOwner
@@ -18,23 +18,10 @@ type Props = {
   open: (id: string) => void
   mode: Mode
 }
-const grids = [
-  'grid-cols-3 md:grid-cols-5 lg:grid-cols-6',
-  'grid-cols-2 md:grid-cols-4 lg:grid-cols-5',
-  'grid-cols-1 md:grid-cols-3 lg:grid-cols-4',
-]
+import { tileLayout } from './loading'
 export function Tiles({ list, size, ...props }: Props & { list: Item[]; size: number }) {
   return (
-    <div
-      className={cn(
-        'grid gap-2.5 md:gap-[18px]',
-        props.mode === 'grid'
-          ? grids[size]
-          : props.mode === 'catalog'
-            ? 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
-            : 'grid-cols-1 gap-0 divide-y rounded-2xl border bg-card md:gap-0'
-      )}
-    >
+    <div className={tileLayout(props.mode, size)}>
       {list.map((item) => (
         <Tile key={item.id} {...props} item={item} />
       ))}

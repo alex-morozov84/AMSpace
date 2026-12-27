@@ -1,5 +1,8 @@
 {
   "coins": {
+    "saved": "Saved",
+    "moved": "Coin moved",
+    "discarded": "Draft deleted",
     "separator": " · ",
     "arrow": " → ",
     "denied": "This collection is private. Sign in with the owner’s personal account with access to Numismatics.",

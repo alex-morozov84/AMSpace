@@ -10,25 +10,17 @@ import { fixedTheme } from '@/shared/lib/theme-availability'
 import { useTheme } from '@/shared/store'
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
-import { Skeleton } from '@/shared/ui/skeleton'
+import { toast } from '@/shared/ui/toast'
 
 import { Capture } from './capture'
 import { Card } from './card'
 import { Gallery, type Screen } from './gallery'
+import { CardSkeleton, Loading } from './loading'
 import { Modal, Problem } from './modal'
 import { LocalPhotos } from './photos'
 import { Places } from './places'
 import { useArchive, useCoin } from './use-archive'
 
-function Loading() {
-  return (
-    <div aria-busy="true" className="grid grid-cols-2 gap-4">
-      <Skeleton className="col-span-2 h-32" />
-      <Skeleton className="aspect-square" />
-      <Skeleton className="aspect-square" />
-    </div>
-  )
-}
 export function Collection() {
   const me = useCurrentUser()
   const owner = queryOwner(me.data)
@@ -38,7 +30,27 @@ export function Collection() {
 }
 function Owned({ owner }: { owner: QueryOwner }) {
   const t = useTranslations('coins')
-  const api = useArchive(owner)
+  const archive = useArchive(owner)
+  const api = {
+    ...archive,
+    async change(input: Parameters<typeof archive.change>[0]) {
+      const saved = await archive.change(input)
+      if (saved)
+        toast.add({
+          type: 'success',
+          title: t(
+            input.action === 'discard'
+              ? 'discarded'
+              : input.action === 'move'
+                ? 'moved'
+                : input.action === 'correct'
+                  ? 'corrected'
+                  : 'saved'
+          ),
+        })
+      return saved
+    },
+  }
   const [local] = useState(() => new Map<string, File>())
   const { data, error, isPending, refetch } = api.query
   const [screen, setScreen] = useState<Screen>({ type: 'gallery' })
@@ -91,7 +103,7 @@ function Owned({ owner }: { owner: QueryOwner }) {
   return (
     <LocalPhotos value={local}>
       <div className="space-y-4">
-        <Problem error={api.error} />
+        {screen.type === 'gallery' && <Problem error={api.error} />}
         {!!error && (
           <Button variant="outline" onClick={() => void refetch()}>
             {t('retry')}
@@ -107,13 +119,10 @@ function Owned({ owner }: { owner: QueryOwner }) {
           </div>
         ) : (
           <>
-            <>
-              <Gallery {...props} />
-            </>
+            <Gallery {...props} />
             {(place || screen.type === 'places') && (
               <Places {...props} key={place?.id ?? 'places'} place={place} />
             )}
-            {screen.type === 'draft' && !draft && <p role="status">{t('conflict')}</p>}
             {draft && (
               <Capture
                 key={draft.id}
@@ -134,8 +143,8 @@ function Owned({ owner }: { owner: QueryOwner }) {
             {screen.type === 'coin' && (
               <Modal wide heading={t('card')} close={back}>
                 <Problem error={api.error} />
-                {detail.isPending && <Loading />}
-                {screen.type === 'coin' && detail.error && (
+                {detail.isPending && <CardSkeleton />}
+                {detail.error && (
                   <>
                     <ApiErrorAlert error={detail.error} />
                     <Button onClick={() => detail.refetch()}>{t('retry')}</Button>

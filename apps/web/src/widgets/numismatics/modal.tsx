@@ -69,6 +69,7 @@ export function Modal({
       }}
     >
       <DialogContent
+        backdrop={{ forceRender: true, className: 'bg-black/40' }}
         closeLabel={t('close')}
         className={cn(
           'block max-h-[92dvh] max-w-[96vw] overflow-y-auto overscroll-contain rounded-[20px] p-4 text-base wrap-anywhere sm:max-w-[560px] sm:p-6 [&_[data-slot=dialog-close]]:z-10 [&_[data-slot=dialog-close]]:size-10',
@@ -95,7 +96,7 @@ export function Problem({ error }: { error: unknown }) {
 }
 export function Confirmation(props: React.ComponentProps<typeof ConfirmDialog>) {
   useBack(() => props.onOpenChange(false), props.open)
-  return <ConfirmDialog {...props} />
+  return <ConfirmDialog backdrop={{ forceRender: true }} {...props} />
 }
 export function Leave({
   open,

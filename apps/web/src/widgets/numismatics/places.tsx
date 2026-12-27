@@ -10,6 +10,7 @@ import { Skeleton } from '@/shared/ui/skeleton'
 
 import { type Place, PlaceChoice, placePath } from './controls'
 import type { Props } from './gallery'
+import { Busy } from './loading'
 import { Leave, Modal, Problem } from './modal'
 import { Photos } from './photos'
 import { useGallery } from './use-gallery'
@@ -29,7 +30,16 @@ function PlaceCoins({ api, place, go }: Pick<Props, 'api' | 'go'> & { place: Pla
         </Button>
       ))}
       <div ref={marker}>
-        {query.isFetching && <Skeleton className="h-12 w-full" />}
+        {query.isFetching && (
+          <Busy>
+            <div className="flex flex-wrap gap-2">
+              {[0, 1, 2].map((i) => (
+                <Skeleton key={i} className="h-10 w-32" />
+              ))}
+            </div>
+          </Busy>
+        )}
+        <Problem error={query.error} />
         {query.isError && (
           <Button
             onClick={() => (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())}

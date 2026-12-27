@@ -178,6 +178,7 @@ export function Photos({
         }}
       >
         <DialogContent
+          backdrop={{ forceRender: true, className: 'bg-black/40' }}
           closeLabel={t('close')}
           className="h-[90dvh] grid-rows-[auto_1fr_auto] sm:max-w-5xl"
         >
