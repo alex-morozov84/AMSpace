@@ -106,6 +106,8 @@ export class ArchiveController {
   @Header('Cache-Control', 'private, no-store')
   @ApiOperation({
     summary: 'Filter 30 coins in creation order with cover and face references, without history',
+    description:
+      'Without a cursor, total counts all matching coins. An optional id restricts only the returned rows when refreshing an edited coin.',
   })
   @SchemaResponse({ type: CoinPageDto, status: 200 })
   gallery(

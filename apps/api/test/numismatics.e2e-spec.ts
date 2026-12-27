@@ -195,6 +195,14 @@ describe('Private coin archive', () => {
       original: false,
       files: [{ id: other, role: 'front' }],
     }).expect(200)
+    const refresh = (search: string) =>
+      http
+        .post('/numismatics/gallery')
+        .auth(owner.token, { type: 'bearer' })
+        .send({ id, view: 'current', search, order: 'recent', place: 'all' })
+        .expect(200)
+    expect((await refresh('')).body).toMatchObject({ total: 2, data: [{ id }] })
+    expect((await refresh('Maya')).body).toMatchObject({ total: 1, data: [] })
     const open = await db.coinPlacement.findMany({ where: { placeId, position: '3', until: null } })
     expect(open.map((p) => [p.original, p.coinId])).toEqual(
       expect.arrayContaining([

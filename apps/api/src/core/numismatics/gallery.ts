@@ -34,7 +34,7 @@ function boundary(query: CoinGalleryQuery): Prisma.CoinWhereInput {
 }
 
 function filters(
-  { view, place, search, id, country, year, denomination, initialPath }: CoinGalleryQuery,
+  { view, place, search, country, year, denomination, initialPath }: CoinGalleryQuery,
   paths: string[][]
 ): Prisma.CoinWhereInput {
   const original = view === 'initial'
@@ -43,7 +43,7 @@ function filters(
     until: null,
     ...(original && initialPath && place ? { path: { equals: initialPath } } : {}),
   }
-  const where: Prisma.CoinWhereInput = { id, country, year, denomination }
+  const where: Prisma.CoinWhereInput = { country, year, denomination }
   if (original) where.original = true
   if (view === 'later') where.original = false
   if (view === 'unknown') where.original = null
@@ -98,7 +98,8 @@ export async function gallery(
   }
   const direction = query.order === 'recent' ? 'desc' : 'asc'
   const rows = await db.coin.findMany({
-    where: { AND: [where, boundary(query)] },
+    // A targeted refresh narrows the rows, never the filter-wide count.
+    where: { id: query.id, AND: [where, boundary(query)] },
     orderBy: [{ createdAt: direction }, { id: direction }],
     take: 31,
     select: {

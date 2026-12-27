@@ -69,43 +69,39 @@ export async function refreshCoin(
   for (const [queryKey, old] of all) {
     if (!old || !current()) continue
     const input = queryKey.at(-1) as CoinGalleryQuery
-    const row = (await request(owner, { ...input, id })).data[0]
+    const result = await request(owner, { ...input, id })
     if (!current()) return
-    const loaded = old.pages.some((p) => p.data.some((c) => c.id === id))
-    if (!loaded) {
-      if (row)
-        client.setQueryData<InfiniteData<CoinPage>>(queryKey, (previous) => {
-          if (!previous || previous.pages.some((p) => p.data.some((c) => c.id === id)))
-            return previous
-          const before = (item: typeof row) => {
-            const comparison =
-              item.createdAt.localeCompare(row.createdAt) || item.id.localeCompare(row.id)
-            return input.order === 'recent' ? comparison < 0 : comparison > 0
-          }
-          const index = previous.pages.findIndex((p) => p.data.some(before))
-          const pages = previous.pages.map((p, i) => {
-            const total = p.total === undefined ? undefined : p.total + 1
-            if (index !== i && !(index < 0 && i === previous.pages.length - 1 && !p.hasMore))
-              return { ...p, total }
-            const data = p.data.slice()
-            data.splice(index < 0 ? data.length : data.findIndex(before), 0, row)
-            return { ...p, total, data }
-          })
-          return { ...previous, pages }
-        })
-      continue
-    }
     client.setQueryData<InfiniteData<CoinPage>>(
       queryKey,
       (previous) =>
-        previous && {
-          ...previous,
-          pages: previous.pages.map((p) => ({
-            ...p,
-            total: p.total === undefined ? undefined : p.total - (row ? 0 : 1),
-            data: p.data.flatMap((c) => (c.id !== id ? [c] : row ? [row] : [])),
-          })),
-        }
+        previous && { ...previous, pages: updatePages(previous.pages, input.order, id, result) }
     )
   }
+}
+
+export function updatePages(
+  pages: CoinPage[],
+  order: CoinGalleryQuery['order'],
+  id: string,
+  result: CoinPage
+): CoinPage[] {
+  const row = result.data[0]
+  // An unloaded match can be an existing coin beyond the last cursor.
+  // Only the server knows whether it already contributed to the filtered total.
+  const next = pages.map((page, index) => {
+    const data = page.data.flatMap((item) => (item.id !== id ? [item] : row ? [row] : []))
+    return index === 0 ? { ...page, data, total: result.total } : { ...page, data }
+  })
+  if (!row || next.some((page) => page.data.some((item) => item.id === id))) return next
+  for (const page of next) {
+    const index = page.data.findIndex((item) => {
+      const comparison =
+        item.createdAt.localeCompare(row.createdAt) || item.id.localeCompare(row.id)
+      return order === 'recent' ? comparison < 0 : comparison > 0
+    })
+    if (index < 0 && page.hasMore) continue
+    page.data.splice(index < 0 ? page.data.length : index, 0, row)
+    break
+  }
+  return next
 }
