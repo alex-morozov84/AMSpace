@@ -25,6 +25,7 @@ async function setup() {
   })
   const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ ...blank, drafts: [draft] })
   const { result } = renderHook(() => useArchive(owner), {
+    reactStrictMode: true,
     wrapper: ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     ),
@@ -32,6 +33,10 @@ async function setup() {
   await waitFor(() => expect(result.current.query.data?.drafts).toHaveLength(1))
   return { client, get, result }
 }
+it('dispatches only one archive request on a Strict Mode mount', async () => {
+  const { get } = await setup()
+  expect(get).toHaveBeenCalledTimes(1)
+})
 it('refuses the result of a camera opened under a previous session', async () => {
   const { client, result } = await setup()
   const upload = vi.spyOn(apiClient, 'putForm')

@@ -16,6 +16,7 @@ import { Skeleton } from '@/shared/ui/skeleton'
 import { Timestamp } from '@/shared/ui/timestamp'
 
 import { useBack } from './modal'
+import { readIfActive } from './read-if-active'
 import { headersFor } from './use-archive'
 
 export const LocalPhotos = createContext(new Map<string, File>())
@@ -64,7 +65,11 @@ export function Photo({
     queryKey: [...personalKey(owner), 'coin-preview', file.id],
     enabled: !file.preview && file.state === 'attached',
     queryFn: async ({ signal }) =>
-      coinPreviewSchema.parse(await apiClient.get(path, { signal, headers: headersFor(owner) })),
+      coinPreviewSchema.parse(
+        await readIfActive(signal, () =>
+          apiClient.get(path, { signal, headers: headersFor(owner) })
+        )
+      ),
     refetchInterval: (q) => (q.state.data?.preview || q.state.error ? false : 10000),
     staleTime: Infinity,
     retry: retryRateLimitedRead,
@@ -76,10 +81,12 @@ export function Photo({
     staleTime: Infinity,
     queryKey: [...personalKey(owner), 'coin-image', file.id, variant],
     queryFn: ({ signal }) =>
-      apiClient.getBlob(path + '/' + variant, {
-        headers: headersFor(owner),
-        signal,
-      }),
+      readIfActive(signal, () =>
+        apiClient.getBlob(path + '/' + variant, {
+          headers: headersFor(owner),
+          signal,
+        })
+      ),
     gcTime: variant === 'small' ? 60_000 : 0,
     retry: retryRateLimitedRead,
   })

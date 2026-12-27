@@ -19,6 +19,7 @@ import {
   sameQueryOwner,
 } from '@/shared/api/query-session'
 
+import { readIfActive } from './read-if-active'
 import { refreshCoin } from './use-gallery'
 
 import 'client-only'
@@ -39,7 +40,9 @@ export function useArchive(owner: QueryOwner) {
   const query = useQuery({
     queryKey,
     queryFn: async ({ signal }) =>
-      archiveSchema.parse(await apiClient.get(path, { signal, headers })),
+      archiveSchema.parse(
+        await readIfActive(signal, () => apiClient.get(path, { signal, headers }))
+      ),
     retry: retryRateLimitedRead,
   })
   const [error, setError] = useState<unknown>()
@@ -164,7 +167,7 @@ export function useCoin(owner: QueryOwner, id?: string) {
   return useQuery({
     queryKey: [...personalKey(owner), 'coin', id],
     enabled: !!id,
-    queryFn: ({ signal }) => readCoin(owner, id!, signal),
+    queryFn: ({ signal }) => readIfActive(signal, () => readCoin(owner, id!, signal)),
     retry: retryRateLimitedRead,
     gcTime: 0,
   })

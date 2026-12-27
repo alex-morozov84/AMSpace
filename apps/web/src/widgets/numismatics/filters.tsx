@@ -12,6 +12,7 @@ import { Skeleton } from '@/shared/ui/skeleton'
 import { Choice, type Place, PlaceChoice, placePath } from './controls'
 import { Busy } from './loading'
 import { Modal, Problem } from './modal'
+import { readIfActive } from './read-if-active'
 import { Retry } from './retry'
 import { filterKey, headersFor } from './use-archive'
 
@@ -65,7 +66,9 @@ export function Filters({ value, apply, owner, places }: Props & { owner: QueryO
     enabled: !!draft,
     queryFn: async ({ signal }) =>
       coinFiltersSchema.parse(
-        await apiClient.get('/numismatics/filters', { headers: headersFor(owner), signal })
+        await readIfActive(signal, () =>
+          apiClient.get('/numismatics/filters', { headers: headersFor(owner), signal })
+        )
       ),
     retry: false,
   })

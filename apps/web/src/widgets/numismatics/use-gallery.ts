@@ -6,6 +6,8 @@ import { apiClient } from '@/shared/api'
 import { retryRateLimitedRead } from '@/shared/api/query-client'
 import { personalKey, type QueryOwner } from '@/shared/api/query-session'
 
+import { readIfActive } from './read-if-active'
+
 import 'client-only'
 
 const prefix = (owner: QueryOwner) => [...personalKey(owner), 'coin-gallery']
@@ -21,7 +23,8 @@ export function useGallery(owner: QueryOwner, input: CoinGalleryQuery) {
   const query = useInfiniteQuery({
     queryKey: [...prefix(owner), input],
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ signal, pageParam }) => request(owner, { ...input, cursor: pageParam }, signal),
+    queryFn: ({ signal, pageParam }) =>
+      readIfActive(signal, () => request(owner, { ...input, cursor: pageParam }, signal)),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     retry: retryRateLimitedRead,
     staleTime: Infinity,
