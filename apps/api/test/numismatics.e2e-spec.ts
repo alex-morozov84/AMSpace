@@ -9,6 +9,7 @@ import { setupPortalRoles } from '../src/core/organizations/portal-setup'
 
 import { signInFixtureAccount } from './account-fixture'
 import { restoreCoins } from './coin-restore.fixture'
+import { checkCleanup } from './coin-worker.fixture'
 import { type E2ETestContext, seedSystemRoles, setupE2ETest, teardownE2ETest } from './helpers'
 
 describe('Private coin archive', () => {
@@ -83,11 +84,14 @@ describe('Private coin archive', () => {
       position: '3',
     }
     await Promise.all([write(finish).expect(200), write(finish).expect(200)])
-    await write({ ...finish, files: [{ id: extra, role: 'back' }] }).expect(409)
+    const retry = () => write({ ...finish, files: [{ id: extra, role: 'back' }] }).expect(409)
+    await checkCleanup(ctx, owner.id, extra, retry)
+    await retry()
     await upload(extra).expect(409)
     const path = '/photos/' + photo + '/'
     for (const variant of ['original', 'small', 'medium'])
       await read(guest, path + variant).expect(403)
+    for (const variant of ['small', 'medium']) await read(owner, path + variant).expect(200)
     expect((await read(owner, path + 'original').expect(200)).body).toEqual(png)
     await write({ ...place, name: 'Renamed' }).expect(200)
     const move = { action: 'move', id, version: 1, placeId: null, position: '' }
@@ -123,7 +127,6 @@ describe('Private coin archive', () => {
         [false, second],
       ])
     )
-    await restoreCoins(ctx, owner.id, guest.id, organizationId)
     await write({
       ...move,
       action: 'correct',
@@ -132,6 +135,23 @@ describe('Private coin archive', () => {
       reason: 'Late find',
     }).expect(200)
     expect(await db.coinCorrection.count()).toBe(1)
+    const overview = randomUUID()
+    const frame = randomUUID()
+    await write({ action: 'start', id: overview, kind: 'place', placeId, coinId: null }).expect(200)
+    await http
+      .put('/numismatics/uploads/' + overview + '/' + frame)
+      .auth(owner.token, { type: 'bearer' })
+      .attach('file', png, 'overview.png')
+      .expect(200)
+    await write({
+      ...finish,
+      id: overview,
+      command: randomUUID(),
+      original: null,
+      position: '',
+      files: [{ id: frame, role: 'detail' }],
+    }).expect(200)
+    await restoreCoins(ctx, owner.id, guest.id, organizationId)
     await expect(db.coinPlace.deleteMany()).rejects.toMatchObject({ code: 'P2003' })
     await expect(db.user.delete({ where: { id: owner.id } })).rejects.toMatchObject({
       code: 'P2003',
