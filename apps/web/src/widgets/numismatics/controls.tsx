@@ -5,11 +5,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 export type Place = CoinArchiveView['places'][number]
 export function Choice({
   label,
+  icon,
   value,
   options,
   change,
 }: {
   label: string
+  icon?: React.ReactNode
   value: string
   options: [string, string][]
   change: (v: string) => void
@@ -21,7 +23,8 @@ export function Choice({
         if (v !== null) change(v)
       }}
     >
-      <SelectTrigger aria-label={label} className="h-11 w-full min-w-0">
+      <SelectTrigger aria-label={label} className="h-11 w-full min-w-0 bg-card">
+        {icon}
         <SelectValue className="truncate">
           {options.find((o) => o[0] === value)?.[1] ?? label}
         </SelectValue>
@@ -41,14 +44,19 @@ export function PlaceChoice({
   value,
   change,
   all = false,
+  recorded,
 }: {
   places: Place[]
   value: string | null
   change: (id: string | null) => void
   all?: boolean
+  recorded?: { placeId: string | null; path: string[] }
 }) {
   const t = useTranslations('coins')
-  const entries = places.map((p): [string, string] => [p.id, placePath(places, p.id)])
+  const entries = places.map((p): [string, string] => [
+    p.id,
+    recorded?.placeId === p.id ? recorded.path.join(' / ') : placePath(places, p.id),
+  ])
   if (all) entries.unshift(['all', t('all')])
   return (
     <Choice

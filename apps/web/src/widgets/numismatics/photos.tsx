@@ -3,20 +3,23 @@ import Image from 'next/image'
 import { useTranslations } from 'next-intl'
 import { type CoinImage, coinPreviewSchema } from '@amcore/shared'
 import { useQuery } from '@tanstack/react-query'
+import { Expand } from 'lucide-react'
 import { ImageSlide } from 'yet-another-react-lightbox'
 
 import { apiClient } from '@/shared/api'
 import { personalKey, type QueryOwner } from '@/shared/api/query-session'
+import { cn } from '@/shared/lib/utils'
 import { Dialog, DialogContent, DialogTitle } from '@/shared/ui/dialog'
 import { PhotoZoom } from '@/shared/ui/photo-zoom'
 import { Skeleton } from '@/shared/ui/skeleton'
 
+import { useBack } from './modal'
 import { headersFor } from './use-archive'
 
 export const LocalPhotos = createContext(new Map<string, File>())
 type PhotoProps = { owner: QueryOwner; file: CoinImage }
 export function Cover(props: PhotoProps) {
-  const marker = useRef<HTMLDivElement>(null)
+  const marker = useRef<HTMLSpanElement>(null)
   const [visible, show] = useState(false)
   useEffect(() => {
     const node = marker.current
@@ -34,9 +37,9 @@ export function Cover(props: PhotoProps) {
     return () => observer.disconnect()
   }, [])
   return (
-    <div ref={marker} className="aspect-square w-full">
+    <span ref={marker} className="aspect-square w-full">
       {visible ? <Photo {...props} small /> : <Skeleton className="size-full" />}
-    </div>
+    </span>
   )
 }
 type Slide = { width: number; height: number; offset: number; zoomed: boolean }
@@ -120,21 +123,52 @@ export function Photo({
     />
   )
 }
-export function Photos({ files, owner }: { files: CoinImage[]; owner: QueryOwner }) {
+export function Photos({
+  files,
+  owner,
+  compact = false,
+  overview = false,
+}: {
+  files: CoinImage[]
+  owner: QueryOwner
+  compact?: boolean
+  overview?: boolean
+}) {
   const [index, setIndex] = useState<number>()
   const t = useTranslations('coins')
+  useBack(() => setIndex(undefined), index !== undefined)
   if (!files.length) return null
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+    <div
+      className={cn(
+        'grid gap-2.5 sm:gap-3.5',
+        files.length > 1 && 'grid-cols-2',
+        compact && files.length === 1 && 'mx-auto max-w-xs'
+      )}
+    >
       {files.map((file, i) => (
         <button
           type="button"
-          className="min-w-0 cursor-zoom-in space-y-1 text-sm"
+          aria-label={t('expand', { name: t(file.role ?? 'photo') })}
+          className="min-w-0 cursor-zoom-in space-y-2 rounded-xl text-sm text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
           key={file.id}
           onClick={() => setIndex(i)}
         >
-          <Photo owner={owner} file={file} />
-          <span>{t(file.role ?? 'photo')}</span>
+          <span
+            className={cn(
+              'relative grid aspect-square overflow-hidden rounded-xl bg-muted [&>img]:size-full',
+              files.length === 1 && 'md:aspect-[1.45]',
+              compact && 'aspect-[1.65] md:aspect-[2]'
+            )}
+          >
+            <Photo owner={owner} file={file} />
+            <span className="absolute right-2 bottom-2 rounded-lg bg-card p-1.5 text-foreground">
+              <Expand className="size-4" />
+            </span>
+          </span>
+          <span>
+            {overview ? new Date(file.createdAt).toLocaleString() : t(file.role ?? 'photo')}
+          </span>
         </button>
       ))}
       <Dialog

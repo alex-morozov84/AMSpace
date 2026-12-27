@@ -1,1 +1,1 @@
-export { Collection } from './collection'
+export { Collection, CollectionTheme } from './collection'

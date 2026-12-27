@@ -27,21 +27,24 @@ model CoinPlace {
 }
 
 model Coin {
-  ownerId     String
-  archive     CoinArchive      @relation(fields: [ownerId], references: [ownerId], onDelete: Restrict)
-  id          String           @db.Uuid
-  number      Int
-  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
-  version     Int              @default(1)
-  title       String
-  note        String
-  original    Boolean?
-  contributor String
-  source      String
-  condition   String
-  placements  CoinPlacement[]
-  corrections CoinCorrection[]
-  batches     CoinBatch[]
+  ownerId      String
+  archive      CoinArchive      @relation(fields: [ownerId], references: [ownerId], onDelete: Restrict)
+  id           String           @db.Uuid
+  number       Int
+  createdAt    DateTime         @default(now()) @db.Timestamptz(3)
+  version      Int              @default(1)
+  title        String
+  country      String           @default("")
+  year         String           @default("")
+  denomination String           @default("")
+  note         String
+  original     Boolean?
+  contributor  String
+  source       String
+  condition    String
+  placements   CoinPlacement[]
+  corrections  CoinCorrection[]
+  batches      CoinBatch[]
 
   @@id([ownerId, id])
   @@unique([ownerId, number])

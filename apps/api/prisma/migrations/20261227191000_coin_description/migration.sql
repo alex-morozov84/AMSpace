@@ -1,0 +1,4 @@
+ALTER TABLE numismatics."Coin"
+  ADD COLUMN "country" TEXT NOT NULL DEFAULT '',
+  ADD COLUMN "year" TEXT NOT NULL DEFAULT '',
+  ADD COLUMN "denomination" TEXT NOT NULL DEFAULT '';

@@ -1,9 +1,15 @@
 import { z } from 'zod'
 
-import { type CoinGalleryQuery, type CoinPage, coinPageSchema } from '@amcore/shared'
+import {
+  type CoinFilters,
+  coinFiltersSchema,
+  type CoinGalleryQuery,
+  type CoinPage,
+  coinPageSchema,
+} from '@amcore/shared'
 
 import { BadRequestException } from '../../common/exceptions/index.js'
-import type { Prisma } from '../../generated/prisma/client.js'
+import { Prisma } from '../../generated/prisma/client.js'
 
 const anchor = z.strictObject({
   at: z.iso.datetime(),
@@ -27,27 +33,47 @@ function boundary(query: CoinGalleryQuery): Prisma.CoinWhereInput {
   throw new BadRequestException('Invalid collection cursor')
 }
 
-function filters({ view, place, search, id }: CoinGalleryQuery): Prisma.CoinWhereInput {
+function filters({
+  view,
+  place,
+  search,
+  id,
+  country,
+  year,
+  denomination,
+  initialPath,
+}: CoinGalleryQuery): Prisma.CoinWhereInput {
   const original = view === 'initial'
-  const current = { original, until: null }
-  const where: Prisma.CoinWhereInput = { id }
+  const current = {
+    original,
+    until: null,
+    ...(original && initialPath && place ? { path: { equals: initialPath } } : {}),
+  }
+  const where: Prisma.CoinWhereInput = { id, country, year, denomination }
   if (original) where.original = true
+  if (view === 'later') where.original = false
   if (view === 'unknown') where.original = null
   if (place !== 'all')
     where.placements = place === null ? { none: current } : { some: { ...current, placeId: place } }
-  if (search) {
-    const contains = search.replace(/[\\%_]/g, '\\$&')
-    const text = { contains, mode: 'insensitive' as const }
-    where.OR = [
-      { title: text },
-      { note: text },
-      { contributor: text },
-      { source: text },
-      { condition: text },
-    ]
-    if (/^\d+$/.test(search) && Number(search) <= 2147483647)
-      where.OR.push({ number: Number(search) })
-  }
+  if (search)
+    where.AND = search.split(/\s+/).map((term) => {
+      const contains = term.replace(/[\\%_]/g, '\\$&')
+      const text = { contains, mode: 'insensitive' as const }
+      const OR: Prisma.CoinWhereInput[] = [
+        { title: text },
+        { country: text },
+        { denomination: text },
+        { year: text },
+        { note: text },
+        { contributor: text },
+        { source: text },
+        { condition: text },
+        { placements: { some: { ...current, place: { name: text } } } },
+      ]
+      const n = term.replace(/^№/, '')
+      if (/^\d+$/.test(n) && Number(n) <= 2147483647) OR.push({ number: Number(n) })
+      return { OR }
+    })
   return where
 }
 
@@ -66,6 +92,10 @@ export async function gallery(
       id: true,
       number: true,
       title: true,
+      country: true,
+      year: true,
+      denomination: true,
+      original: true,
       createdAt: true,
       placements: { where: { original: query.view === 'initial', until: null } },
       batches: {
@@ -76,13 +106,21 @@ export async function gallery(
     },
   })
   const hasMore = rows.length > 30
-  const data = rows.slice(0, 30).map(({ batches, placements, createdAt, ...coin }) => {
+  const page = rows.slice(0, 30)
+  const sides = await gallerySides(
+    db,
+    ownerId,
+    page.map((c) => c.id)
+  )
+  const data = page.map(({ batches, placements, createdAt, ...coin }) => {
     const cover = batches[0]?.photos[0],
       location = placements[0]
     return {
       ...coin,
       createdAt: createdAt.toISOString(),
       location: location ?? null,
+      front: sides.get(coin.id + 'front') ?? null,
+      back: sides.get(coin.id + 'back') ?? null,
       cover: cover ? { ...cover, createdAt: cover.createdAt.toISOString() } : null,
     }
   })
@@ -98,5 +136,52 @@ export async function gallery(
     hasMore,
     nextCursor,
     total: query.cursor ? undefined : await db.coin.count({ where }),
+  })
+}
+
+// Limit results to two attached faces per visible item, including later additions.
+type Face = {
+  coinId: string
+  id: string
+  role: string
+  state: string
+  preview: boolean
+  createdAt: Date
+}
+async function gallerySides(
+  db: Prisma.TransactionClient,
+  owner: string,
+  ids: string[]
+): Promise<Map<string, Omit<Face, 'createdAt'> & { createdAt: string }>> {
+  const rows = ids.length
+    ? await db.$queryRaw<Face[]>`
+ SELECT DISTINCT ON (b."coinId",p.role) b."coinId",p.id,p.role,p.state,p.preview,p."createdAt"
+ FROM numismatics."CoinBatch" b JOIN numismatics."CoinPhoto" p
+ ON p."ownerId"=b."ownerId" AND p."batchId"=b.id
+ WHERE b."ownerId"=${owner} AND b."coinId" IN (${Prisma.join(ids.map((id) => Prisma.sql`${id}::uuid`))})
+ AND b.command IS NOT NULL AND p.state='attached' AND p.role IN ('front','back')
+ ORDER BY b."coinId",p.role,b."createdAt",b.id,p.ordinal,p.id`
+    : []
+  return new Map(
+    rows.map((p) => [p.coinId + p.role, { ...p, createdAt: p.createdAt.toISOString() }])
+  )
+}
+export async function filterOptions(
+  db: Prisma.TransactionClient,
+  ownerId: string
+): Promise<CoinFilters> {
+  const where = { ownerId }
+  const country = await db.coin.groupBy({ by: ['country'], where })
+  const year = await db.coin.groupBy({ by: ['year'], where })
+  const denomination = await db.coin.groupBy({ by: ['denomination'], where })
+  const initial = await db.coinPlacement.groupBy({
+    by: ['placeId', 'path'],
+    where: { ownerId, original: true, until: null, coin: { original: true } },
+  })
+  return coinFiltersSchema.parse({
+    country: country.map((c) => c.country).filter(Boolean),
+    year: year.map((c) => c.year).filter(Boolean),
+    denomination: denomination.map((c) => c.denomination).filter(Boolean),
+    initial,
   })
 }

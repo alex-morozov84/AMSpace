@@ -271,6 +271,7 @@ const EXPECTED: Record<string, Expected> = {
   'get /organizations/{orgId}/portal': { status: '200', kind: 'json' },
   'post /organizations/{orgId}/portal/invitations': { status: '202', kind: 'json' },
   'patch /organizations/{orgId}/portal/members/{userId}': { status: '204', kind: 'none' },
+  'get /numismatics/filters': { status: '200', kind: 'json' },
   'post /numismatics/gallery': { status: '200', kind: 'json' },
   'get /numismatics/coins/{id}': { status: '200', kind: 'json' },
   'get /numismatics': { status: '200', kind: 'json' },

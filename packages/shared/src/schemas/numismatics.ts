@@ -7,13 +7,22 @@ export const COIN_MIMES = ['image/jpeg', 'image/webp', 'image/png'] as const
 const id = z.uuid()
 const short = z.string().trim().max(120)
 const location = { placeId: id.nullable(), position: short }
+const description = { country: short, year: short, denomination: short }
 const details = {
+  ...description,
   title: short,
   note: z.string().max(5000),
   contributor: short,
   source: short,
   condition: short,
 }
+export const coinFieldsSchema = z.strictObject(details)
+export type CoinFields = z.infer<typeof coinFieldsSchema>
+const recorded = z.object({
+  ...location,
+  original: z.boolean().nullable(),
+  path: z.array(z.string()),
+})
 const version = { id, version: z.number().int().positive() }
 const batch = {
   id,
@@ -36,11 +45,15 @@ export const coinCommandSchema = z.discriminatedUnion('action', [
     action: z.literal('finish'),
     id,
     command: id,
+    details: coinFieldsSchema.optional(),
+    placeId: id.nullable().optional(),
     files: z.array(z.strictObject({ id, role })).min(1).max(12),
     original: z.boolean().nullable(),
     position: short,
   }),
-  z.strictObject({ action: z.literal('edit'), ...version, ...details }),
+  z
+    .strictObject({ action: z.literal('edit'), ...version, ...details })
+    .partial({ country: true, year: true, denomination: true }),
   z.strictObject({ action: z.literal('move'), ...version, ...location }),
   z.strictObject({
     action: z.literal('correct'),
@@ -82,7 +95,9 @@ export const coinDetailSchema = z.object({
   original: z.boolean().nullable(),
   photos: z.array(photo),
   placements: z.array(placement),
-  corrections: z.array(z.object({ reason: short, at: z.string() })),
+  corrections: z.array(
+    z.object({ reason: short, at: z.string(), before: recorded, after: recorded })
+  ),
 })
 export type CoinCommand = z.infer<typeof coinCommandSchema>
 export type CoinArchiveView = z.infer<typeof archiveSchema>
@@ -91,7 +106,11 @@ export type CoinImage = CoinView['photos'][number]
 export const coinGallerySchema = z.strictObject({
   search: z.string().trim().max(120),
   place: z.union([z.literal('all'), id, z.null()]),
-  view: z.enum(['current', 'initial', 'unknown']),
+  view: z.enum(['current', 'initial', 'unknown', 'later']),
+  country: short.optional(),
+  year: short.optional(),
+  denomination: short.optional(),
+  initialPath: z.array(short).optional(),
   order: z.enum(['recent', 'oldest']),
   cursor: z
     .string()
@@ -100,14 +119,25 @@ export const coinGallerySchema = z.strictObject({
     .optional(),
   id: id.optional(),
 })
+export const coinFiltersSchema = z.object({
+  country: z.array(short),
+  year: z.array(short),
+  denomination: z.array(short),
+  initial: z.array(z.object({ placeId: id, path: z.array(short) })),
+})
+export type CoinFilters = z.infer<typeof coinFiltersSchema>
 export const coinPageSchema = cursorResponseSchema(
   z.object({
     id,
     number: z.number(),
     title: short,
+    ...description,
+    original: z.boolean().nullable(),
     createdAt: z.string(),
     location: z.object({ ...location, path: z.array(z.string()) }).nullable(),
     cover: photo.nullable(),
+    front: photo.nullable(),
+    back: photo.nullable(),
   })
 ).extend({ total: z.number().optional() })
 export type CoinPage = z.infer<typeof coinPageSchema>

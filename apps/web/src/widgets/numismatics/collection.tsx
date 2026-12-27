@@ -1,18 +1,23 @@
 'use client'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslations } from 'next-intl'
+import { Moon, Sun } from 'lucide-react'
 
 import { useCurrentUser } from '@/entities/user'
 import { getErrorStatus } from '@/shared/api/errors'
 import { type QueryOwner, queryOwner } from '@/shared/api/query-session'
+import { fixedTheme } from '@/shared/lib/theme-availability'
+import { useTheme } from '@/shared/store'
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
 import { Skeleton } from '@/shared/ui/skeleton'
 
 import { Capture } from './capture'
 import { Card } from './card'
-import { Gallery, Places, type Screen } from './gallery'
+import { Gallery, type Screen } from './gallery'
+import { Modal, Problem } from './modal'
 import { LocalPhotos } from './photos'
+import { Places } from './places'
 import { useArchive, useCoin } from './use-archive'
 
 function Loading() {
@@ -37,17 +42,23 @@ function Owned({ owner }: { owner: QueryOwner }) {
   const [local] = useState(() => new Map<string, File>())
   const { data, error, isPending, refetch } = api.query
   const [screen, setScreen] = useState<Screen>({ type: 'gallery' })
-  const position = useRef(0)
-  const detail = useCoin(owner, screen.type === 'coin' ? screen.id : undefined)
-  const gallery = screen.type === 'gallery'
+
+  const [origin, remember] = useState<string>()
+  const detail = useCoin(
+    owner,
+    screen.type === 'coin'
+      ? screen.id
+      : screen.type === 'draft'
+        ? (screen.draft.coinId ?? undefined)
+        : undefined
+  )
   function go(next: Screen) {
-    if (gallery) position.current = window.scrollY
+    if (screen.type === 'place') remember(screen.id)
+    if (next.type === 'gallery') remember(undefined)
     api.clear()
     setScreen(next)
   }
-  useLayoutEffect(() => {
-    window.scrollTo(0, screen.type === 'gallery' ? position.current : 0)
-  }, [screen])
+  const back = () => go(origin ? { type: 'place', id: origin } : { type: 'gallery' })
   if (isPending) return <Loading />
   if (error && [401, 403, 409].includes(getErrorStatus(error) ?? 0))
     return <p role="alert">{t('denied')}</p>
@@ -73,30 +84,19 @@ function Owned({ owner }: { owner: QueryOwner }) {
   const props = { api, data, go, start }
   const draft =
     screen.type === 'draft'
-      ? (data.drafts.find((d) => d.id === screen.draft.id) ??
-        (screen.draft.photos.length ? undefined : screen.draft))
+      ? (data.drafts.find((d) => d.id === screen.draft.id) ?? screen.draft)
       : undefined
   const coin = screen.type === 'coin' && !detail.error ? detail.data : undefined
   const place = screen.type === 'place' ? data.places.find((p) => p.id === screen.id) : undefined
   return (
     <LocalPhotos value={local}>
       <div className="space-y-4">
-        {!gallery && (
-          <Button variant="ghost" onClick={() => go({ type: 'gallery' })}>
-            ← {t('collection')}
-          </Button>
-        )}
+        <Problem error={api.error} />
         {!!error && (
           <Button variant="outline" onClick={() => void refetch()}>
             {t('retry')}
           </Button>
         )}
-        {!!api.error &&
-          (getErrorStatus(api.error) === 409 ? (
-            <p role="alert">{t('conflict')}</p>
-          ) : (
-            <ApiErrorAlert error={api.error} />
-          ))}
         {!data.exists ? (
           <div className="mx-auto max-w-md space-y-4">
             <h1 className="text-3xl font-semibold">{t('collection')}</h1>
@@ -107,9 +107,9 @@ function Owned({ owner }: { owner: QueryOwner }) {
           </div>
         ) : (
           <>
-            <div hidden={!gallery}>
+            <>
               <Gallery {...props} />
-            </div>
+            </>
             {(place || screen.type === 'places') && (
               <Places {...props} key={place?.id ?? 'places'} place={place} />
             )}
@@ -119,41 +119,71 @@ function Owned({ owner }: { owner: QueryOwner }) {
                 key={draft.id}
                 api={api}
                 draft={draft}
-                back={() => go({ type: 'gallery' })}
+                places={data.places}
+                used={detail.data?.photos ?? []}
+                back={() => (draft.coinId ? go({ type: 'coin', id: draft.coinId }) : back())}
                 done={() =>
                   go(
                     draft.kind === 'place'
                       ? { type: 'place', id: draft.placeId! }
-                      : { type: 'coin', id: draft.coinId ?? draft.id }
+                      : { type: 'coin', id: draft.coinId ?? draft.id, fresh: draft.kind === 'new' }
                   )
                 }
               />
             )}
-            {screen.type === 'coin' && detail.isPending && <Loading />}
-            {screen.type === 'coin' && detail.error && (
-              <>
-                <ApiErrorAlert error={detail.error} />
-                <Button onClick={() => detail.refetch()}>{t('retry')}</Button>
-              </>
-            )}
-            {coin && (
-              <Card
-                key={coin.id}
-                coin={coin}
-                api={api}
-                places={data.places}
-                append={() => void start('append', coin.id)}
-                next={() =>
-                  void start(
-                    'new',
-                    coin.placements.find((p) => !p.original && !p.until)?.placeId ?? undefined
-                  )
-                }
-              />
+            {screen.type === 'coin' && (
+              <Modal wide heading={t('card')} close={back}>
+                <Problem error={api.error} />
+                {detail.isPending && <Loading />}
+                {screen.type === 'coin' && detail.error && (
+                  <>
+                    <ApiErrorAlert error={detail.error} />
+                    <Button onClick={() => detail.refetch()}>{t('retry')}</Button>
+                  </>
+                )}
+                {coin && (
+                  <Card
+                    key={coin.id}
+                    coin={coin}
+                    api={api}
+                    places={data.places}
+                    append={() => void start('append', coin.id)}
+                    fromPlace={!!origin}
+                    back={back}
+                    next={
+                      !screen.fresh
+                        ? undefined
+                        : () =>
+                            void start(
+                              'new',
+                              coin.placements.find((p) => !p.original && !p.until)?.placeId ??
+                                undefined
+                            )
+                    }
+                  />
+                )}
+              </Modal>
             )}
           </>
         )}
       </div>
     </LocalPhotos>
+  )
+}
+
+export function CollectionTheme() {
+  const { resolvedTheme, setTheme } = useTheme()
+  const t = useTranslations('coins')
+  if (fixedTheme()) return null
+  const dark = resolvedTheme === 'dark'
+  return (
+    <Button
+      className="size-11"
+      variant="ghost"
+      aria-label={t(dark ? 'light' : 'dark')}
+      onClick={() => setTheme(dark ? 'light' : 'dark')}
+    >
+      {dark ? <Sun /> : <Moon />}
+    </Button>
   )
 }

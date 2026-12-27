@@ -27,6 +27,20 @@ export async function checkPages(
   expect((await page({ place: null })).total).toBe(1)
   expect((await page({ view: 'initial' })).total).toBe(1)
   expect((await page({ search: '2' })).data[0]?.cover).toBeTruthy()
+  const filtered = await page({
+    view: 'later',
+    country: 'USA',
+    year: '2022',
+    denomination: 'Quarter',
+    search: 'Maya 2022',
+  })
+  expect(filtered.total).toBe(1)
+  expect(filtered.data[0]).toMatchObject({
+    number: 2,
+    front: { role: 'front' },
+    back: { role: 'back' },
+  })
+  expect((await page({ year: '1900' })).total).toBe(0)
   const rows = Array.from({ length: 67 }, (_, i) => ({
     ownerId,
     id: randomUUID(),

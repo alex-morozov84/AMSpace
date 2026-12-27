@@ -36,6 +36,7 @@ import {
   coinDetailSchema,
   coinDownloadSchema,
   coinFileSchema,
+  coinFiltersSchema,
   coinGallerySchema,
   coinPageSchema,
   coinPreviewSchema,
@@ -56,6 +57,7 @@ import {
 
 import { ArchiveService } from './archive.service.js'
 class CoinDetailDto extends createSchemaDto(coinDetailSchema) {}
+class FiltersDto extends createSchemaDto(coinFiltersSchema) {}
 class CoinGalleryDto extends createSchemaDto(coinGallerySchema) {}
 class CoinPreviewDto extends createSchemaDto(coinPreviewSchema) {}
 class CoinPageDto extends createSchemaDto(coinPageSchema) {}
@@ -88,12 +90,22 @@ export class ArchiveController {
   read(@CurrentUser() actor: RequestPrincipal): Promise<ArchiveDto> {
     return this.service.read(actor)
   }
+  @Get('filters')
+  @RequestContextPolicy({ kind: 'personal' })
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({
+    summary: 'List distinct countries, years, denominations and recorded initial paths',
+  })
+  @SchemaResponse({ type: FiltersDto, status: 200 })
+  filters(@CurrentUser() actor: RequestPrincipal): Promise<FiltersDto> {
+    return this.service.filters(actor)
+  }
   @Post('gallery')
   @HttpCode(200)
   @RequestContextPolicy({ kind: 'personal' })
   @Header('Cache-Control', 'private, no-store')
   @ApiOperation({
-    summary: 'Search 30 coins at a time in creation order, with a private search body',
+    summary: 'Filter 30 coins in creation order with cover and face references, without history',
   })
   @SchemaResponse({ type: CoinPageDto, status: 200 })
   gallery(

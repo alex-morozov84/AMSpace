@@ -128,6 +128,16 @@ describe('Private coin archive', () => {
       ...finish,
       id: second,
       command: randomUUID(),
+      details: {
+        title: 'Maya',
+        country: 'USA',
+        year: '2022',
+        denomination: 'Quarter',
+        note: '',
+        condition: '',
+        source: '',
+        contributor: '',
+      },
       original: false,
       files: [{ id: other, role: 'front' }],
     }).expect(200)
@@ -161,6 +171,26 @@ describe('Private coin archive', () => {
       original: null,
       position: '',
       files: [{ id: frame, role: 'detail' }],
+    }).expect(200)
+    await read(guest, '/filters').expect(403)
+    expect((await read(owner, '/filters').expect(200)).body).toMatchObject({
+      country: ['USA'],
+      year: ['2022'],
+      denomination: ['Quarter'],
+    })
+    const extraBatch = randomUUID(),
+      side = randomUUID()
+    await http
+      .put('/numismatics/uploads/' + extraBatch + '/' + side)
+      .query({ kind: 'append', coinId: second })
+      .auth(owner.token, { type: 'bearer' })
+      .attach('file', png, 'back.png')
+      .expect(200)
+    await write({
+      ...finish,
+      id: extraBatch,
+      command: randomUUID(),
+      files: [{ id: side, role: 'back' }],
     }).expect(200)
     await restoreCoins(ctx, owner.id, guest.id, organizationId)
     await write({ action: 'discard', id }).expect(409)

@@ -12,7 +12,7 @@ import { RouteProgressLink } from '@/shared/ui/route-progress-link'
 import { sessionAdmission } from '@/shared/ui/session-admission.server'
 import { SessionBanner } from '@/widgets/account-menu'
 import { FinanceEntry, FinanceHeaderMenu } from '@/widgets/finance-preview'
-import { Collection } from '@/widgets/numismatics'
+import { Collection, CollectionTheme } from '@/widgets/numismatics'
 
 import { loadPortalAccess } from './access'
 import { PortalSettingsContent } from './settings'
@@ -27,17 +27,25 @@ function PortalFrame({
   logoLink,
   compact,
   headerActions,
+  coinLabel,
 }: {
   children: ReactNode
   accountMenu: ReactNode
   logoLink?: { href: string; label: string }
   compact?: boolean
+  coinLabel?: string
   headerActions?: ReactNode
 }) {
   return (
     <div className="min-h-dvh">
       <header className="border-b border-line-soft bg-card">
-        <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-8">
+        <div
+          className={
+            coinLabel
+              ? 'mx-auto flex min-h-16 max-w-[1264px] items-center justify-between gap-2 px-[15px] sm:px-8'
+              : 'mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-8'
+          }
+        >
           <div className="flex min-w-0 items-center gap-3">
             {headerActions && (
               <ClientMessages namespaces={['financePreview']}>{headerActions}</ClientMessages>
@@ -56,8 +64,16 @@ function PortalFrame({
                 <AMSpaceLogo />
               </div>
             )}
+            {coinLabel && (
+              <span className="hidden border-l pl-3 font-semibold sm:block">{coinLabel}</span>
+            )}
           </div>
           <div className="flex items-center gap-3">
+            {coinLabel && (
+              <ClientMessages namespaces={['coins']}>
+                <CollectionTheme />
+              </ClientMessages>
+            )}
             <ClientMessages namespaces={['account', 'auth', 'nav', 'financePreview']}>
               {accountMenu}
             </ClientMessages>
@@ -66,9 +82,11 @@ function PortalFrame({
       </header>
       <main
         className={
-          compact
-            ? 'mx-auto max-w-6xl px-4 py-4 sm:px-8 sm:py-12'
-            : 'mx-auto max-w-6xl px-4 py-8 sm:px-8 sm:py-12'
+          coinLabel
+            ? 'mx-auto max-w-[1264px] px-[15px] py-5 sm:px-8 sm:py-9'
+            : compact
+              ? 'mx-auto max-w-6xl px-4 py-4 sm:px-8 sm:py-12'
+              : 'mx-auto max-w-6xl px-4 py-8 sm:px-8 sm:py-12'
         }
       >
         <SessionBanner />
@@ -158,6 +176,9 @@ export async function PortalApplication({
   return (
     <PortalFrame
       accountMenu={accountMenu}
+      coinLabel={
+        parsed.data === 'numismatics' ? (await getTranslations('coins'))('app') : undefined
+      }
       compact={parsed.data === 'finance'}
       headerActions={parsed.data === 'finance' ? <FinanceHeaderMenu /> : undefined}
       logoLink={access.apps.length > 1 ? { href: '/apps', label: t('applicationList') } : undefined}

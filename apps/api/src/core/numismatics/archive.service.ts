@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common'
 import {
   type CoinArchiveView,
   type CoinCommand,
+  type CoinFilters,
   type CoinGalleryQuery,
   type CoinPage,
   type CoinTarget,
@@ -22,7 +23,7 @@ import { PrismaService } from '../../prisma/index.js'
 import { PortalAccessService } from '../organizations/portal-access.service.js'
 
 import { apply, conflict, missing, reserve } from './archive.js'
-import { gallery } from './gallery.js'
+import { filterOptions, gallery } from './gallery.js'
 import { inspect, photoKey, sourceKey } from './photos.js'
 import { detail, snapshot } from './snapshot.js'
 
@@ -78,6 +79,9 @@ export class ArchiveService {
         exists ? snapshot(db, ownerId) : { exists: false, places: [], drafts: [] },
       'open'
     )
+  }
+  filters(actor: RequestPrincipal): Promise<CoinFilters> {
+    return this.run(actor, filterOptions)
   }
   gallery(actor: RequestPrincipal, input: CoinGalleryQuery): Promise<CoinPage> {
     return this.run(actor, (db, ownerId) => gallery(db, ownerId, input))

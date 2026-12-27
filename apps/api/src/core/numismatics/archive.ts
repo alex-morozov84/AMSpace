@@ -44,11 +44,12 @@ async function placement(
   coinId: string,
   original: boolean,
   placeId: string | null,
-  position: string
+  position: string,
+  recordedPath?: string[]
 ): Promise<{ placeId: string | null; position: string; path: string[] }> {
   const key = { ownerId, coinId, original }
   await db.coinPlacement.updateMany({ where: { ...key, until: null }, data: { until: new Date() } })
-  const path = await pathFor(db, ownerId, placeId)
+  const path = recordedPath ?? (await pathFor(db, ownerId, placeId))
   if (placeId) await db.coinPlacement.create({ data: { ...key, placeId, position, path } })
   return { placeId, position: placeId ? position : '', path }
 }
@@ -89,12 +90,18 @@ export async function apply(
   if (coin.version !== input.version) conflict()
   const version = { increment: 1 }
   if (input.action === 'edit') {
-    const { title, note, condition, contributor, source } = input
-    await db.coin.update({ where, data: { version, title, note, condition, contributor, source } })
+    const { title, note, condition, contributor, source, denomination, year, country } = input
+    await db.coin.update({
+      where,
+      data: { version, title, note, condition, contributor, source, denomination, year, country },
+    })
     return
   }
   const correcting = input.action === 'correct'
-  const next = await placement(db, ownerId, id, correcting, input.placeId, input.position)
+  const originalPlace = coin.placements[0]
+  const path =
+    correcting && originalPlace?.placeId === input.placeId ? originalPlace?.path : undefined
+  const next = await placement(db, ownerId, id, correcting, input.placeId, input.position, path)
   if (correcting) {
     const p = coin.placements[0]
     await db.coinCorrection.create({
@@ -145,6 +152,7 @@ async function finish(
     data: { state: 'discard' },
   })
   if (batch.kind === 'new') {
+    const placeId = input.placeId === undefined ? batch.placeId : input.placeId
     const archive = await db.coinArchive.update({
       where: { ownerId },
       data: { nextNumber: { increment: 1 } },
@@ -160,10 +168,11 @@ async function finish(
         source: '',
         contributor: '',
         note: '',
+        ...input.details,
       },
     })
-    await placement(db, ownerId, id, false, batch.placeId, position)
-    if (original) await placement(db, ownerId, id, true, batch.placeId, position)
+    await placement(db, ownerId, id, false, placeId, position)
+    if (original) await placement(db, ownerId, id, true, placeId, position)
   }
   await db.coinBatch.update({
     where,
