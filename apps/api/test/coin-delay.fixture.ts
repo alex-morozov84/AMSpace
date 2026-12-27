@@ -79,7 +79,12 @@ export async function checkDelay(
   await http
     .put('/numismatics')
     .auth(token, { type: 'bearer' })
-    .send({ action: 'discard', id: batch })
+    .send({
+      action: 'discard',
+      id: batch,
+      previous: null,
+      expected: [{ id: (await get()).body.drafts[0].photos[0].id, state: 'ready' }],
+    })
     .expect(200)
   await send().expect(409)
 }

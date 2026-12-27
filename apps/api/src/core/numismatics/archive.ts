@@ -54,6 +54,27 @@ async function placement(
   return { placeId, position: placeId ? position : '', path }
 }
 
+// The batch lock covers both this comparison and the terminal write.
+// Never discard an unseen upload, even if another tab only completed a retry.
+async function checkFrames(
+  db: Db,
+  ownerId: string,
+  batchId: string,
+  expected: { id: string; state: string }[]
+): Promise<void> {
+  const actual = await db.coinPhoto.findMany({
+    where: { ownerId, batchId, state: { in: ['pending', 'ready'] } },
+    select: { id: true, state: true },
+  })
+  const known = new Map(expected.map((p) => [p.id, p.state]))
+  if (
+    !actual.length ||
+    actual.length !== known.size ||
+    actual.some((p) => known.get(p.id) !== p.state)
+  )
+    conflict()
+}
+
 export async function apply(
   db: Db,
   ownerId: string,
@@ -91,7 +112,12 @@ export async function apply(
   if (input.action === 'discard') {
     const batch = await db.coinBatch.findUnique({ where })
     if (!batch) missing()
-    if (batch.command) conflict()
+    if (
+      batch.command ||
+      ((batch.selection as { revision: string } | null)?.revision ?? null) !== input.previous
+    )
+      conflict()
+    await checkFrames(db, ownerId, id, input.expected)
     await db.coinBatch.update({ where, data: { selection: Prisma.DbNull } })
     await db.coinPhoto.updateMany({
       where: { ownerId, batchId: id, state: { in: ['pending', 'ready'] } },
@@ -162,6 +188,12 @@ async function finish(
     (input.previous ?? null)
   )
     conflict()
+  await checkFrames(
+    db,
+    ownerId,
+    id,
+    input.expected ?? files.map((f) => ({ id: f.id, state: 'ready' }))
+  )
   if (await db.coinBatch.findFirst({ where: { ownerId, command } })) conflict()
   for (const [ordinal, file] of files.entries()) {
     const result = await db.coinPhoto.updateMany({

@@ -38,6 +38,7 @@ const selection = z.strictObject({
   choices: z.array(z.strictObject({ id, role: role.or(z.literal('skip')) })).max(120),
   revision: id,
 })
+const expected = z.array(z.strictObject({ id, state: z.enum(['pending', 'ready']) })).min(1)
 export const coinCommandSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('create') }),
   z.strictObject({
@@ -47,10 +48,11 @@ export const coinCommandSchema = z.discriminatedUnion('action', [
     kind: short.min(1),
     parentId: id.nullable(),
   }),
-  z.strictObject({ action: z.literal('discard'), id }),
+  z.strictObject({ action: z.literal('discard'), id, previous: id.nullable(), expected }),
   z.strictObject({ action: z.literal('pause'), id, selection, previous: id.nullable() }),
   z.strictObject({
     action: z.literal('finish'),
+    expected: expected.optional(),
     previous: id.nullable().optional(),
     id,
     command: id,

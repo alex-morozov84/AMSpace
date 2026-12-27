@@ -86,6 +86,10 @@ export function useCapture(draft: Draft, api: ArchiveActions, used: CoinImage[])
     }
   }
 
+  const expected = draft.photos.map((f) => ({
+    id: f.id,
+    state: f.state === 'pending' ? ('pending' as const) : ('ready' as const),
+  }))
   async function finish(placeId: string | null, details: CoinFields) {
     const extra = draft.kind === 'new' ? { placeId, details } : {}
     const key = JSON.stringify({ files, original, position, ...extra })
@@ -93,6 +97,7 @@ export function useCapture(draft: Draft, api: ArchiveActions, used: CoinImage[])
     if (
       !(await api.change({
         action: 'finish',
+        expected,
         previous,
         id: draft.id,
         command: command.current.id,
@@ -119,7 +124,7 @@ export function useCapture(draft: Draft, api: ArchiveActions, used: CoinImage[])
     })
   }
   async function discard() {
-    if (!(await api.change({ action: 'discard', id: draft.id }))) return false
+    if (!(await api.change({ action: 'discard', id: draft.id, previous, expected }))) return false
     for (const f of draft.photos) local.delete(f.id)
     return true
   }

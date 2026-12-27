@@ -109,7 +109,16 @@ describe('Private coin archive', () => {
     expect((await read()).body.drafts[0].selection).toEqual(selection)
     await write({ ...pause, selection: { ...selection, revision: randomUUID() } }).expect(409)
     await read(owner, '/photos/' + photo + '/medium').expect(200)
+    const expected = [photo, extra].map((id) => ({ id, state: 'ready' }))
+    await write({ action: 'discard', id, previous: null, expected }).expect(409)
+    await write({
+      action: 'discard',
+      id,
+      previous: selection.revision,
+      expected: expected.slice(0, 1),
+    }).expect(409)
     const finish = {
+      expected,
       previous: selection.revision,
       action: 'finish',
       id,
@@ -118,6 +127,7 @@ describe('Private coin archive', () => {
       original: true,
       position: '3',
     }
+    await write({ ...finish, expected: expected.slice(0, 1) }).expect(409)
     await write({ ...finish, previous: null }).expect(409)
     await Promise.all([write(finish).expect(200), write(finish).expect(200)])
     await write(pause).expect(409)
@@ -168,6 +178,7 @@ describe('Private coin archive', () => {
       .expect(200)
     await write({
       ...finish,
+      expected: undefined,
       previous: null,
       id: second,
       command: randomUUID(),
@@ -209,6 +220,7 @@ describe('Private coin archive', () => {
       .expect(200)
     await write({
       ...finish,
+      expected: undefined,
       previous: null,
       id: overview,
       command: randomUUID(),
@@ -232,13 +244,14 @@ describe('Private coin archive', () => {
       .expect(200)
     await write({
       ...finish,
+      expected: undefined,
       previous: null,
       id: extraBatch,
       command: randomUUID(),
       files: [{ id: side, role: 'back' }],
     }).expect(200)
     await restoreCoins(ctx, owner.id, guest.id, organizationId)
-    await write({ action: 'discard', id }).expect(409)
+    await write({ action: 'discard', id, expected, previous: null }).expect(409)
     await checkPages(ctx, owner.id, owner.token, guest.token, placeId)
     await checkDelay(ctx, owner.token, id, png)
     const draftId = randomUUID(),
@@ -250,11 +263,17 @@ describe('Private coin archive', () => {
         .auth(owner.token, { type: 'bearer' })
         .attach('file', png, 'draft.png')
     await send(file).expect(200)
-    const discard = { action: 'discard', id: draftId }
+    const discard = {
+      action: 'discard',
+      id: draftId,
+      expected: [{ id: file, state: 'ready' }],
+      previous: null,
+    }
     await write(discard, guest).expect(403)
     const [saved, removed] = await Promise.all([
       write({
         ...finish,
+        expected: undefined,
         previous: null,
         id: draftId,
         command: randomUUID(),
