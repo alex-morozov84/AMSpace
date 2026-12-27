@@ -73,6 +73,7 @@ function Owned({ owner }: { owner: QueryOwner }) {
     setScreen(next)
   }
   const back = () => go(origin ? { type: 'place', id: origin } : { type: 'gallery' })
+  if (api.query.isPaused && !data) return <p role="status">{t('offline')}</p>
   if (isPending) return <Loading />
   if (error && [401, 403, 409].includes(getErrorStatus(error) ?? 0))
     return <p role="alert">{t('denied')}</p>
@@ -145,7 +146,11 @@ function Owned({ owner }: { owner: QueryOwner }) {
             {screen.type === 'coin' && (
               <Modal wide heading={t('card')} close={back}>
                 <Problem error={api.error} />
-                {detail.isPending && <CardSkeleton />}
+                {detail.isPaused ? (
+                  <p role="status">{t('offline')}</p>
+                ) : (
+                  detail.isPending && <CardSkeleton />
+                )}
                 {detail.error && (
                   <>
                     <ApiErrorAlert error={detail.error} />

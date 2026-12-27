@@ -187,6 +187,7 @@ export function Gallery({ data, api, go, start }: Props) {
       />
       <div ref={marker}>
         {query.isFetching && <TileSkeleton mode={mode} size={size} />}
+        {query.isPaused && <p role="status">{t('offline')}</p>}
         <Problem error={query.error} />
         {query.isError && (
           <Button

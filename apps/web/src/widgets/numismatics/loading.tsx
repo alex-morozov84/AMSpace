@@ -70,7 +70,7 @@ export function TileSkeleton({ mode, size }: { mode: Mode; size: number }) {
 export function Loading() {
   return (
     <div className="space-y-3 md:space-y-4">
-      <Busy>
+      <div aria-hidden="true" inert>
         <div className="mb-4 flex justify-between md:mb-6">
           <Skeleton className="h-11 w-36 md:h-14" />
           <Skeleton className="h-11 w-28 md:w-44" />
@@ -85,7 +85,7 @@ export function Loading() {
           <Skeleton className="h-9 w-36" />
           <Skeleton className="h-9 w-36" />
         </div>
-      </Busy>
+      </div>
       <TileSkeleton mode="grid" size={1} />
     </div>
   )

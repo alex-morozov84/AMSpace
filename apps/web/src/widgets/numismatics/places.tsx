@@ -49,6 +49,7 @@ function PlaceCoins({ api, place, go }: Pick<Props, 'api' | 'go'> & { place: Pla
             </div>
           </Busy>
         )}
+        {query.isPaused && <p role="status">{t('offline')}</p>}
         <Problem error={query.error} />
         {query.isError && (
           <Button

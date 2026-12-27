@@ -106,7 +106,11 @@ export function Filters({ value, apply, owner, places }: Props & { owner: QueryO
                 }
               />
             </div>
-            {query.isPending ? (
+            {query.isPaused ? (
+              <p role="status" className="col-span-full">
+                {t('offline')}
+              </p>
+            ) : query.isPending ? (
               <Busy className="col-span-full">
                 <div className="grid grid-cols-2 gap-3">
                   {[0, 1, 2, 3].map((i) => (
