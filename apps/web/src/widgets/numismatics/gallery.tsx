@@ -1,0 +1,201 @@
+import { useState } from 'react'
+import { useTranslations } from 'next-intl'
+import type { CoinArchiveView } from '@amcore/shared'
+import { Plus } from 'lucide-react'
+
+import { Button } from '@/shared/ui/button'
+import { Input } from '@/shared/ui/input'
+
+import { Choice, type Place, PlaceChoice, placePath } from './controls'
+import { Photo, Photos } from './photos'
+import type { ArchiveActions } from './use-archive'
+
+export type Screen =
+  { type: 'coin' | 'draft' | 'place'; id: string } | { type: 'gallery' | 'places' }
+type Props = {
+  data: CoinArchiveView
+  api: ArchiveActions
+  go: (s: Screen) => void
+  start: (kind: 'new' | 'append' | 'place', id?: string) => void
+}
+export function Gallery({ data, api, go, start }: Props) {
+  const t = useTranslations('coins')
+  const [search, find] = useState('')
+  const [place, filter] = useState<string | null>('all')
+  const [order, sort] = useState('recent')
+  const [view, setView] = useState('current')
+  const origin = view === 'initial'
+  const list = data.coins.filter((c) => {
+    if ((origin && !c.original) || (view === 'unknown' && c.original !== null)) return false
+    const p = c.placements.find((p) => p.original === origin && !p.until)
+    if (place !== 'all' && (p?.placeId ?? null) !== place) return false
+    return [c.number, c.note, c.title, c.contributor, c.source]
+      .join(' ')
+      .toLowerCase()
+      .includes(search.trim().toLowerCase())
+  })
+  if (order === 'oldest') list.reverse()
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{t('collection')}</h1>
+        <Button className="h-11" onClick={() => start('new')}>
+          <Plus />
+          {t('add')}
+        </Button>
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Input
+          type="search"
+          className="col-span-2 h-11"
+          aria-label={t('search')}
+          placeholder={t('search')}
+          value={search}
+          onChange={(e) => find(e.target.value)}
+        />
+        <PlaceChoice all places={data.places} value={place} change={filter} />
+        <Choice
+          label={t('sort')}
+          value={order}
+          options={[
+            ['recent', t('recent')],
+            ['oldest', t('oldest')],
+          ]}
+          change={sort}
+        />
+        <Choice
+          label={t('view')}
+          value={view}
+          options={[
+            ['current', t('current')],
+            ['initial', t('initial')],
+            ['unknown', t('unknown')],
+          ]}
+          change={setView}
+        />
+        <Button className="h-11" variant="outline" onClick={() => go({ type: 'places' })}>
+          {t('places')}
+        </Button>
+      </div>
+      {data.drafts
+        .filter((d) => d.photos.length > 0)
+        .map((d) => (
+          <Button key={d.id} variant="outline" onClick={() => go({ type: 'draft', id: d.id })}>
+            {t('resume', { n: d.photos.length })} {placePath(data.places, d.placeId)}
+          </Button>
+        ))}
+      <p className="text-sm text-muted-foreground">
+        {data.coins.length
+          ? list.length
+            ? t('found', { count: list.length })
+            : t('empty')
+          : t('first')}
+      </p>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {list.map((c) => {
+          const p = c.placements.find((x) => x.original === origin && !x.until)
+          return (
+            <button
+              key={c.id}
+              type="button"
+              className="flex min-w-0 flex-col gap-2 rounded-xl border bg-card p-2 text-start hover:border-primary"
+              onClick={() => go({ type: 'coin', id: c.id })}
+            >
+              {c.photos[0] && <Photo owner={api.owner} file={c.photos[0]} />}
+              <strong className="w-full truncate">{c.title || t('number', { n: c.number })}</strong>
+              <span className="w-full truncate text-sm text-muted-foreground">
+                {c.title && t('number', { n: c.number })}{' '}
+                {p ? (origin ? p.path.join(' / ') : placePath(data.places, p.placeId)) : t('none')}{' '}
+                {p?.position}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+export function Places({ api, data, go, start, place }: Props & { place?: Place }) {
+  const t = useTranslations('coins')
+  const [name, setName] = useState(place?.name ?? '')
+  const [kind, setKind] = useState(place?.kind ?? t('tray'))
+  const [parentId, setParent] = useState(place?.parentId ?? null)
+  return (
+    <div className="mx-auto max-w-xl space-y-4">
+      <h1 className="text-2xl font-bold">
+        {place ? placePath(data.places, place.id) : t('places')}
+      </h1>
+      {place ? (
+        <>
+          <Photos owner={api.owner} files={place.photos} />
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => start('place', place.id)}>
+              {t('overview')}
+            </Button>
+            <Button onClick={() => start('new', place.id)}>{t('addHere')}</Button>
+          </div>
+          {data.coins
+            .filter((c) =>
+              c.placements.some((p) => !p.original && !p.until && p.placeId === place.id)
+            )
+            .map((c) => (
+              <Button key={c.id} variant="outline" onClick={() => go({ type: 'coin', id: c.id })}>
+                {t('number', { n: c.number })} {c.title}
+              </Button>
+            ))}
+        </>
+      ) : (
+        data.places.map((p) => (
+          <Button
+            key={p.id}
+            className="w-full justify-start"
+            variant="outline"
+            onClick={() => go({ type: 'place', id: p.id })}
+          >
+            {placePath(data.places, p.id)}
+          </Button>
+        ))
+      )}
+      <details open={!place}>
+        <summary>{t(place ? 'edit' : 'newPlace')}</summary>
+        <form
+          className="mt-4 grid gap-3"
+          onSubmit={async (e) => {
+            e.preventDefault()
+            const id = place?.id ?? crypto.randomUUID()
+            if (await api.change({ action: 'place', id, name, kind, parentId }))
+              go({ type: 'place', id })
+          }}
+        >
+          <label>
+            {t('name')}
+            <Input
+              required
+              maxLength={120}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </label>
+          <label>
+            {t('kind')}
+            <Input
+              required
+              maxLength={120}
+              value={kind}
+              onChange={(e) => setKind(e.target.value)}
+            />
+          </label>
+          <span>{t('parent')}</span>
+          <PlaceChoice
+            places={data.places.filter((p) => p.id !== place?.id)}
+            value={parentId}
+            change={setParent}
+          />
+          <Button type="submit" disabled={api.busy}>
+            {t('save')}
+          </Button>
+        </form>
+      </details>
+    </div>
+  )
+}

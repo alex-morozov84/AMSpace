@@ -1,0 +1,96 @@
+import type { ReactNode } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+
+import { apiClient } from '@/shared/api'
+import { currentUserKey, personalKey } from '@/shared/api/query-session'
+
+import { useArchive } from './use-archive'
+
+const owner = { userId: 'owner', contextSession: 'first' }
+const batch = 'a81c8301-a463-46e6-927f-f446971e3db0'
+const id = '50cb2153-0165-87fa-aa5c-dbf3d960e860'
+const blank = { exists: true, places: [], coins: [], drafts: [] }
+const draft = { id: batch, kind: 'new', placeId: null, coinId: null, photos: [] }
+const photo = { id, state: 'ready', role: null, preview: false, createdAt: '2026-12-27' }
+const file = new File(['fixture'], 'test.png', { type: 'image/png' })
+afterEach(() => vi.restoreAllMocks())
+
+async function setup() {
+  const client = new QueryClient()
+  client.setQueryData(currentUserKey, {
+    user: { id: owner.userId },
+    contextSession: owner.contextSession,
+  })
+  const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ ...blank, drafts: [draft] })
+  const { result } = renderHook(() => useArchive(owner), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  })
+  await waitFor(() => expect(result.current.query.data?.drafts).toHaveLength(1))
+  return { client, get, result }
+}
+it('refuses the result of a camera opened under a previous session', async () => {
+  const { client, result } = await setup()
+  const upload = vi.spyOn(apiClient, 'putForm')
+  const capture = result.current
+  client.setQueryData(currentUserKey, { user: { id: 'guest' }, contextSession: 'replacement' })
+  expect(capture.current()).toBe(false)
+  expect(await capture.upload(batch, id, file)).toBe(false)
+  expect(upload).not.toHaveBeenCalled()
+})
+it('recovers a lost upload and a lost finish response without sending either twice', async () => {
+  const { get, result } = await setup()
+  const upload = vi.spyOn(apiClient, 'putForm').mockRejectedValue(new Error('lost'))
+  get.mockResolvedValueOnce({ ...blank, drafts: [{ ...draft, photos: [photo] }] })
+  await act(async () => {
+    expect(await result.current.upload(batch, id, file)).toBe(true)
+  })
+  expect(upload).toHaveBeenCalledTimes(1)
+  const finish = vi.spyOn(apiClient, 'put').mockRejectedValue(new Error('lost'))
+  const saved = {
+    ...blank,
+    places: [
+      {
+        id: crypto.randomUUID(),
+        name: 'Place',
+        kind: 'tray',
+        parentId: null,
+        photos: [{ ...photo, state: 'attached', role: 'front' }],
+      },
+    ],
+  }
+  get.mockResolvedValueOnce(saved)
+  await act(async () => {
+    expect(
+      await result.current.change({
+        action: 'finish',
+        id: batch,
+        command: crypto.randomUUID(),
+        files: [{ id, role: 'front' }],
+        original: null,
+        position: '',
+      })
+    ).toEqual(saved)
+  })
+  expect(finish).toHaveBeenCalledTimes(1)
+})
+it('does not publish an old response into the replacement session', async () => {
+  const { client, result } = await setup()
+  const pending = Promise.withResolvers<typeof blank>()
+  vi.spyOn(apiClient, 'put').mockReturnValue(pending.promise)
+  const guest = { userId: 'guest', contextSession: 'second' }
+  await act(async () => {
+    const task = result.current.change({ action: 'create' })
+    client.setQueryData(currentUserKey, {
+      user: { id: guest.userId },
+      contextSession: guest.contextSession,
+    })
+    pending.resolve(blank)
+    expect(await task).toBeUndefined()
+  })
+  expect(client.getQueryData([...personalKey(guest), 'coins'])).toBeUndefined()
+  expect(result.current.query.data?.drafts).toHaveLength(1)
+})

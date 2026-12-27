@@ -76,7 +76,12 @@ export async function upgrade(f) {
     await rm(`${oldSchema}/migrations/${f.migrations.at(-1)}`, { recursive: true })
     await cli(f, [], { url: imageUrl(f, 'amcore_upgrade'), schema: oldSchema })
     await ledger(f, upgrade, f.migrations.slice(0, -1))
-    await upgrade.query(f.grants)
+    const prior = await upgrade.query("SELECT to_regnamespace('numismatics') AS schema")
+    await upgrade.query(
+      prior.rows[0].schema
+        ? f.grants
+        : f.grants.replace(/-- SCHEMA: numismatics[\s\S]*?RESET ROLE;/, 'RESET ROLE;')
+    )
     await withConnection(f, 'amcore_upgrade', 'amcore_runtime', async (c) => {
       await c.query(
         `INSERT INTO core.users(id,email,"emailCanonical","updatedAt") VALUES ('upgrade-user','upgrade@example.invalid','upgrade@example.invalid',CURRENT_TIMESTAMP)`
@@ -101,7 +106,9 @@ export async function upgrade(f) {
     await withConnection(f, 'amcore_upgrade', 'amcore_migrator', (c) =>
       c.query('CREATE TABLE core.migration_probe(id serial PRIMARY KEY,payload text NOT NULL)')
     )
+    await upgrade.query(f.grants)
     await runtimeProof(f, 'amcore_upgrade')
+    await financeRuntimeProof(f, 'amcore_upgrade')
     await ownership(f, upgrade, 'upgrade')
     emit(f, 'upgrade-with-data', {
       from: f.migrations.length - 1,

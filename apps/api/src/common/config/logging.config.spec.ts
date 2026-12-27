@@ -141,6 +141,7 @@ describe('createLoggingConfig', () => {
     for (const url of [
       '/auth/mfa/verify?unexpected=fake-query-secret',
       '/api/v1/finance/operations?unexpected=fake-query-secret',
+      '/api/v1/numismatics?unexpected=fake-query-secret',
       '/auth/browser-publications/invitations/attempt/confirm?binding=fake-query-secret',
     ]) {
       const serialized = serializers.req({

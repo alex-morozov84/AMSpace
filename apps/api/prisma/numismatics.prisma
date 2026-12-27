@@ -1,0 +1,120 @@
+model CoinArchive {
+  singleton  Int         @id @default(1)
+  ownerId    String      @unique
+  owner      User        @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  nextNumber Int         @default(1)
+  places     CoinPlace[]
+  coins      Coin[]
+  batches    CoinBatch[]
+
+  @@schema("numismatics")
+}
+
+model CoinPlace {
+  ownerId    String
+  archive    CoinArchive     @relation(fields: [ownerId], references: [ownerId], onDelete: Restrict)
+  id         String          @db.Uuid
+  name       String
+  kind       String
+  parentId   String?         @db.Uuid
+  parent     CoinPlace?      @relation("tree", fields: [ownerId, parentId], references: [ownerId, id], onDelete: Restrict, onUpdate: NoAction)
+  children   CoinPlace[]     @relation("tree")
+  placements CoinPlacement[]
+  batches    CoinBatch[]
+
+  @@id([ownerId, id])
+  @@schema("numismatics")
+}
+
+model Coin {
+  ownerId     String
+  archive     CoinArchive      @relation(fields: [ownerId], references: [ownerId], onDelete: Restrict)
+  id          String           @db.Uuid
+  number      Int
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+  version     Int              @default(1)
+  title       String
+  note        String
+  original    Boolean?
+  contributor String
+  source      String
+  condition   String
+  placements  CoinPlacement[]
+  corrections CoinCorrection[]
+  batches     CoinBatch[]
+
+  @@id([ownerId, id])
+  @@unique([ownerId, number])
+  @@schema("numismatics")
+}
+
+model CoinPlacement {
+  id       Int       @id @default(autoincrement())
+  ownerId  String
+  coinId   String    @db.Uuid
+  placeId  String    @db.Uuid
+  coin     Coin      @relation(fields: [ownerId, coinId], references: [ownerId, id], onDelete: Restrict)
+  place    CoinPlace @relation(fields: [ownerId, placeId], references: [ownerId, id], onDelete: Restrict)
+  original Boolean
+  path     String[]
+  position String
+  since    DateTime  @default(now()) @db.Timestamptz(3)
+  until    DateTime? @db.Timestamptz(3)
+
+  @@unique([ownerId, coinId, original], where: raw("\"until\" IS NULL"))
+  @@schema("numismatics")
+}
+
+model CoinCorrection {
+  id      Int      @id @default(autoincrement())
+  ownerId String
+  coinId  String   @db.Uuid
+  coin    Coin     @relation(fields: [ownerId, coinId], references: [ownerId, id], onDelete: Restrict)
+  reason  String
+  before  Json
+  after   Json
+  at      DateTime @default(now()) @db.Timestamptz(3)
+
+  @@schema("numismatics")
+}
+
+// ID of an initial batch is the permanent ID of the future coin.
+model CoinBatch {
+  ownerId   String
+  archive   CoinArchive @relation(fields: [ownerId], references: [ownerId], onDelete: Restrict)
+  id        String      @db.Uuid
+  kind      String
+  placeId   String?     @db.Uuid
+  place     CoinPlace?  @relation(fields: [ownerId, placeId], references: [ownerId, id], onDelete: Restrict)
+  coinId    String?     @db.Uuid
+  coin      Coin?       @relation(fields: [ownerId, coinId], references: [ownerId, id], onDelete: Restrict)
+  createdAt DateTime    @default(now()) @db.Timestamptz(3)
+  command   String?     @db.Uuid
+  digest    String?
+  photos    CoinPhoto[]
+
+  @@id([ownerId, id])
+  @@unique([ownerId, command])
+  @@schema("numismatics")
+}
+
+model CoinPhoto {
+  ownerId     String
+  id          String    @db.Uuid
+  batchId     String    @db.Uuid
+  batch       CoinBatch @relation(fields: [ownerId, batchId], references: [ownerId, id], onDelete: Restrict)
+  state       String
+  hash        String
+  format      String
+  width       Int
+  height      Int
+  orientation Int
+  role        String?
+  ordinal     Int?
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  preview     Boolean   @default(false)
+  retryAt     DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@id([ownerId, id])
+  @@schema("numismatics")
+}

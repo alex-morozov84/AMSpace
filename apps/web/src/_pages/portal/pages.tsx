@@ -12,6 +12,7 @@ import { RouteProgressLink } from '@/shared/ui/route-progress-link'
 import { sessionAdmission } from '@/shared/ui/session-admission.server'
 import { SessionBanner } from '@/widgets/account-menu'
 import { FinanceEntry, FinanceHeaderMenu } from '@/widgets/finance-preview'
+import { Collection } from '@/widgets/numismatics'
 
 import { loadPortalAccess } from './access'
 import { PortalSettingsContent } from './settings'
@@ -166,10 +167,9 @@ export async function PortalApplication({
           <FinanceEntry preview={process.env.AMSPACE_FINANCE_PREVIEW === '1'} />
         </ClientMessages>
       ) : (
-        <>
-          <h1 className="text-3xl font-semibold tracking-tight">{t(parsed.data)}</h1>
-          <p className="mt-3 text-muted-foreground">{t('placeholder')}</p>
-        </>
+        <ClientMessages namespaces={['coins']}>
+          <Collection />
+        </ClientMessages>
       )}
     </PortalFrame>
   )

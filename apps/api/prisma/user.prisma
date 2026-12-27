@@ -69,6 +69,7 @@ enum AuditCategory {
 // -----------------------------
 
 model User {
+  coinArchive CoinArchive?
   id               String  @id @default(cuid())
   email            String
   emailCanonical   String  @unique

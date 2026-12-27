@@ -1,0 +1,144 @@
+import { randomUUID } from 'node:crypto'
+
+import { JwtService } from '@nestjs/jwt'
+import request from 'supertest'
+
+import { OrganizationSetupOperations } from '../src/core/organizations/organization-setup-operations'
+import { portalRoleId } from '../src/core/organizations/portal-access.service'
+import { setupPortalRoles } from '../src/core/organizations/portal-setup'
+
+import { signInFixtureAccount } from './account-fixture'
+import { restoreCoins } from './coin-restore.fixture'
+import { type E2ETestContext, seedSystemRoles, setupE2ETest, teardownE2ETest } from './helpers'
+
+describe('Private coin archive', () => {
+  let ctx: E2ETestContext
+  beforeAll(async () => {
+    ctx = await setupE2ETest()
+    await seedSystemRoles(ctx.prisma)
+  }, 120000)
+  afterAll(async () => {
+    await teardownE2ETest(ctx)
+  }, 120000)
+  it('preserves originals and history across retries, conflicting moves and access changes', async () => {
+    const db = ctx.prisma
+    const account = async (email: string) => {
+      const { body } = await signInFixtureAccount(ctx.app, { email, password: 'StrongP@ss123' })
+      return {
+        token: body.accessToken as string,
+        id: ctx.app.get(JwtService).verify(body.accessToken).sub as string,
+      }
+    }
+    const owner = await account('coins@example.test')
+    const guest = await account('guest@example.test')
+    await db.user.update({ where: { id: owner.id }, data: { emailVerified: true } })
+    await new OrganizationSetupOperations(db, false).bootstrap({
+      name: 'Archive',
+      slug: 'archive',
+      adminUserId: owner.id,
+    })
+    const { organizationId, memberId } = await db.organizationBootstrapResult.findFirstOrThrow()
+    await setupPortalRoles(db, organizationId, owner.id)
+    const http = request(ctx.app.getHttpServer())
+    const read = (who = owner, path = '') =>
+      http.get('/numismatics' + path).auth(who.token, { type: 'bearer' })
+    const write = (input: object, who = owner) =>
+      http.put('/numismatics').auth(who.token, { type: 'bearer' }).send(input)
+    await read(guest).expect(403)
+    const member = await db.orgMember.create({ data: { organizationId, userId: guest.id } })
+    await db.memberRole.create({
+      data: { memberId: member.id, roleId: portalRoleId(organizationId, 'numismatics') },
+    })
+    await write({ action: 'create' }, guest).expect(403)
+    expect((await read().expect(200)).body.exists).toBe(false)
+    await write({ action: 'create' }).expect(200)
+    await read(guest).expect(403)
+    const placeId = randomUUID()
+    const place = { action: 'place', id: placeId, name: 'Tray', kind: 'tray', parentId: null }
+    await write(place).expect(200)
+    const id = randomUUID(),
+      photo = randomUUID(),
+      extra = randomUUID()
+    await write({ action: 'start', id, kind: 'new', placeId, coinId: null }).expect(200)
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      'base64'
+    )
+    const upload = (key: string, bytes = png) =>
+      http
+        .put('/numismatics/uploads/' + id + '/' + key)
+        .auth(owner.token, { type: 'bearer' })
+        .attach('file', bytes, 'test.png')
+    await upload(photo).expect(200)
+    await upload(photo).expect(200)
+    await upload(extra, Buffer.from('bad')).expect(400)
+    expect((await read()).body.drafts[0].photos).toHaveLength(1)
+    await upload(extra).expect(200)
+    const finish = {
+      action: 'finish',
+      id,
+      command: randomUUID(),
+      files: [{ id: photo, role: 'front' }],
+      original: true,
+      position: '3',
+    }
+    await Promise.all([write(finish).expect(200), write(finish).expect(200)])
+    await write({ ...finish, files: [{ id: extra, role: 'back' }] }).expect(409)
+    await upload(extra).expect(409)
+    const path = '/photos/' + photo + '/'
+    for (const variant of ['original', 'small', 'medium'])
+      await read(guest, path + variant).expect(403)
+    expect((await read(owner, path + 'original').expect(200)).body).toEqual(png)
+    await write({ ...place, name: 'Renamed' }).expect(200)
+    const move = { action: 'move', id, version: 1, placeId: null, position: '' }
+    const results = await Promise.all([write(move), write(move)])
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409])
+    const { coins } = (await read()).body
+    expect(coins).toHaveLength(1)
+    expect(coins[0].photos).toHaveLength(1)
+    expect(coins[0].placements.find((p: { original: boolean }) => p.original)).toMatchObject({
+      path: ['Tray'],
+      position: '3',
+      until: null,
+    })
+    const second = randomUUID(),
+      other = randomUUID()
+    await write({ action: 'start', id: second, kind: 'new', placeId, coinId: null }).expect(200)
+    await http
+      .put('/numismatics/uploads/' + second + '/' + other)
+      .auth(owner.token, { type: 'bearer' })
+      .attach('file', png, 'another.png')
+      .expect(200)
+    await write({
+      ...finish,
+      id: second,
+      command: randomUUID(),
+      original: false,
+      files: [{ id: other, role: 'front' }],
+    }).expect(200)
+    const open = await db.coinPlacement.findMany({ where: { placeId, position: '3', until: null } })
+    expect(open.map((p) => [p.original, p.coinId])).toEqual(
+      expect.arrayContaining([
+        [true, id],
+        [false, second],
+      ])
+    )
+    await restoreCoins(ctx, owner.id, guest.id, organizationId)
+    await write({
+      ...move,
+      action: 'correct',
+      version: 2,
+      original: true,
+      reason: 'Late find',
+    }).expect(200)
+    expect(await db.coinCorrection.count()).toBe(1)
+    await expect(db.coinPlace.deleteMany()).rejects.toMatchObject({ code: 'P2003' })
+    await expect(db.user.delete({ where: { id: owner.id } })).rejects.toMatchObject({
+      code: 'P2003',
+    })
+    await db.memberRole.deleteMany({
+      where: { memberId, roleId: portalRoleId(organizationId, 'owner') },
+    })
+    await read(owner, path + 'original').expect(403)
+  }, 60000)
+})
