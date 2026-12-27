@@ -5,7 +5,7 @@ import { cn } from '@/shared/lib/utils'
 import { Skeleton } from '@/shared/ui/skeleton'
 export type Mode = 'grid' | 'list' | 'catalog'
 export const toolLayout =
-  'grid grid-cols-[1fr_1.36fr] gap-2 md:grid-cols-[1fr_auto_12rem] md:gap-3 lg:grid-cols-[1fr_auto_12rem_auto]'
+  'grid grid-cols-[1fr_1.36fr] gap-2 md:grid-cols-[1fr_auto_13rem] md:gap-3 lg:grid-cols-[1fr_auto_13rem_auto]'
 const grids = [
   'grid-cols-3 md:grid-cols-5 lg:grid-cols-6',
   'grid-cols-2 md:grid-cols-4 lg:grid-cols-5',
