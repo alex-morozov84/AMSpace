@@ -7,7 +7,7 @@ import { PrismaPg } from '@prisma/adapter-pg'
 
 import { ArchiveService } from '../src/core/numismatics/archive.service'
 import { photoKey, sourceKey } from '../src/core/numismatics/photos'
-import { snapshot } from '../src/core/numismatics/snapshot'
+import { detail, snapshot } from '../src/core/numismatics/snapshot'
 import {
   PortalAccessService,
   readPortalAccess,
@@ -41,6 +41,9 @@ export async function restoreCoins(
       })
     )
   )
+  const cards = await Promise.all(
+    (await ctx.prisma.coin.findMany()).map((c) => detail(ctx.prisma, owner, c.id))
+  )
   const postgres = ctx.postgresContainer
   for (const cmd of [
     ['pg_dump', '-U', 'test', '-Fc', '-f', '/tmp/coins.dump', 'amcore_test'],
@@ -63,6 +66,7 @@ export async function restoreCoins(
     expect(archive.ownerId).not.toBe(guest)
     expect(expected.places[0]?.photos).toHaveLength(1)
     expect(await snapshot(db, owner)).toEqual(expected)
+    for (const card of cards) expect(await detail(db, owner, card.id)).toEqual(card)
     const service = new ArchiveService(
       db as PrismaService,
       ctx.app.get(PortalAccessService),

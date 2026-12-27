@@ -11,8 +11,8 @@ import { useArchive } from './use-archive'
 const owner = { userId: 'owner', contextSession: 'first' }
 const batch = 'a81c8301-a463-46e6-927f-f446971e3db0'
 const id = '50cb2153-0165-87fa-aa5c-dbf3d960e860'
-const blank = { exists: true, places: [], coins: [], drafts: [] }
-const draft = { id: batch, kind: 'new', placeId: null, coinId: null, photos: [] }
+const blank = { exists: true, places: [], drafts: [] }
+const draft = { id: batch, kind: 'place', placeId: batch, coinId: null, photos: [] }
 const photo = { id, state: 'ready', role: null, preview: false, createdAt: '2026-12-27' }
 const file = new File(['fixture'], 'test.png', { type: 'image/png' })
 afterEach(() => vi.restoreAllMocks())
@@ -38,7 +38,7 @@ it('refuses the result of a camera opened under a previous session', async () =>
   const capture = result.current
   client.setQueryData(currentUserKey, { user: { id: 'guest' }, contextSession: 'replacement' })
   expect(capture.current()).toBe(false)
-  expect(await capture.upload(batch, id, file)).toBe(false)
+  expect(await capture.upload({ ...draft, kind: 'place' }, id, file)).toBe(false)
   expect(upload).not.toHaveBeenCalled()
 })
 it('recovers a lost upload and a lost finish response without sending either twice', async () => {
@@ -46,7 +46,7 @@ it('recovers a lost upload and a lost finish response without sending either twi
   const upload = vi.spyOn(apiClient, 'putForm').mockRejectedValue(new Error('lost'))
   get.mockResolvedValueOnce({ ...blank, drafts: [{ ...draft, photos: [photo] }] })
   await act(async () => {
-    expect(await result.current.upload(batch, id, file)).toBe(true)
+    expect(await result.current.upload({ ...draft, kind: 'place' }, id, file)).toBe(true)
   })
   expect(upload).toHaveBeenCalledTimes(1)
   const finish = vi.spyOn(apiClient, 'put').mockRejectedValue(new Error('lost'))
@@ -54,7 +54,7 @@ it('recovers a lost upload and a lost finish response without sending either twi
     ...blank,
     places: [
       {
-        id: crypto.randomUUID(),
+        id: batch,
         name: 'Place',
         kind: 'tray',
         parentId: null,

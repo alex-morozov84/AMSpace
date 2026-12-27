@@ -1,54 +1,73 @@
-import { archiveSchema, type CoinArchiveView } from '@amcore/shared'
+import {
+  archiveSchema,
+  type CoinArchiveView,
+  coinDetailSchema,
+  type CoinView,
+} from '@amcore/shared'
 
 import type { Prisma } from '../../generated/prisma/client.js'
+
+import { missing } from './archive.js'
 type Db = Prisma.TransactionClient
+const photos = {
+  where: { state: { in: ['ready', 'attached', 'pending'] } },
+  orderBy: [{ ordinal: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+} satisfies Prisma.CoinPhotoFindManyArgs
+
+function picture<T extends { createdAt: Date }>(
+  p: T
+): Omit<T, 'createdAt'> & { createdAt: string } {
+  return { ...p, createdAt: p.createdAt.toISOString() }
+}
 export async function snapshot(db: Db, ownerId: string): Promise<CoinArchiveView> {
-  const where = { ownerId }
-  const places = await db.coinPlace.findMany({ where, orderBy: { name: 'asc' } })
-  const coins = await db.coin.findMany({
-    where,
-    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    include: { placements: { orderBy: { id: 'desc' } }, corrections: { orderBy: { id: 'desc' } } },
-  })
-  const batches = await db.coinBatch.findMany({
-    where,
-    orderBy: { createdAt: 'asc' },
+  const places = await db.coinPlace.findMany({
+    where: { ownerId },
+    orderBy: { name: 'asc' },
     include: {
-      photos: {
-        where: { state: { in: ['ready', 'attached', 'pending'] } },
-        orderBy: [{ ordinal: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+      batches: {
+        where: { kind: 'place', command: { not: null } },
+        orderBy: { createdAt: 'asc' },
+        select: { photos },
       },
     },
   })
-  const rows = batches.map((b) => ({
-    ...b,
-    photos: b.photos.map((p) => ({ ...p, createdAt: p.createdAt.toISOString() })),
-  }))
-  const pictures = new Map<string, (typeof rows)[number]['photos']>()
-  for (const row of rows) {
-    if (!row.command) continue
-    const key = row.kind === 'place' ? 'place/' + row.placeId : 'coin/' + row.coinId
-    const list = pictures.get(key) ?? []
-    list.push(...row.photos)
-    pictures.set(key, list)
-  }
+  const drafts = await db.coinBatch.findMany({
+    where: {
+      ownerId,
+      command: null,
+      photos: { some: { state: { in: ['pending', 'ready'] } } },
+    },
+    orderBy: { createdAt: 'asc' },
+    include: { photos },
+  })
   return archiveSchema.parse({
     exists: true,
-    places: places.map((p) => ({
+    places: places.map((p) => ({ ...p, photos: p.batches.flatMap((b) => b.photos.map(picture)) })),
+    drafts: drafts.map((d) => ({ ...d, photos: d.photos.map(picture) })),
+  })
+}
+export async function detail(db: Db, ownerId: string, id: string): Promise<CoinView> {
+  const c = await db.coin.findUnique({
+    where: { ownerId_id: { ownerId, id } },
+    include: {
+      placements: { orderBy: { id: 'desc' } },
+      corrections: { orderBy: { id: 'desc' } },
+      batches: {
+        where: { command: { not: null } },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        select: { photos },
+      },
+    },
+  })
+  if (!c) missing()
+  return coinDetailSchema.parse({
+    ...picture(c),
+    placements: c.placements.map((p) => ({
       ...p,
-      photos: pictures.get('place/' + p.id) ?? [],
+      since: p.since.toISOString(),
+      until: p.until?.toISOString() ?? null,
     })),
-    drafts: rows.filter((b) => !b.command),
-    coins: coins.map((c) => ({
-      ...c,
-      createdAt: c.createdAt.toISOString(),
-      placements: c.placements.map((p) => ({
-        ...p,
-        since: p.since.toISOString(),
-        until: p.until?.toISOString() ?? null,
-      })),
-      corrections: c.corrections.map((r) => ({ ...r, at: r.at.toISOString() })),
-      photos: pictures.get('coin/' + c.id) ?? [],
-    })),
+    corrections: c.corrections.map((r) => ({ ...r, at: r.at.toISOString() })),
+    photos: c.batches.flatMap((b) => b.photos.map(picture)),
   })
 }

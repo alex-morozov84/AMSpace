@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { cursorResponseSchema } from './pagination'
+
 export const COIN_MAX_BYTES = 6 * 1024 * 1024
 export const COIN_MIMES = ['image/jpeg', 'image/webp', 'image/png'] as const
 const id = z.uuid()
@@ -29,7 +31,7 @@ export const coinCommandSchema = z.discriminatedUnion('action', [
     kind: short.min(1),
     parentId: id.nullable(),
   }),
-  z.strictObject({ action: z.literal('start'), ...batch }),
+  z.strictObject({ action: z.literal('discard'), id }),
   z.strictObject({
     action: z.literal('finish'),
     id,
@@ -71,20 +73,50 @@ export const archiveSchema = z.object({
     z.object({ id, name: short, kind: short, parentId: id.nullable(), photos: z.array(photo) })
   ),
   drafts: z.array(z.object({ ...batch, photos: z.array(photo) })),
-  coins: z.array(
-    z.object({
-      ...version,
-      ...details,
-      number: z.number(),
-      createdAt: z.string(),
-      original: z.boolean().nullable(),
-      photos: z.array(photo),
-      placements: z.array(placement),
-      corrections: z.array(z.object({ reason: short, at: z.string() })),
-    })
-  ),
+})
+export const coinDetailSchema = z.object({
+  ...version,
+  ...details,
+  number: z.number(),
+  createdAt: z.string(),
+  original: z.boolean().nullable(),
+  photos: z.array(photo),
+  placements: z.array(placement),
+  corrections: z.array(z.object({ reason: short, at: z.string() })),
 })
 export type CoinCommand = z.infer<typeof coinCommandSchema>
 export type CoinArchiveView = z.infer<typeof archiveSchema>
-export type CoinView = CoinArchiveView['coins'][number]
+export type CoinView = z.infer<typeof coinDetailSchema>
 export type CoinImage = CoinView['photos'][number]
+export const coinGallerySchema = z.strictObject({
+  search: z.string().trim().max(120),
+  place: z.union([z.literal('all'), id, z.null()]),
+  view: z.enum(['current', 'initial', 'unknown']),
+  order: z.enum(['recent', 'oldest']),
+  cursor: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]+$/)
+    .max(256)
+    .optional(),
+  id: id.optional(),
+})
+export const coinPageSchema = cursorResponseSchema(
+  z.object({
+    id,
+    number: z.number(),
+    title: short,
+    createdAt: z.string(),
+    location: z.object({ ...location, path: z.array(z.string()) }).nullable(),
+    cover: photo.nullable(),
+  })
+).extend({ total: z.number().optional() })
+export type CoinPage = z.infer<typeof coinPageSchema>
+export type CoinGalleryQuery = z.infer<typeof coinGallerySchema>
+export const coinPreviewSchema = z.object({ preview: z.boolean() })
+
+export const coinTargetSchema = z.strictObject({
+  kind: batch.kind,
+  placeId: id.optional(),
+  coinId: id.optional(),
+})
+export type CoinTarget = z.infer<typeof coinTargetSchema>

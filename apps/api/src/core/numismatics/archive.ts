@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 
-import { type CoinCommand } from '@amcore/shared'
+import { type CoinCommand, type CoinTarget } from '@amcore/shared'
 
 import {
   BadRequestException,
@@ -70,28 +70,14 @@ export async function apply(
     })
     return
   }
-  if (input.action === 'start') {
-    const { kind, placeId, coinId } = input
-    if (
-      (kind === 'append') !== !!coinId ||
-      (kind === 'place' && !placeId) ||
-      (kind === 'append' && placeId)
-    )
-      throw new BadRequestException('Invalid target')
-    await pathFor(db, ownerId, placeId)
-    if (coinId && !(await db.coin.findUnique({ where: { ownerId_id: { ownerId, id: coinId } } })))
-      missing()
-    const batch = await db.coinBatch.upsert({
-      where,
-      create: { ownerId, id, kind, placeId, coinId },
-      update: {},
+  if (input.action === 'discard') {
+    const batch = await db.coinBatch.findUnique({ where })
+    if (!batch) missing()
+    if (batch.command) conflict()
+    await db.coinPhoto.updateMany({
+      where: { ownerId, batchId: id, state: { in: ['pending', 'ready'] } },
+      data: { state: 'discard' },
     })
-    if (
-      batch.kind !== kind ||
-      batch.placeId !== placeId ||
-      (kind === 'append' && batch.coinId !== coinId)
-    )
-      conflict()
     return
   }
   if (input.action === 'finish') return finish(db, ownerId, input)
@@ -183,4 +169,36 @@ async function finish(
     where,
     data: { command, digest, coinId: batch.kind === 'new' ? id : batch.coinId },
   })
+}
+
+// The first valid photo and the batch are reserved in one transaction. Terminal rows
+// survive physical cleanup so a delayed upload cannot reopen a discarded batch.
+export async function reserve(
+  db: Db,
+  ownerId: string,
+  id: string,
+  target: CoinTarget
+): Promise<void> {
+  const { kind, placeId = null, coinId = null } = target
+  if (
+    (kind === 'append') !== !!coinId ||
+    (kind === 'place' && !placeId) ||
+    (kind === 'append' && placeId)
+  )
+    throw new BadRequestException('Invalid target')
+  const where = { ownerId_id: { ownerId, id } }
+  const old = await db.coinBatch.findUnique({ where })
+  if (old) {
+    if (old.command || old.kind !== kind || old.placeId !== placeId || old.coinId !== coinId)
+      conflict()
+    const discarded = await db.coinPhoto.findFirst({
+      where: { ownerId, batchId: id, state: { in: ['discard', 'removed'] } },
+    })
+    if (discarded) conflict()
+    return
+  }
+  await pathFor(db, ownerId, placeId)
+  if (coinId && !(await db.coin.findUnique({ where: { ownerId_id: { ownerId, id: coinId } } })))
+    missing()
+  await db.coinBatch.create({ data: { ownerId, id, kind, placeId, coinId } })
 }

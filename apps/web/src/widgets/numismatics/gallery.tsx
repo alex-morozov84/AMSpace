@@ -1,17 +1,21 @@
-import { useState } from 'react'
+import { useDeferredValue, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import type { CoinArchiveView } from '@amcore/shared'
 import { Plus } from 'lucide-react'
 
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
+import { Skeleton } from '@/shared/ui/skeleton'
 
 import { Choice, type Place, PlaceChoice, placePath } from './controls'
-import { Photo, Photos } from './photos'
+import { Cover, Photos } from './photos'
 import type { ArchiveActions } from './use-archive'
+import { useGallery } from './use-gallery'
 
 export type Screen =
-  { type: 'coin' | 'draft' | 'place'; id: string } | { type: 'gallery' | 'places' }
+  | { type: 'coin' | 'place'; id: string }
+  | { type: 'draft'; draft: CoinArchiveView['drafts'][number] }
+  | { type: 'gallery' | 'places' }
 type Props = {
   data: CoinArchiveView
   api: ArchiveActions
@@ -25,16 +29,13 @@ export function Gallery({ data, api, go, start }: Props) {
   const [order, sort] = useState('recent')
   const [view, setView] = useState('current')
   const origin = view === 'initial'
-  const list = data.coins.filter((c) => {
-    if ((origin && !c.original) || (view === 'unknown' && c.original !== null)) return false
-    const p = c.placements.find((p) => p.original === origin && !p.until)
-    if (place !== 'all' && (p?.placeId ?? null) !== place) return false
-    return [c.number, c.note, c.title, c.contributor, c.source]
-      .join(' ')
-      .toLowerCase()
-      .includes(search.trim().toLowerCase())
+  const term = useDeferredValue(search.trim())
+  const { query, list, marker, total } = useGallery(api.owner, {
+    search: term,
+    place,
+    order: order === 'recent' ? 'recent' : 'oldest',
+    view: origin ? 'initial' : view === 'unknown' ? 'unknown' : 'current',
   })
-  if (order === 'oldest') list.reverse()
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
@@ -47,6 +48,7 @@ export function Gallery({ data, api, go, start }: Props) {
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Input
           type="search"
+          maxLength={120}
           className="col-span-2 h-11"
           aria-label={t('search')}
           placeholder={t('search')}
@@ -80,20 +82,22 @@ export function Gallery({ data, api, go, start }: Props) {
       {data.drafts
         .filter((d) => d.photos.length > 0)
         .map((d) => (
-          <Button key={d.id} variant="outline" onClick={() => go({ type: 'draft', id: d.id })}>
+          <Button key={d.id} variant="outline" onClick={() => go({ type: 'draft', draft: d })}>
             {t('resume', { n: d.photos.length })} {placePath(data.places, d.placeId)}
           </Button>
         ))}
       <p className="text-sm text-muted-foreground">
-        {data.coins.length
-          ? list.length
-            ? t('found', { count: list.length })
-            : t('empty')
-          : t('first')}
+        {query.isPending || query.isLoadingError
+          ? null
+          : total
+            ? t('found', { count: total })
+            : term || place !== 'all' || view !== 'current'
+              ? t('empty')
+              : t('first')}
       </p>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {list.map((c) => {
-          const p = c.placements.find((x) => x.original === origin && !x.until)
+          const p = c.location
           return (
             <button
               key={c.id}
@@ -101,7 +105,7 @@ export function Gallery({ data, api, go, start }: Props) {
               className="flex min-w-0 flex-col gap-2 rounded-xl border bg-card p-2 text-start hover:border-primary"
               onClick={() => go({ type: 'coin', id: c.id })}
             >
-              {c.photos[0] && <Photo owner={api.owner} file={c.photos[0]} />}
+              {c.cover && <Cover owner={api.owner} file={c.cover} />}
               <strong className="w-full truncate">{c.title || t('number', { n: c.number })}</strong>
               <span className="w-full truncate text-sm text-muted-foreground">
                 {c.title && t('number', { n: c.number })}{' '}
@@ -112,7 +116,45 @@ export function Gallery({ data, api, go, start }: Props) {
           )
         })}
       </div>
+      <div ref={marker}>
+        {query.isFetching && <Skeleton className="h-20 w-full" />}
+        {query.isError && (
+          <Button
+            onClick={() => (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())}
+          >
+            {t('retry')}
+          </Button>
+        )}
+      </div>
     </div>
+  )
+}
+function PlaceCoins({ api, place, go }: Pick<Props, 'api' | 'go'> & { place: Place }) {
+  const t = useTranslations('coins')
+  const { list, marker, query } = useGallery(api.owner, {
+    search: '',
+    place: place.id,
+    order: 'recent',
+    view: 'current',
+  })
+  return (
+    <>
+      {list.map((c) => (
+        <Button key={c.id} variant="outline" onClick={() => go({ type: 'coin', id: c.id })}>
+          {t('number', { n: c.number })} {c.title}
+        </Button>
+      ))}
+      <div ref={marker}>
+        {query.isFetching && <Skeleton className="h-12 w-full" />}
+        {query.isError && (
+          <Button
+            onClick={() => (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())}
+          >
+            {t('retry')}
+          </Button>
+        )}
+      </div>
+    </>
   )
 }
 export function Places({ api, data, go, start, place }: Props & { place?: Place }) {
@@ -134,15 +176,7 @@ export function Places({ api, data, go, start, place }: Props & { place?: Place 
             </Button>
             <Button onClick={() => start('new', place.id)}>{t('addHere')}</Button>
           </div>
-          {data.coins
-            .filter((c) =>
-              c.placements.some((p) => !p.original && !p.until && p.placeId === place.id)
-            )
-            .map((c) => (
-              <Button key={c.id} variant="outline" onClick={() => go({ type: 'coin', id: c.id })}>
-                {t('number', { n: c.number })} {c.title}
-              </Button>
-            ))}
+          <PlaceCoins api={api} go={go} place={place} />
         </>
       ) : (
         data.places.map((p) => (

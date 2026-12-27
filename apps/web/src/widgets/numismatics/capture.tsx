@@ -1,12 +1,13 @@
-import { useRef, useState } from 'react'
+import { useContext, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { COIN_MAX_BYTES, COIN_MIMES, type CoinArchiveView, type CoinImage } from '@amcore/shared'
 
 import { Button } from '@/shared/ui/button'
+import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 import { Input } from '@/shared/ui/input'
 
 import { Choice, Membership } from './controls'
-import { Photo } from './photos'
+import { LocalPhotos, Photo } from './photos'
 import type { ArchiveActions } from './use-archive'
 
 type Draft = CoinArchiveView['drafts'][number]
@@ -30,12 +31,15 @@ export function Capture({
   draft,
   api,
   done,
+  back,
 }: {
   draft: Draft
   api: ArchiveActions
   done: () => void
+  back: () => void
 }) {
   const t = useTranslations('coins')
+  const [confirm, ask] = useState(false)
   const [original, setOriginal] = useState<boolean | null>(null)
   const [position, setPosition] = useState('')
   const [roles, setRoles] = useState<Record<string, Role | 'skip'>>({})
@@ -43,6 +47,8 @@ export function Capture({
   const [failures, setFailures] = useState<string[]>([])
   const command = useRef({ key: '', id: '' })
   const guard = useRef(api.current)
+  const local = useContext(LocalPhotos)
+  const [pending, setPending] = useState<string>()
   const camera = useRef<HTMLInputElement>(null)
   const gallery = useRef<HTMLInputElement>(null)
   const ready = draft.photos.filter((p) => p.state === 'ready')
@@ -67,12 +73,19 @@ export function Capture({
     try {
       for (const file of selected) {
         if (!guard.current()) return
-        if (
-          !COIN_MIMES.some((m) => m === file.type) ||
-          file.size > COIN_MAX_BYTES ||
-          !(await api.upload(draft.id, await fileId(draft.id, file), file))
-        )
+        if (!COIN_MIMES.some((m) => m === file.type) || file.size > COIN_MAX_BYTES) {
           rejected.push(file.name)
+          continue
+        }
+        const id = await fileId(draft.id, file)
+        if (!guard.current()) return
+        local.set(id, file)
+        setPending(id)
+        if (!(await api.upload(draft, id, file))) {
+          local.delete(id)
+          rejected.push(file.name)
+        }
+        setPending(undefined)
       }
     } finally {
       setSending(false)
@@ -91,8 +104,10 @@ export function Capture({
         original,
         position,
       })
-    )
+    ) {
+      for (const f of ready) if (!files.some((chosen) => chosen.id === f.id)) local.delete(f.id)
       done()
+    }
   }
   const field = {
     type: 'file',
@@ -137,6 +152,13 @@ export function Capture({
       )}
       {draft.photos.some((p) => p.state === 'pending') && <p>{t('pending')}</p>}
       <div className="grid grid-cols-2 gap-3">
+        {pending && !ready.some((f) => f.id === pending) && (
+          <Photo
+            key={pending}
+            owner={api.owner}
+            file={{ id: pending, role: null, state: 'pending', preview: false, createdAt: '' }}
+          />
+        )}
         {ready.map((f) => (
           <div key={f.id} className="space-y-2">
             <Photo file={f} owner={api.owner} />
@@ -171,6 +193,26 @@ export function Capture({
       >
         {t('savePhotos', { count: files.length })}
       </Button>
+      {draft.photos.length > 0 && (
+        <Button variant="outline" disabled={sending || api.busy} onClick={() => ask(true)}>
+          {t('discard')}
+        </Button>
+      )}
+      <ConfirmDialog
+        open={confirm}
+        onOpenChange={ask}
+        title={t('discardTitle')}
+        description={t('discardHint')}
+        variant="destructive"
+        confirmLabel={t('discard')}
+        cancelLabel={t('cancel')}
+        onConfirm={async () => {
+          if (await api.change({ action: 'discard', id: draft.id })) {
+            for (const f of draft.photos) local.delete(f.id)
+            back()
+          }
+        }}
+      />
     </section>
   )
 }

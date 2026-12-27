@@ -8,6 +8,8 @@ import { portalRoleId } from '../src/core/organizations/portal-access.service'
 import { setupPortalRoles } from '../src/core/organizations/portal-setup'
 
 import { signInFixtureAccount } from './account-fixture'
+import { checkDelay } from './coin-delay.fixture'
+import { checkPages } from './coin-gallery.fixture'
 import { restoreCoins } from './coin-restore.fixture'
 import { checkCleanup } from './coin-worker.fixture'
 import { type E2ETestContext, seedSystemRoles, setupE2ETest, teardownE2ETest } from './helpers'
@@ -60,7 +62,6 @@ describe('Private coin archive', () => {
     const id = randomUUID(),
       photo = randomUUID(),
       extra = randomUUID()
-    await write({ action: 'start', id, kind: 'new', placeId, coinId: null }).expect(200)
     const png = Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
       'base64'
@@ -68,8 +69,11 @@ describe('Private coin archive', () => {
     const upload = (key: string, bytes = png) =>
       http
         .put('/numismatics/uploads/' + id + '/' + key)
+        .query({ kind: 'new', placeId })
         .auth(owner.token, { type: 'bearer' })
         .attach('file', bytes, 'test.png')
+    await upload(photo, Buffer.from('bad')).expect(400)
+    expect(await db.coinBatch.count()).toBe(0)
     await upload(photo).expect(200)
     await upload(photo).expect(200)
     await upload(extra, Buffer.from('bad')).expect(400)
@@ -97,19 +101,22 @@ describe('Private coin archive', () => {
     const move = { action: 'move', id, version: 1, placeId: null, position: '' }
     const results = await Promise.all([write(move), write(move)])
     expect(results.map((r) => r.status).sort()).toEqual([200, 409])
-    const { coins } = (await read()).body
-    expect(coins).toHaveLength(1)
-    expect(coins[0].photos).toHaveLength(1)
-    expect(coins[0].placements.find((p: { original: boolean }) => p.original)).toMatchObject({
+    expect((await read()).body).not.toHaveProperty('coins')
+    await read(guest, '/coins/' + id).expect(403)
+    await read(guest, '/photos/' + photo).expect(403)
+    expect((await read(owner, '/photos/' + photo).expect(200)).body.preview).toBe(true)
+    const coin = (await read(owner, '/coins/' + id).expect(200)).body
+    expect(coin.photos).toHaveLength(1)
+    expect(coin.placements.find((p: { original: boolean }) => p.original)).toMatchObject({
       path: ['Tray'],
       position: '3',
       until: null,
     })
     const second = randomUUID(),
       other = randomUUID()
-    await write({ action: 'start', id: second, kind: 'new', placeId, coinId: null }).expect(200)
     await http
       .put('/numismatics/uploads/' + second + '/' + other)
+      .query({ kind: 'new', placeId })
       .auth(owner.token, { type: 'bearer' })
       .attach('file', png, 'another.png')
       .expect(200)
@@ -137,9 +144,9 @@ describe('Private coin archive', () => {
     expect(await db.coinCorrection.count()).toBe(1)
     const overview = randomUUID()
     const frame = randomUUID()
-    await write({ action: 'start', id: overview, kind: 'place', placeId, coinId: null }).expect(200)
     await http
       .put('/numismatics/uploads/' + overview + '/' + frame)
+      .query({ kind: 'place', placeId })
       .auth(owner.token, { type: 'bearer' })
       .attach('file', png, 'overview.png')
       .expect(200)
@@ -152,6 +159,34 @@ describe('Private coin archive', () => {
       files: [{ id: frame, role: 'detail' }],
     }).expect(200)
     await restoreCoins(ctx, owner.id, guest.id, organizationId)
+    await write({ action: 'discard', id }).expect(409)
+    await checkPages(ctx, owner.id, owner.token, guest.token, placeId)
+    await checkDelay(ctx, owner.token, id, png)
+    const draftId = randomUUID(),
+      file = randomUUID()
+    const send = (key: string) =>
+      http
+        .put('/numismatics/uploads/' + draftId + '/' + key)
+        .query({ kind: 'new' })
+        .auth(owner.token, { type: 'bearer' })
+        .attach('file', png, 'draft.png')
+    await send(file).expect(200)
+    const discard = { action: 'discard', id: draftId }
+    await write(discard, guest).expect(403)
+    const [saved, removed] = await Promise.all([
+      write({
+        ...finish,
+        id: draftId,
+        command: randomUUID(),
+        files: [{ id: file, role: 'front' }],
+      }),
+      write(discard),
+    ])
+    expect([saved.status, removed.status].sort()).toEqual([200, 409])
+    await send(randomUUID()).expect(409)
+    expect((await read()).body.drafts).toEqual([])
+    await read(owner, '/photos/' + file + '/original').expect(saved.status === 200 ? 200 : 404)
+    await read(owner, '/photos/' + photo + '/original').expect(200)
     await expect(db.coinPlace.deleteMany()).rejects.toMatchObject({ code: 'P2003' })
     await expect(db.user.delete({ where: { id: owner.id } })).rejects.toMatchObject({
       code: 'P2003',
