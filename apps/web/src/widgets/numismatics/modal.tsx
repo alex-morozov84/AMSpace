@@ -75,13 +75,19 @@ export function Modal({
         className={cn(
           'block max-h-[92dvh] max-w-[96vw] overflow-y-auto overscroll-contain rounded-[20px] p-4 text-base wrap-anywhere sm:max-w-[560px] sm:p-6 [&_[data-slot=dialog-close]]:z-10 [&_[data-slot=dialog-close]]:size-10',
           wide &&
-            'h-dvh max-h-dvh max-w-full rounded-none bg-background sm:h-auto sm:max-h-[92dvh] sm:max-w-[min(96vw,1184px)] sm:rounded-[20px] lg:p-8'
+            'h-dvh max-h-dvh max-w-full overflow-hidden rounded-none bg-card p-0 sm:h-auto sm:max-h-[92dvh] sm:max-w-[min(94vw,980px)] sm:rounded-[20px] sm:p-0 [&_[data-slot=dialog-close]]:top-4 [&_[data-slot=dialog-close]]:right-4 sm:[&_[data-slot=dialog-close]]:right-7'
         )}
       >
         <DialogTitle className={wide ? 'sr-only' : 'mb-4 pr-9 text-2xl font-bold tracking-tight'}>
           {heading}
         </DialogTitle>
-        {children}
+        {wide ? (
+          <div className="max-h-dvh overflow-y-auto overscroll-contain px-4 pb-3 sm:max-h-[92dvh] sm:px-7">
+            {children}
+          </div>
+        ) : (
+          children
+        )}
       </DialogContent>
     </Dialog>
   )

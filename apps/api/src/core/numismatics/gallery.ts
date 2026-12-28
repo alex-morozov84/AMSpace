@@ -33,8 +33,23 @@ function boundary(query: CoinGalleryQuery): Prisma.CoinWhereInput {
   throw new BadRequestException('Invalid collection cursor')
 }
 
+function selected(value: string | string[] | undefined): string | { in: string[] } | undefined {
+  if (!Array.isArray(value)) return value
+  return value.length ? { in: value } : undefined
+}
+
 function filters(
-  { view, place, search, country, year, denomination, initialPath }: CoinGalleryQuery,
+  {
+    view,
+    place,
+    search,
+    country,
+    year,
+    denomination,
+    initialPath,
+    locations,
+    origins,
+  }: CoinGalleryQuery,
   paths: string[][]
 ): Prisma.CoinWhereInput {
   const original = view === 'initial'
@@ -43,37 +58,69 @@ function filters(
     until: null,
     ...(original && initialPath && place ? { path: { equals: initialPath } } : {}),
   }
-  const where: Prisma.CoinWhereInput = { country, year, denomination }
+  const conditions: Prisma.CoinWhereInput[] = []
+  const where: Prisma.CoinWhereInput = {
+    country: selected(country),
+    year: selected(year),
+    denomination: selected(denomination),
+  }
+  if (origins?.length)
+    conditions.push({
+      OR: origins.map((value) => ({ original: value === 'unknown' ? null : value === 'initial' })),
+    })
+  if (locations?.length)
+    conditions.push({
+      OR: locations.map(({ placeId, path }) => ({
+        placements:
+          placeId === null
+            ? { none: { original, until: null } }
+            : {
+                some: {
+                  original,
+                  until: null,
+                  placeId,
+                  ...(original && path ? { path: { equals: path } } : {}),
+                },
+              },
+      })),
+    })
   if (original) where.original = true
   if (view === 'later') where.original = false
   if (view === 'unknown') where.original = null
   if (place !== 'all')
     where.placements = place === null ? { none: current } : { some: { ...current, placeId: place } }
   if (search)
-    where.AND = search.split(/\s+/).map((term) => {
-      const contains = term.replace(/[\\%_]/g, '\\$&')
-      const text = { contains, mode: 'insensitive' as const }
-      const OR: Prisma.CoinWhereInput[] = [
-        { title: text },
-        { country: text },
-        { denomination: text },
-        { year: text },
-        { note: text },
-        { contributor: text },
-        { source: text },
-        { condition: text },
-        ...(original
-          ? paths
-              .filter((path) =>
-                path.some((name) => name.toLowerCase().includes(term.toLowerCase()))
-              )
-              .map((path) => ({ placements: { some: { ...current, path: { equals: path } } } }))
-          : [{ placements: { some: { ...current, place: { name: text } } } }]),
-      ]
-      const n = term.replace(/^№/, '')
-      if (/^\d+$/.test(n) && Number(n) <= 2147483647) OR.push({ number: Number(n) })
-      return { OR }
-    })
+    conditions.push(
+      ...search.split(/\s+/).map((term) => {
+        const contains = term.replace(/[\\%_]/g, '\\$&')
+        const text = { contains, mode: 'insensitive' as const }
+        const OR: Prisma.CoinWhereInput[] = [
+          { title: text },
+          { metal: text },
+          { mint: text },
+          { edgeType: text },
+          { description: text },
+          { country: text },
+          { denomination: text },
+          { year: text },
+          { note: text },
+          { contributor: text },
+          { source: text },
+          { condition: text },
+          ...(original
+            ? paths
+                .filter((path) =>
+                  path.some((name) => name.toLowerCase().includes(term.toLowerCase()))
+                )
+                .map((path) => ({ placements: { some: { ...current, path: { equals: path } } } }))
+            : [{ placements: { some: { ...current, place: { name: text } } } }]),
+        ]
+        const n = term.replace(/^№/, '')
+        if (/^\d+$/.test(n) && Number(n) <= 2147483647) OR.push({ number: Number(n) })
+        return { OR }
+      })
+    )
+  if (conditions.length) where.AND = conditions
   return where
 }
 

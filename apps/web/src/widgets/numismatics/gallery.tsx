@@ -8,7 +8,8 @@ import { DebouncedSearchField } from '@/shared/ui/debounced-search-field'
 import { Empty, EmptyDescription } from '@/shared/ui/empty'
 
 import { Choice, placePath } from './controls'
-import { Chips, Filters, initial } from './filters'
+import { initial } from './filter-options'
+import { Chips, Filters } from './filters'
 import { type Mode, TileSkeleton, toolLayout } from './loading'
 import { Problem } from './modal'
 import { Photo } from './photos'
@@ -70,7 +71,12 @@ export function Gallery({ data, api, go, start }: Props) {
   const [order, sort] = useState<CoinGalleryQuery['order']>('recent')
   const [mode, choose] = useState<Mode>('grid')
   const [size, resize] = useState(1)
-  const { query, list, marker, total } = useGallery(api.owner, { search, order, ...filters })
+  const { query, list, marker, total } = useGallery(api.owner, {
+    search,
+    order,
+    place: 'all',
+    ...filters,
+  })
   return (
     <div className="space-y-3 md:space-y-4">
       <div className="mb-4 flex items-center justify-between gap-2 md:mb-6">
@@ -80,8 +86,8 @@ export function Gallery({ data, api, go, start }: Props) {
           onClick={() =>
             start(
               'new',
-              filters.view !== 'initial' && filters.place !== 'all'
-                ? (filters.place ?? undefined)
+              filters.view !== 'initial' && filters.locations.length === 1
+                ? (filters.locations[0].placeId ?? undefined)
                 : undefined
             )
           }
@@ -116,7 +122,7 @@ export function Gallery({ data, api, go, start }: Props) {
           ]}
           change={(v) => sort(v === 'recent' ? v : 'oldest')}
         />
-        <div className="col-span-full grid grid-cols-3 rounded-xl bg-muted p-1 lg:col-span-1">
+        <div className="col-span-full grid grid-cols-3 justify-self-center rounded-xl bg-muted p-1 lg:col-span-1">
           {(Object.keys(icons) as Mode[]).map((k) => {
             const Icon = icons[k]
             return (
@@ -124,13 +130,17 @@ export function Gallery({ data, api, go, start }: Props) {
                 key={k}
                 variant={mode === k ? 'selection-soft' : 'ghost'}
                 className={
-                  mode === k ? 'h-9 bg-card shadow-sm hover:bg-card' : 'h-9 text-muted-foreground'
+                  mode === k
+                    ? 'h-11 bg-card shadow-sm hover:bg-card lg:h-9'
+                    : 'h-11 text-muted-foreground lg:h-9'
                 }
+                size="icon-lg"
+                aria-label={t(k)}
+                title={t(k)}
                 aria-pressed={mode === k}
                 onClick={() => choose(k)}
               >
-                <Icon />
-                {t(k)}
+                <Icon className="size-5" />
               </Button>
             )
           })}

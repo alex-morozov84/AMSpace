@@ -184,6 +184,12 @@ describe('Private coin archive', () => {
       command: randomUUID(),
       details: {
         title: 'Maya',
+        metal: 'Copper',
+        weight: '5.67',
+        diameter: '24.26',
+        edgeType: 'Reeded',
+        mint: 'Example',
+        description: 'Poet and bird',
         country: 'USA',
         year: '2022',
         denomination: 'Quarter',
@@ -203,6 +209,30 @@ describe('Private coin archive', () => {
         .expect(200)
     expect((await refresh('')).body).toMatchObject({ total: 2, data: [{ id }] })
     expect((await refresh('Maya')).body).toMatchObject({ total: 1, data: [] })
+    expect((await read(owner, '/coins/' + second).expect(200)).body).toMatchObject({
+      metal: 'Copper',
+      weight: '5.67',
+      diameter: '24.26',
+      edgeType: 'Reeded',
+      mint: 'Example',
+      description: 'Poet and bird',
+    })
+    const filtered = await http
+      .post('/numismatics/gallery')
+      .auth(owner.token, { type: 'bearer' })
+      .send({
+        view: 'current',
+        place: 'all',
+        order: 'recent',
+        search: 'Maya copper poet',
+        country: ['USA', 'Japan'],
+        year: ['2022', '2023'],
+        denomination: ['Quarter', 'Penny'],
+        locations: [{ placeId }, { placeId: null }],
+        origins: ['later', 'unknown'],
+      })
+      .expect(200)
+    expect(filtered.body).toMatchObject({ total: 1, data: [{ id: second }] })
     const open = await db.coinPlacement.findMany({ where: { placeId, position: '3', until: null } })
     expect(open.map((p) => [p.original, p.coinId])).toEqual(
       expect.arrayContaining([

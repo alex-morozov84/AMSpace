@@ -172,8 +172,6 @@ function Owned({ owner }: { owner: QueryOwner }) {
                     api={api}
                     places={data.places}
                     append={() => void start('append', coin.id)}
-                    fromPlace={!!origin}
-                    back={back}
                     next={
                       !screen.fresh
                         ? undefined

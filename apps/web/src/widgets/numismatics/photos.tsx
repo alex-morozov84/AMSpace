@@ -134,12 +134,14 @@ export function Photo({
 export function Photos({
   files,
   owner,
+  album = false,
   compact = false,
   overview = false,
   draft = false,
 }: {
   files: CoinImage[]
   owner: QueryOwner
+  album?: boolean
   compact?: boolean
   overview?: boolean
   draft?: boolean
@@ -167,21 +169,33 @@ export function Photos({
           <span
             className={cn(
               'relative grid aspect-square overflow-hidden rounded-xl bg-muted [&>img]:absolute [&>img]:inset-0 [&>img]:size-full',
-              files.length === 1 && 'md:aspect-[1.45]',
+              files.length === 1 && !album && 'md:aspect-[1.45]',
+              album && 'max-h-[34dvh] w-full sm:aspect-auto sm:h-[32dvh]',
               compact && 'aspect-[1.65] md:aspect-[2]'
             )}
           >
             <Photo owner={owner} file={file} small={draft} captioned />
-            <span className="absolute right-2 bottom-2 rounded-lg bg-card p-1.5 text-foreground">
-              <Expand className="size-4" />
-            </span>
+            {!album && (
+              <span className="absolute right-2 bottom-2 rounded-lg bg-card p-1.5 text-foreground">
+                <Expand className="size-4" />
+              </span>
+            )}
           </span>
-          <span className={draft ? 'sr-only' : undefined}>
+          <span
+            className={
+              album
+                ? 'flex items-center justify-between gap-1 text-start'
+                : draft
+                  ? 'sr-only'
+                  : undefined
+            }
+          >
             {overview ? (
               <Timestamp value={file.createdAt} variant="inline" seconds />
             ) : (
               t(file.role ?? 'photo')
             )}
+            {album && <Expand aria-hidden className="size-4 shrink-0" />}
           </span>
         </button>
       ))}
@@ -192,11 +206,13 @@ export function Photos({
         }}
       >
         <DialogContent
-          backdrop={{ forceRender: true, className: 'bg-black/40' }}
+          backdrop={{ forceRender: true, className: 'bg-black/70' }}
           closeLabel={t('close')}
-          className="h-[90dvh] grid-rows-[auto_1fr_auto] sm:max-w-5xl"
+          className="dark h-dvh max-w-none grid-rows-[auto_minmax(0,1fr)_auto] gap-1 rounded-none bg-background px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] text-foreground ring-0 sm:max-w-none sm:px-5 [&_[data-slot=dialog-close]]:size-11"
         >
-          <DialogTitle>{t('photo')}</DialogTitle>
+          <DialogTitle className="flex min-h-11 items-center px-2 pr-12">
+            {t(files[index ?? 0]?.role ?? 'photo')}
+          </DialogTitle>
           {index !== undefined && (
             <PhotoZoom
               files={files}

@@ -46,7 +46,7 @@ export function Capture({
   const [leave, warn] = useState(false)
   const [placeId, choose] = useState(draft.selection ? draft.selection.placeId : draft.placeId)
   const form = useLocalizedForm<CoinFields>(coinFieldsSchema, {
-    defaultValues: draft.selection?.details ?? blank,
+    defaultValues: { ...blank, ...draft.selection?.details },
   })
   const { isDirty } = form.formState
   const {
@@ -153,7 +153,7 @@ export function Capture({
             {original && placeId && (
               <p className="text-sm text-muted-foreground">{t('bothLocations')}</p>
             )}
-            <Disclosure label={t('details')}>
+            <Disclosure animated label={t('details')}>
               <Fields form={form} />
             </Disclosure>
           </>

@@ -5,7 +5,7 @@ import { type CoinFields, coinFieldsSchema, type CoinView } from '@amcore/shared
 import { useLocalizedForm } from '@/shared/hooks/use-localized-form'
 import { Button } from '@/shared/ui/button'
 
-import { actions, Fields } from './fields'
+import { actions, blank, Fields } from './fields'
 import { Leave, Modal, Problem } from './modal'
 import { Photos } from './photos'
 import type { ArchiveActions } from './use-archive'
@@ -25,7 +25,7 @@ export function Editor({
   const [original] = useState(coin)
   const [confirm, ask] = useState(false)
   const form = useLocalizedForm<CoinFields>(coinFieldsSchema, {
-    defaultValues: coinFieldsSchema.strip().parse(original),
+    defaultValues: { ...blank, ...coinFieldsSchema.strip().parse(original) },
   })
   const { isDirty } = form.formState
   const exit = () => {
@@ -36,7 +36,7 @@ export function Editor({
   }
   return (
     <Modal heading={t(note ? 'note' : 'editCoin')} close={exit}>
-      <Photos compact owner={api.owner} files={original.photos} />
+      {!note && <Photos compact owner={api.owner} files={original.photos} />}
       <form
         className="mt-4"
         onSubmit={form.handleSubmit(async (data) => {

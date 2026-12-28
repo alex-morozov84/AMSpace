@@ -79,7 +79,7 @@ export function Loading() {
           <Skeleton className="col-span-2 h-11 md:col-span-1" />
           <Skeleton className="h-11 md:w-32" />
           <Skeleton className="h-11" />
-          <Skeleton className="col-span-full h-11 lg:col-span-1 lg:w-80" />
+          <Skeleton className="col-span-full h-[52px] w-[140px] justify-self-center lg:col-span-1 lg:h-11" />
         </div>
         <div className="mt-3 flex justify-between md:mt-4">
           <Skeleton className="h-9 w-36" />
@@ -95,19 +95,17 @@ export function CardSkeleton() {
     <Busy>
       <Skeleton className="h-5 w-40" />
       <Skeleton className="my-3 h-9 w-2/3" />
-      <Skeleton className="mb-6 h-5 w-1/3" />
-      <div className="grid items-start gap-5 md:grid-cols-[1.65fr_1fr] md:gap-9">
-        <div className="grid grid-cols-2 gap-3">
-          <Skeleton className="aspect-square" />
-          <Skeleton className="aspect-square" />
-        </div>
-        <div className="space-y-5 rounded-2xl border bg-card p-5">
-          <Skeleton className="h-7 w-3/4" />
-          {[0, 1, 2, 3, 4].map((i) => (
-            <Skeleton key={i} className="h-8" />
-          ))}
-        </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Skeleton className="aspect-square sm:h-[32dvh] sm:w-full" />
+        <Skeleton className="aspect-square sm:h-[32dvh] sm:w-full" />
       </div>
+      <div className="my-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-12" />
+        ))}
+      </div>
+      <Skeleton className="h-32 w-full" />
     </Busy>
   )
 }

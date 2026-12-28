@@ -134,10 +134,41 @@ export async function apply(
   if (coin.version !== input.version) conflict()
   const version = { increment: 1 }
   if (input.action === 'edit') {
-    const { title, note, condition, contributor, source, denomination, year, country } = input
+    const {
+      title,
+      note,
+      condition,
+      contributor,
+      source,
+      denomination,
+      year,
+      country,
+      metal,
+      weight,
+      diameter,
+      edgeType,
+      mint,
+      description,
+    } = input
     await db.coin.update({
       where,
-      data: { version, title, note, condition, contributor, source, denomination, year, country },
+      data: {
+        version,
+        title,
+        note,
+        condition,
+        contributor,
+        source,
+        denomination,
+        year,
+        country,
+        metal,
+        weight,
+        diameter,
+        edgeType,
+        mint,
+        description,
+      },
     })
     return
   }

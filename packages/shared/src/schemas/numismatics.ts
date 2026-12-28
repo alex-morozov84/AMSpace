@@ -10,6 +10,12 @@ const location = { placeId: id.nullable(), position: short }
 const description = { country: short, year: short, denomination: short }
 const details = {
   ...description,
+  metal: short.optional(),
+  weight: short.optional(),
+  diameter: short.optional(),
+  edgeType: short.optional(),
+  mint: short.optional(),
+  description: z.string().trim().max(2500).optional(),
   title: short,
   note: z.string().max(5000),
   contributor: short,
@@ -121,13 +127,22 @@ export type CoinCommand = z.infer<typeof coinCommandSchema>
 export type CoinArchiveView = z.infer<typeof archiveSchema>
 export type CoinView = z.infer<typeof coinDetailSchema>
 export type CoinImage = CoinView['photos'][number]
+const selectionFilter = z.union([short, z.array(short).max(100)])
 export const coinGallerySchema = z.strictObject({
   search: z.string().trim().max(120),
   place: z.union([z.literal('all'), id, z.null()]),
   view: z.enum(['current', 'initial', 'unknown', 'later']),
-  country: short.optional(),
-  year: short.optional(),
-  denomination: short.optional(),
+  country: selectionFilter.optional(),
+  year: selectionFilter.optional(),
+  denomination: selectionFilter.optional(),
+  locations: z
+    .array(z.strictObject({ placeId: id.nullable(), path: z.array(short).max(50).optional() }))
+    .max(100)
+    .optional(),
+  origins: z
+    .array(z.enum(['initial', 'later', 'unknown']))
+    .max(3)
+    .optional(),
   initialPath: z.array(short).optional(),
   order: z.enum(['recent', 'oldest']),
   cursor: z

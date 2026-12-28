@@ -37,6 +37,12 @@ model Coin {
   country      String           @default("")
   year         String           @default("")
   denomination String           @default("")
+  metal        String           @default("")
+  weight       String           @default("")
+  diameter     String           @default("")
+  edgeType     String           @default("")
+  mint         String           @default("")
+  description  String           @default("")
   note         String
   original     Boolean?
   contributor  String
