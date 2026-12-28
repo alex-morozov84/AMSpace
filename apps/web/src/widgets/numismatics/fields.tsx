@@ -18,6 +18,8 @@ export const blank: CoinFields = {
   diameter: '',
   edgeType: '',
   mint: '',
+  mintMark: '',
+  series: '',
   description: '',
   note: '',
 }
@@ -31,36 +33,40 @@ export function Fields({
   const t = useTranslations('coins')
   const keys: Array<keyof CoinFields> = note
     ? ['note']
-    : ['title', 'denomination', 'country', 'year', 'note']
+    : ['denomination', 'country', 'year', 'mintMark', 'title', 'series']
   return (
     <div className="grid gap-3">
-      <Inputs form={form} keys={keys} />
-      {!note && (
-        <>
+      <Inputs form={form} keys={keys} hideLabels={note} />
+      {!note &&
+        (
+          [
+            ['specifications', ['metal', 'mint', 'weight', 'diameter', 'edgeType']],
+            ['aboutCoin', ['description']],
+            ['collectionDetails', ['condition', 'source', 'note']],
+          ] satisfies Array<
+            ['specifications' | 'aboutCoin' | 'collectionDetails', Array<keyof CoinFields>]
+          >
+        ).map(([label, fields]) => (
           <Disclosure
+            key={label}
             animated
-            label={t('specifications')}
+            label={t(label)}
             className="border-t pt-2 [&>summary]:min-h-11"
           >
-            <Inputs
-              form={form}
-              keys={['metal', 'mint', 'weight', 'diameter', 'edgeType', 'condition', 'description']}
-            />
+            <Inputs form={form} keys={fields} />
           </Disclosure>
-          <Disclosure animated label={t('source')} className="border-t pt-2 [&>summary]:min-h-11">
-            <Inputs form={form} keys={['contributor', 'source']} />
-          </Disclosure>
-        </>
-      )}
+        ))}
     </div>
   )
 }
 function Inputs({
   form,
   keys,
+  hideLabels = false,
 }: {
   form: UseFormReturn<CoinFields>
   keys: Array<keyof CoinFields>
+  hideLabels?: boolean
 }) {
   const t = useTranslations('coins')
   return (
@@ -69,12 +75,12 @@ function Inputs({
         <label
           key={k}
           className={
-            k === 'note' || k === 'description'
+            ['note', 'description', 'title', 'series'].includes(k)
               ? 'col-span-full grid gap-1 text-sm font-medium'
               : 'grid min-w-0 gap-1 text-sm font-medium'
           }
         >
-          <span className={keys.length === 1 ? 'sr-only' : undefined}>{t(k)}</span>
+          <span className={hideLabels ? 'sr-only' : undefined}>{t(k)}</span>
           {k === 'note' || k === 'description' ? (
             <textarea
               {...form.register(k)}

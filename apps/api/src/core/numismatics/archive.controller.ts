@@ -107,7 +107,7 @@ export class ArchiveController {
   @ApiOperation({
     summary: 'Filter 30 coins in creation order with cover and face references, without history',
     description:
-      'Selections within each filter match any value. Different filters combine with AND. Without a cursor, total counts all matching coins. An optional id restricts only the returned rows when refreshing an edited coin.',
+      'Search also matches whole mint marks. Selections within each filter match any value. Different filters combine with AND. Without a cursor, total counts all matching coins. An optional id restricts only the returned rows when refreshing an edited coin.',
   })
   @SchemaResponse({ type: CoinPageDto, status: 200 })
   gallery(
@@ -132,6 +132,8 @@ export class ArchiveController {
   @Header('Cache-Control', 'private, no-store')
   @ApiOperation({
     summary: 'Create the archive, record a place, pause or finish uploads or update a coin',
+    description:
+      'Coin details accept optional series and mintMark independently of title and mint.',
   })
   @SchemaResponse({ type: ArchiveDto, status: 200 })
   change(

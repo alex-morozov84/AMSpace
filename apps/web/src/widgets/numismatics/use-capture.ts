@@ -1,7 +1,7 @@
 import { useContext, useRef, useState } from 'react'
 import { type CoinArchiveView, type CoinFields, type CoinImage } from '@amcore/shared'
 
-import { LocalPhotos } from './photos'
+import { LocalPhotos } from './photo-image'
 import type { ArchiveActions } from './use-archive'
 
 import 'client-only'
@@ -22,10 +22,15 @@ async function fileId(batch: string, file: File) {
   ].join('-')
 }
 
-export function useCapture(draft: Draft, api: ArchiveActions, used: CoinImage[]) {
+export function useCapture(
+  draft: Draft,
+  api: ArchiveActions,
+  used: CoinImage[],
+  preferredSide?: 'front' | 'back'
+) {
   const [saved] = useState(draft.selection)
   const previous = saved?.revision ?? null
-  const [original, setOriginal] = useState<boolean | null>(saved?.original ?? null)
+  const original = saved?.original ?? null
   const [position, setPosition] = useState(saved?.position ?? '')
   const [roles, setRoles] = useState<Record<string, Role | 'skip'>>(() =>
     Object.fromEntries(saved?.choices.map((f) => [f.id, f.role]) ?? [])
@@ -37,7 +42,9 @@ export function useCapture(draft: Draft, api: ArchiveActions, used: CoinImage[])
   const [pending, setPending] = useState<string>()
   const ready = draft.photos.filter((p) => p.state === 'ready')
 
-  const missing = (['front', 'back'] as const).filter(
+  const sideOrder =
+    preferredSide === 'back' ? (['back', 'front'] as const) : (['front', 'back'] as const)
+  const missing = sideOrder.filter(
     (role) => !used.some((f) => f.role === role) && !Object.values(roles).includes(role)
   )
   const files = ready.flatMap((f) => {
@@ -116,8 +123,6 @@ export function useCapture(draft: Draft, api: ArchiveActions, used: CoinImage[])
   }
   return {
     send,
-    original,
-    setOriginal,
     position,
     setPosition,
     roles,

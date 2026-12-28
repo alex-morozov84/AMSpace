@@ -15,6 +15,8 @@ const details = {
   diameter: short.optional(),
   edgeType: short.optional(),
   mint: short.optional(),
+  mintMark: short.optional(),
+  series: short.optional(),
   description: z.string().trim().max(2500).optional(),
   title: short,
   note: z.string().max(5000),

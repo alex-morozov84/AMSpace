@@ -1,5 +1,6 @@
 'use client'
 
+import type { Ref } from 'react'
 import { useMemo, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { ChevronLeftIcon, ChevronRightIcon, MinusIcon, PlusIcon, ScanIcon } from 'lucide-react'
@@ -21,6 +22,7 @@ declare module 'yet-another-react-lightbox' {
 
 type ZoomImage = { id: string; offset: number; zoomed: boolean; width: number; height: number }
 type Props = {
+  stageRef?: Ref<HTMLDivElement>
   files: readonly { id: string }[]
   index: number
   onView: (index: number) => void
@@ -28,7 +30,7 @@ type Props = {
 }
 const maxScale = 4
 
-export function PhotoZoom({ files, index, renderImage, onView }: Props) {
+export function PhotoZoom({ stageRef, files, index, renderImage, onView }: Props) {
   const t = useTranslations('common')
   const controls = useRef<ZoomRef>(null)
   const [initialIndex] = useState(index)
@@ -40,7 +42,7 @@ export function PhotoZoom({ files, index, renderImage, onView }: Props) {
 
   return (
     <>
-      <div className={styles.stage}>
+      <div ref={stageRef} className={styles.stage}>
         <Lightbox
           styles={{ container: { backgroundColor: 'transparent' } }}
           plugins={[Inline, Zoom]}

@@ -2,7 +2,8 @@ import type { CoinImage } from '@amcore/shared'
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
 import { expect, within } from 'storybook/test'
 
-import { LocalPhotos, Photos } from './photos'
+import { LocalPhotos } from './photo-image'
+import { Photos } from './photos'
 
 const file: CoinImage = {
   id: 'local',

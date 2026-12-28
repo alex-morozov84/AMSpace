@@ -148,6 +148,8 @@ export async function apply(
       diameter,
       edgeType,
       mint,
+      mintMark,
+      series,
       description,
     } = input
     await db.coin.update({
@@ -167,6 +169,8 @@ export async function apply(
         diameter,
         edgeType,
         mint,
+        mintMark,
+        series,
         description,
       },
     })

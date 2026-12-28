@@ -96,8 +96,10 @@ function filters(
         const text = { contains, mode: 'insensitive' as const }
         const OR: Prisma.CoinWhereInput[] = [
           { title: text },
+          { series: text },
           { metal: text },
           { mint: text },
+          { mintMark: { equals: contains, mode: 'insensitive' } },
           { edgeType: text },
           { description: text },
           { country: text },

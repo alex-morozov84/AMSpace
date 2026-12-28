@@ -12,16 +12,17 @@ import { initial } from './filter-options'
 import { Chips, Filters } from './filters'
 import { type Mode, TileSkeleton, toolLayout } from './loading'
 import { Problem } from './modal'
-import { Photo } from './photos'
+import { Photo } from './photo-image'
+import type { PhotoOrigin } from './photo-transition'
 import { Retry } from './retry'
 import { Tiles } from './tiles'
 import type { ArchiveActions } from './use-archive'
 import { useGallery } from './use-gallery'
 
 export type Screen =
-  | { type: 'coin'; id: string; fresh?: boolean }
+  | { type: 'coin'; id: string; fresh?: boolean; photoOrigin?: PhotoOrigin }
   | { type: 'place'; id: string }
-  | { type: 'draft'; draft: CoinArchiveView['drafts'][number] }
+  | { type: 'draft'; preferredSide?: 'front' | 'back'; draft: CoinArchiveView['drafts'][number] }
   | { type: 'gallery' | 'places' }
 export type Props = {
   data: CoinArchiveView
@@ -75,6 +76,7 @@ export function Gallery({ data, api, go, start }: Props) {
     search,
     order,
     place: 'all',
+    view: 'current',
     ...filters,
   })
   return (
@@ -86,7 +88,7 @@ export function Gallery({ data, api, go, start }: Props) {
           onClick={() =>
             start(
               'new',
-              filters.view !== 'initial' && filters.locations.length === 1
+              filters.locations.length === 1
                 ? (filters.locations[0].placeId ?? undefined)
                 : undefined
             )
@@ -193,8 +195,7 @@ export function Gallery({ data, api, go, start }: Props) {
         size={size}
         places={data.places}
         owner={api.owner}
-        origin={filters.view === 'initial'}
-        open={(id) => go({ type: 'coin', id })}
+        open={(id, photoOrigin) => go({ type: 'coin', id, photoOrigin })}
       />
       <div ref={marker}>
         {query.isFetching && <TileSkeleton mode={mode} size={size} />}

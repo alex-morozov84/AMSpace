@@ -19,9 +19,7 @@ import { filterKey, headersFor } from './use-archive'
 
 type Props = { value: Filter; places: Place[]; apply: (f: Filter) => void }
 function active(f: Filter) {
-  return (['view', 'origins', 'locations', ...keys] as const).filter((k) =>
-    k === 'view' ? f.view === 'initial' : f[k].length > 0
-  )
+  return (['locations', ...keys] as const).filter((key) => f[key].length > 0)
 }
 export function Chips({ value, places, apply }: Props) {
   const t = useTranslations('coins')
@@ -31,23 +29,15 @@ export function Chips({ value, places, apply }: Props) {
     <div className="flex flex-wrap gap-2">
       {entries.map((k) => {
         const label =
-          k === 'view'
-            ? t('initialPlace')
-            : k === 'locations'
-              ? value.locations.map((p) => locationLabel(places, p) || t('none')).join(', ')
-              : k === 'origins'
-                ? value.origins.map((o) => t(o === 'initial' ? 'original' : o)).join(', ')
-                : value[k].join(', ')
+          k === 'locations'
+            ? value.locations.map((p) => locationLabel(places, p) || t('none')).join(', ')
+            : value[k].join(', ')
         return (
           <Button
             key={k}
             variant="selection-soft"
             className="h-auto min-h-9 max-w-full text-wrap wrap-anywhere"
-            onClick={() =>
-              apply(
-                k === 'view' ? { ...value, view: 'current', locations: [] } : { ...value, [k]: [] }
-              )
-            }
+            onClick={() => apply({ ...value, [k]: [] })}
           >
             {label}
             <X />
@@ -96,11 +86,8 @@ export function Filters({ value, apply, owner, places }: Props & { owner: QueryO
             ) : query.isPending ? (
               <Busy className="col-span-full">
                 <div className="grid grid-cols-2 gap-3">
-                  {[0, 1, 2, 3, 4, 5].map((i) => (
-                    <div
-                      key={i}
-                      className={i === 0 || i === 5 ? 'col-span-full grid gap-1' : 'grid gap-1'}
-                    >
+                  {[0, 1, 2, 3].map((i) => (
+                    <div key={i} className={'grid gap-1'}>
                       <Skeleton className="h-5 w-20" />
                       <Skeleton className="h-11" />
                     </div>

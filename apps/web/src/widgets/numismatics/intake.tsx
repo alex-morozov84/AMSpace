@@ -4,6 +4,7 @@ import { Camera, Images } from 'lucide-react'
 
 import { fileSizeLabel } from '@/shared/lib/file-size'
 import { Button } from '@/shared/ui/button'
+import { Disclosure } from '@/shared/ui/disclosure'
 import { FilePicker } from '@/shared/ui/file-picker'
 
 type Props = {
@@ -19,7 +20,6 @@ export function Intake({ current, disabled, send }: Props) {
   const size = fileSizeLabel(COIN_MAX_BYTES, (n) => format.number(n), units, true)
   return (
     <>
-      <p className="text-sm text-muted-foreground">{t('formats', { size })}</p>
       <FilePicker
         label={t('gallery')}
         accept={COIN_MIMES}
@@ -55,6 +55,9 @@ export function Intake({ current, disabled, send }: Props) {
           </div>
         )}
       />
+      <Disclosure label={t('photoRequirements')}>
+        <p>{t('formats', { size })}</p>
+      </Disclosure>
     </>
   )
 }

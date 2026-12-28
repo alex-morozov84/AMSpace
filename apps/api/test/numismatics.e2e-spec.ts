@@ -189,6 +189,8 @@ describe('Private coin archive', () => {
         diameter: '24.26',
         edgeType: 'Reeded',
         mint: 'Example',
+        mintMark: 'D',
+        series: 'American Women',
         description: 'Poet and bird',
         country: 'USA',
         year: '2022',
@@ -209,13 +211,34 @@ describe('Private coin archive', () => {
         .expect(200)
     expect((await refresh('')).body).toMatchObject({ total: 2, data: [{ id }] })
     expect((await refresh('Maya')).body).toMatchObject({ total: 1, data: [] })
-    expect((await read(owner, '/coins/' + second).expect(200)).body).toMatchObject({
+    const savedCoin = (await read(owner, '/coins/' + second).expect(200)).body
+    expect(savedCoin).toMatchObject({
       metal: 'Copper',
       weight: '5.67',
       diameter: '24.26',
       edgeType: 'Reeded',
       mint: 'Example',
+      mintMark: 'D',
+      series: 'American Women',
       description: 'Poet and bird',
+    })
+    await write({
+      action: 'edit',
+      id: second,
+      version: savedCoin.version,
+      title: 'Maya',
+      note: '',
+      condition: '',
+      source: '',
+      contributor: '',
+      mintMark: 'ММД',
+      series: 'American Women',
+    }).expect(200)
+    expect((await read(owner, '/coins/' + second).expect(200)).body).toMatchObject({
+      title: 'Maya',
+      mint: 'Example',
+      mintMark: 'ММД',
+      series: 'American Women',
     })
     const filtered = await http
       .post('/numismatics/gallery')
@@ -224,7 +247,7 @@ describe('Private coin archive', () => {
         view: 'current',
         place: 'all',
         order: 'recent',
-        search: 'Maya copper poet',
+        search: 'Maya copper poet American Women ммд',
         country: ['USA', 'Japan'],
         year: ['2022', '2023'],
         denomination: ['Quarter', 'Penny'],

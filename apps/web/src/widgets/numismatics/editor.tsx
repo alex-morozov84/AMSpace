@@ -35,7 +35,7 @@ export function Editor({
     }
   }
   return (
-    <Modal heading={t(note ? 'note' : 'editCoin')} close={exit}>
+    <Modal heading={t(note ? 'note' : 'editDetails')} close={exit}>
       {!note && <Photos compact owner={api.owner} files={original.photos} />}
       <form
         className="mt-4"
@@ -43,6 +43,7 @@ export function Editor({
           if (
             await api.change({
               ...data,
+              contributor: original.contributor,
               action: 'edit',
               id: original.id,
               version: original.version,

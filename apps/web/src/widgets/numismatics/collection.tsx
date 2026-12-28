@@ -17,7 +17,7 @@ import { Card } from './card'
 import { Gallery, type Screen } from './gallery'
 import { CardSkeleton, Loading } from './loading'
 import { Modal, Problem } from './modal'
-import { LocalPhotos } from './photos'
+import { LocalPhotos } from './photo-image'
 import { Places } from './places'
 import { Retry } from './retry'
 import { useArchive, useCoin } from './use-archive'
@@ -85,9 +85,14 @@ function Owned({ owner }: { owner: QueryOwner }) {
         <Retry query={api.query} />
       </>
     )
-  function start(kind: 'new' | 'append' | 'place', target?: string) {
+  function start(
+    kind: 'new' | 'append' | 'place',
+    target?: string,
+    preferredSide?: 'front' | 'back'
+  ) {
     go({
       type: 'draft',
+      preferredSide,
       draft: {
         id: crypto.randomUUID(),
         photos: [],
@@ -140,6 +145,7 @@ function Owned({ owner }: { owner: QueryOwner }) {
                 api={api}
                 draft={draft}
                 places={data.places}
+                preferredSide={screen.type === 'draft' ? screen.preferredSide : undefined}
                 used={detail.data?.photos ?? []}
                 back={() => (draft.coinId ? go({ type: 'coin', id: draft.coinId }) : back())}
                 done={() =>
@@ -169,9 +175,9 @@ function Owned({ owner }: { owner: QueryOwner }) {
                   <Card
                     key={coin.id}
                     coin={coin}
+                    photoOrigin={screen.photoOrigin}
                     api={api}
                     places={data.places}
-                    append={() => void start('append', coin.id)}
                     next={
                       !screen.fresh
                         ? undefined

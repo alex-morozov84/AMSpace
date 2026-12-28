@@ -42,6 +42,8 @@ model Coin {
   diameter     String           @default("")
   edgeType     String           @default("")
   mint         String           @default("")
+  mintMark     String           @default("")
+  series       String           @default("")
   description  String           @default("")
   note         String
   original     Boolean?

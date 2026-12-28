@@ -9,14 +9,14 @@ import {
 
 import { useLocalizedForm } from '@/shared/hooks/use-localized-form'
 import { Button } from '@/shared/ui/button'
-import { Disclosure } from '@/shared/ui/disclosure'
 import { Input } from '@/shared/ui/input'
 
-import { Choice, Membership, type Place, PlaceChoice } from './controls'
+import { Choice, type Place, PlaceChoice } from './controls'
 import { actions, blank, Fields } from './fields'
 import { Intake } from './intake'
 import { Confirmation, Leave, Modal, Problem } from './modal'
-import { Photo, Photos } from './photos'
+import { Photo } from './photo-image'
+import { Photos } from './photos'
 import type { ArchiveActions } from './use-archive'
 import { useCapture } from './use-capture'
 
@@ -28,6 +28,7 @@ export function Capture({
   back,
   places,
   used,
+  preferredSide,
 }: {
   draft: CoinArchiveView['drafts'][number]
   api: ArchiveActions
@@ -35,6 +36,7 @@ export function Capture({
   back: () => void
   places: Place[]
   used: CoinImage[]
+  preferredSide?: 'front' | 'back'
 }) {
   const t = useTranslations('coins')
   const [confirm, ask] = useState<{ snapshot: string; run: () => Promise<boolean> }>()
@@ -51,8 +53,6 @@ export function Capture({
   const { isDirty } = form.formState
   const {
     send,
-    original,
-    setOriginal,
     position,
     setPosition,
     roles,
@@ -65,13 +65,12 @@ export function Capture({
     finish,
     discard,
     pause,
-  } = useCapture(draft, api, used)
+  } = useCapture(draft, api, used, preferredSide)
   const exit = () => {
     if (!sending && !api.busy) {
       if (
         isDirty ||
         position !== (draft.selection?.position ?? '') ||
-        original !== (draft.selection?.original ?? null) ||
         placeId !== (draft.selection ? draft.selection.placeId : draft.placeId) ||
         Object.entries(roles).some(
           ([id, role]) => draft.selection?.choices.find((c) => c.id === id)?.role !== role
@@ -94,7 +93,6 @@ export function Capture({
           if (await finish(placeId, details)) done()
         })}
       >
-        {draft.number && <strong>{t('number', { n: draft.number })}</strong>}{' '}
         <p className="text-sm">{t(draft.kind === 'new' ? 'captureHint' : 'moreHint')}</p>
         <Intake current={api.current} disabled={sending || api.busy} send={send} />
         {sending && <p role="status">{t('sending')}</p>}
@@ -129,10 +127,8 @@ export function Capture({
         </div>
         {draft.kind === 'new' && (
           <>
-            <p>{t('membership')}</p>
-            <Membership value={original} change={setOriginal} />
-
-            <p>{t('place')}</p>
+            <Fields form={form} />
+            <p>{t('currentLocation')}</p>
             <PlaceChoice
               places={places}
               value={placeId}
@@ -150,12 +146,6 @@ export function Capture({
                 onChange={(e) => setPosition(e.target.value)}
               />
             )}
-            {original && placeId && (
-              <p className="text-sm text-muted-foreground">{t('bothLocations')}</p>
-            )}
-            <Disclosure animated label={t('details')}>
-              <Fields form={form} />
-            </Disclosure>
           </>
         )}
         {files.length > 12 && <p role="alert">{t('limit')}</p>}
@@ -180,7 +170,7 @@ export function Capture({
             type="submit"
             disabled={sending || !files.length || files.length > 12 || api.busy}
           >
-            {t('savePhotos', { count: files.length })}
+            {draft.kind === 'new' ? t('saveCoin') : t('savePhotos', { count: files.length })}
           </Button>
         </div>
       </form>

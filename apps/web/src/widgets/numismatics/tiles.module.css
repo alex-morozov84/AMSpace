@@ -1,0 +1,23 @@
+.faces > [data-coin-alternate] {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.faces[data-show-other='true']:has([data-coin-alternate] img) > [data-coin-primary] {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.faces[data-show-other='true']:has([data-coin-alternate] img) > [data-coin-alternate] {
+  opacity: 1;
+  visibility: visible;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .faces > [data-coin-primary],
+  .faces > [data-coin-alternate] {
+    transition:
+      opacity 240ms ease-in-out,
+      visibility 240ms;
+  }
+}
