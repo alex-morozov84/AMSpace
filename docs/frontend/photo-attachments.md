@@ -44,7 +44,10 @@ Pass exact MIME types your endpoint accepts. The picker checks the browser's rep
 type and the size of each file. A missing type fails the check. The server must check
 actual content, size, ownership and count independently. For multiple attachments,
 subtract saved files and pending additions from the available slots. With no slots
-left, disable intake and keep removal available. An invalid batch adds nothing.
+left, disable intake and keep removal available. With `onFiles`, an invalid batch adds nothing.
+For independent files, pass `onBatch(accepted, rejected)` instead. It receives two lists
+after validation. Either can be empty. Show which files failed and send only accepted
+files. The file count limit still rejects the entire selection.
 Removing a draft file frees a slot immediately. For separate API calls, confirm
 deletion of a saved file before reusing its slot.
 

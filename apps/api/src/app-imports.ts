@@ -27,6 +27,7 @@ import { AuthModule } from './core/auth/auth.module.js'
 import { FinanceModule } from './core/finance/finance.module.js'
 import { NotificationsModule } from './core/notifications/notifications.module.js'
 import { NotificationsWebModule } from './core/notifications/notifications-web.module.js'
+import { NumismaticsModule } from './core/numismatics/numismatics.module.js'
 import { OrganizationsModule } from './core/organizations/organizations.module.js'
 import { envConfigOptions } from './env/env.config.js'
 import { EnvModule } from './env/env.module.js'
@@ -185,6 +186,7 @@ export const webImports: Imports = [
   // Core: Organizations, Roles & Permissions
   OrganizationsModule,
   FinanceModule,
+  NumismaticsModule,
   // Core: Admin (SUPER_ADMIN only)
   AdminModule,
   // Notifications HTTP feed (producer/registry come from NotificationsModule).
@@ -200,6 +202,9 @@ export const webImports: Imports = [
  */
 export function workerImports(): Imports {
   return [
+    import('./core/numismatics/photos-worker.module.js').then(({ PhotosWorkerModule }) => ({
+      module: PhotosWorkerModule,
+    })),
     import('./core/finance/finance-attachments-worker.module.js').then(
       ({ FinanceAttachmentsWorkerModule }) => ({ module: FinanceAttachmentsWorkerModule })
     ),

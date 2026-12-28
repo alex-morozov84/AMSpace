@@ -1,0 +1,13 @@
+.movingPhoto {
+  position: fixed;
+  z-index: 60;
+  top: 0;
+  left: 0;
+  border-radius: 0.5rem;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.destination {
+  visibility: hidden;
+}

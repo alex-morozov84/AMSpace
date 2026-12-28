@@ -42,3 +42,31 @@ it('keeps Escape inside a source menu while the trigger press is opening it', as
     else Reflect.deleteProperty(HTMLInputElement.prototype, 'capture')
   }
 })
+
+it('separates invalid files only for per-file intake and clears the native selection', async () => {
+  const good = new File(['ok'], 'a.jpg', { type: 'image/jpeg' })
+  const bad = new File(['bad'], 'b.heic', { type: 'image/heic' })
+  const large = new File(['1234'], 'c.jpg', { type: 'image/jpeg' })
+  const options = { label: 'Pick', maxFiles: 3, maxBytes: 3, accept: ['image/jpeg'] }
+  const onFiles = vi.fn(),
+    onBatch = vi.fn(),
+    onReject = vi.fn()
+  const { rerender } = render(<FilePicker {...options} onFiles={onFiles} onReject={onReject} />)
+  const select = async (files: File[]) => {
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Pick'), { target: { files } })
+    })
+  }
+  await select([good, bad])
+  expect(onReject).toHaveBeenCalledWith('invalidType')
+  expect(onFiles).not.toHaveBeenCalled()
+  rerender(<FilePicker {...options} onBatch={onBatch} onReject={onReject} />)
+  await select([bad, good, large])
+  expect(onBatch).toHaveBeenCalledWith([good], [bad, large])
+  await select([bad])
+  expect(onBatch).toHaveBeenLastCalledWith([], [bad])
+  await select([good, good, good, good])
+  expect(onReject).toHaveBeenLastCalledWith('count')
+  expect(onBatch).toHaveBeenCalledTimes(2)
+  expect(screen.getByLabelText('Pick')).toHaveValue('')
+})

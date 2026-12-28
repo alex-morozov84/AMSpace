@@ -70,6 +70,12 @@ export async function financeRuntimeProof(f, database) {
     try {
       await c.query(`INSERT INTO core.users(id,email,"emailCanonical","updatedAt")
         VALUES ('finance-fixture','finance@example.invalid','finance@example.invalid',CURRENT_TIMESTAMP)`)
+      await c.query(`INSERT INTO numismatics."CoinArchive" ("ownerId") VALUES ('finance-fixture')`)
+      assert.equal(
+        (await c.query('UPDATE numismatics."CoinArchive" SET "nextNumber"=2 RETURNING *')).rowCount,
+        1
+      )
+      await c.query('SELECT * FROM numismatics."CoinPhoto"')
       await c.query(`INSERT INTO finance.operations
         ("ownerId",id,kind,"occurredAt","amountMinor",currency,"needsReview")
         VALUES ('finance-fixture','00000000-0000-4000-8000-000000000001','expense',now(),1234,'RUB',true)`)
@@ -88,6 +94,7 @@ export async function financeRuntimeProof(f, database) {
     } finally {
       await c.query('ROLLBACK')
     }
+    await denySql(c, 'DELETE FROM numismatics."CoinArchive"')
     await denySql(c, 'CREATE TABLE finance.forbidden(id int)')
   })
   emit(f, 'finance-runtime-journal-and-cleanup', { database, schema: 'finance' })
@@ -95,10 +102,10 @@ export async function financeRuntimeProof(f, database) {
 
 export async function ownership(f, client, phase) {
   const { rows } = await client.query(`SELECT nspname,pg_get_userbyid(nspowner) AS owner
-    FROM pg_namespace WHERE nspname IN ('core','notifications','ai','finance') ORDER BY nspname`)
+    FROM pg_namespace WHERE nspname IN ('core','notifications','ai','finance','numismatics') ORDER BY nspname`)
   assert.deepEqual(
     rows,
-    ['ai', 'core', 'finance', 'notifications'].map((nspname) => ({
+    ['ai', 'core', 'finance', 'notifications', 'numismatics'].map((nspname) => ({
       nspname,
       owner: 'amcore_migrator',
     }))
@@ -107,7 +114,7 @@ export async function ownership(f, client, phase) {
     await client.query(`SELECT count(*)::int AS objects,
     count(*) FILTER (WHERE pg_get_userbyid(c.relowner)<>'amcore_migrator')::int AS wrong
     FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-    WHERE n.nspname IN ('core','notifications','ai','finance') AND c.relkind IN ('r','p','S')`)
+    WHERE n.nspname IN ('core','notifications','ai','finance','numismatics') AND c.relkind IN ('r','p','S')`)
   ).rows[0]
   assert.ok(counts.objects > 0)
   assert.equal(counts.wrong, 0)

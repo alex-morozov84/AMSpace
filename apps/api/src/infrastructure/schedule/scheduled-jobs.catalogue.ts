@@ -83,6 +83,7 @@ const EVERY_30S = {
 } as const
 const EVERY_MIN = { kind: 'cron', expression: CronExpression.EVERY_MINUTE, timeZone: null } as const
 
+export const COIN_PHOTOS_JOB = frequent('coin-photos', EVERY_30S, 30_000)
 export const FINANCE_ATTACHMENT_CLEANUP_JOB = frequent(
   'finance-attachment-cleanup',
   EVERY_MIN,
@@ -119,6 +120,7 @@ export const BACKGROUND_CONTROL_JOB = frequent(
 /** The only inventory. The Console, the recorder and the contract test all read this list. */
 export const SCHEDULED_JOBS: readonly ScheduledJobDefinition[] = Object.freeze([
   CLEANUP_JOB,
+  COIN_PHOTOS_JOB,
   FINANCE_ATTACHMENT_CLEANUP_JOB,
   FINANCE_ATTACHMENT_PREVIEW_JOB,
   INVITATION_RETENTION_JOB,

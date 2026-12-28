@@ -100,6 +100,11 @@ See [`docs/frontend/brand-theme-and-tokens.md` → Configure a new product](docs
 
 ### API-specific test commands
 
+For the [AMSpace coin archive](docs/product/decisions/coin-archive.md), run
+`pnpm --filter api test:e2e --runTestsByPath test/numismatics.e2e-spec.ts`
+after [API E2E preparation](docs/operations/local-stands.md#api-testcontainers).
+Check the [three-coin journey](docs/product/numismatics.md) with fictional photos on the managed portal.
+
 | Command                                                              | Description                                                       |
 | -------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | `pnpm --filter api test`                                             | All unit tests                                                    |

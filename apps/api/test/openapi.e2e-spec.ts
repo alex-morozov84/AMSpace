@@ -271,6 +271,14 @@ const EXPECTED: Record<string, Expected> = {
   'get /organizations/{orgId}/portal': { status: '200', kind: 'json' },
   'post /organizations/{orgId}/portal/invitations': { status: '202', kind: 'json' },
   'patch /organizations/{orgId}/portal/members/{userId}': { status: '204', kind: 'none' },
+  'get /numismatics/filters': { status: '200', kind: 'json' },
+  'post /numismatics/gallery': { status: '200', kind: 'json' },
+  'get /numismatics/coins/{id}': { status: '200', kind: 'json' },
+  'get /numismatics': { status: '200', kind: 'json' },
+  'put /numismatics': { status: '200', kind: 'json' },
+  'put /numismatics/uploads/{batchId}/{id}': { status: '200', kind: 'json' },
+  'get /numismatics/photos/{id}': { status: '200', kind: 'json' },
+  'get /numismatics/photos/{id}/{variant}': { status: '200', kind: 'binary' },
   'get /finance/balances/comparison': { status: '200', kind: 'json' },
   'get /finance/balances/directory': { status: '200', kind: 'json' },
   'put /finance/balances/directory': { status: '200', kind: 'json' },
@@ -1828,6 +1836,7 @@ describe('OpenAPI success surface (e2e)', () => {
     const MULTIPART_UPLOADS = [
       'post /auth/me/avatar',
       'post /ai/conversations/{id}/artifacts',
+      'put /numismatics/uploads/{batchId}/{id}',
       'put /finance/operations/{operationId}/attachments/{attachmentId}',
     ] as const
 

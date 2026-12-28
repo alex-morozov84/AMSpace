@@ -6,7 +6,7 @@
 -- Predefined-role grants also require actual delegation authority; see
 -- docs/operations/pg-stat-statements-observer-role.md.
 --
--- AMSpace models use core, notifications, ai, and finance. Review the matching
+-- AMSpace models use core, notifications, ai, finance and numismatics. Review the matching
 -- grants and default privileges when adding another application schema.
 
 -- Step 1: run before the first `prisma migrate deploy`. Roles stay NOLOGIN
@@ -76,6 +76,13 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA finance
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO amcore_runtime;
 ALTER DEFAULT PRIVILEGES IN SCHEMA finance
   GRANT USAGE, SELECT ON SEQUENCES TO amcore_runtime;
+
+-- SCHEMA: numismatics (archive records and cleanup tombstones are retained)
+GRANT USAGE ON SCHEMA numismatics TO amcore_runtime;
+GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA numismatics TO amcore_runtime;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA numismatics TO amcore_runtime;
+ALTER DEFAULT PRIVILEGES IN SCHEMA numismatics GRANT SELECT, INSERT, UPDATE ON TABLES TO amcore_runtime;
+ALTER DEFAULT PRIVILEGES IN SCHEMA numismatics GRANT USAGE, SELECT ON SEQUENCES TO amcore_runtime;
 
 RESET ROLE;
 REVOKE amcore_migrator FROM CURRENT_USER;

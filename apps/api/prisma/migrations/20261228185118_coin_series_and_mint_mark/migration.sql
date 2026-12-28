@@ -1,0 +1,3 @@
+ALTER TABLE numismatics."Coin"
+  ADD COLUMN "series" TEXT NOT NULL DEFAULT '',
+  ADD COLUMN "mintMark" TEXT NOT NULL DEFAULT '';

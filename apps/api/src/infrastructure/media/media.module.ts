@@ -29,6 +29,6 @@ import { SharpImageProcessor } from './processors/sharp-image.processor.js'
     },
     MediaService,
   ],
-  exports: [MediaService],
+  exports: [MediaService, IMAGE_PROCESSOR],
 })
 export class MediaModule {}
