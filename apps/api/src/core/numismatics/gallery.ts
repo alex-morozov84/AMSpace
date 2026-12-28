@@ -38,6 +38,11 @@ function selected(value: string | string[] | undefined): string | { in: string[]
   return value.length ? { in: value } : undefined
 }
 
+function searchTerms(search: string): string[] {
+  const instance = /^(?:(?:монета|coin)\s+)?№\s*(\d+)$/iu.exec(search)
+  return instance ? [`№${instance[1]}`] : search.replace(/№\s+(?=\d)/g, '№').split(/\s+/)
+}
+
 function filters(
   {
     view,
@@ -91,7 +96,7 @@ function filters(
     where.placements = place === null ? { none: current } : { some: { ...current, placeId: place } }
   if (search)
     conditions.push(
-      ...search.split(/\s+/).map((term) => {
+      ...searchTerms(search).map((term) => {
         const contains = term.replace(/[\\%_]/g, '\\$&')
         const text = { contains, mode: 'insensitive' as const }
         const OR: Prisma.CoinWhereInput[] = [

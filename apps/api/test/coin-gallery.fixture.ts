@@ -54,6 +54,9 @@ export async function checkPages(
   }))
   await ctx.prisma.coin.createMany({ data: rows })
   expect((await page({ search: '%_' })).data.map((c) => c.number)).toEqual([136])
+  for (const search of ['№136', '№ 136', 'Монета № 136']) {
+    expect((await page({ search })).data.map((coin) => coin.number)).toEqual([136])
+  }
   expect((await page({ search: 'unique' })).total).toBe(1)
   const expected = rows.map((c) => c.id).sort()
   for (const order of ['oldest', 'recent']) {

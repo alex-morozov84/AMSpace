@@ -6,12 +6,14 @@ export type Place = CoinArchiveView['places'][number]
 export function Choice({
   label,
   icon,
+  wrapLabel,
   value,
   options,
   change,
 }: {
   label: string
   icon?: React.ReactNode
+  wrapLabel?: boolean
   value: string
   options: [string, string][]
   change: (v: string) => void
@@ -25,7 +27,7 @@ export function Choice({
     >
       <SelectTrigger aria-label={label} className="h-11 w-full min-w-0 bg-card">
         {icon}
-        <SelectValue className="truncate">
+        <SelectValue className={wrapLabel ? 'whitespace-normal text-start' : 'truncate'}>
           {options.find((o) => o[0] === value)?.[1] ?? label}
         </SelectValue>
       </SelectTrigger>

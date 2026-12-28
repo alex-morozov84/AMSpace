@@ -71,7 +71,13 @@ function Tile({ owner, places, mode, item, open }: Props & { item: Item }) {
           'flex size-full min-w-0 cursor-pointer rounded-2xl p-2 text-start focus-visible:ring-2 focus-visible:ring-ring md:p-3',
           list ? 'items-center gap-3' : 'flex-col gap-2 md:gap-3'
         )}
-        onClick={(event) => open(item.id, readPhotoOrigin(event.currentTarget))}
+        onClick={(event) => {
+          const clickedCover =
+            dual && event.target instanceof Element
+              ? event.target.closest<HTMLElement>('[data-coin-cover]')
+              : null
+          open(item.id, readPhotoOrigin(clickedCover ?? event.currentTarget, !dual))
+        }}
       >
         <span
           onPointerEnter={(event) => {

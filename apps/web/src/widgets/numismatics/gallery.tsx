@@ -115,7 +115,8 @@ export function Gallery({ data, api, go, start }: Props) {
         </div>
         <Filters owner={api.owner} places={data.places} value={filters} apply={apply} />
         <Choice
-          icon={<ArrowUpDown className="size-4" />}
+          icon={<ArrowUpDown className="hidden size-4 sm:block" />}
+          wrapLabel
           label={t('sort')}
           value={order}
           options={[

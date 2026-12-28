@@ -20,11 +20,18 @@ function fit(frame: DOMRect, ratio: number) {
   }
 }
 
-export function readPhotoOrigin(tile: HTMLElement): PhotoOrigin | undefined {
-  const images = tile.querySelectorAll<HTMLImageElement>('[data-coin-cover] img')
-  const image = Array.from(images)
-    .reverse()
-    .find((img) => img.naturalWidth && getComputedStyle(img).visibility === 'visible')
+export function readPhotoOrigin(
+  tile: HTMLElement,
+  preferAlternate = true
+): PhotoOrigin | undefined {
+  const images = tile.querySelectorAll<HTMLImageElement>(
+    ':scope[data-coin-cover] img, [data-coin-cover] img'
+  )
+  const candidates = Array.from(images)
+  if (preferAlternate) candidates.reverse()
+  const image = candidates.find(
+    (img) => img.naturalWidth && getComputedStyle(img).visibility === 'visible'
+  )
   const id = image?.closest<HTMLElement>('[data-coin-cover]')?.dataset.coinCover
   if (id) return capturePhotoOrigin(id, image)
 }
