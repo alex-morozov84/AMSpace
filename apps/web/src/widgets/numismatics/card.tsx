@@ -5,7 +5,7 @@ import { ArrowRight, Pencil } from 'lucide-react'
 
 import { Button } from '@/shared/ui/button'
 
-import { Capture } from './capture'
+import { Capture, type SidesQuery } from './capture'
 import { type Place, placePath } from './controls'
 import { Editor } from './editor'
 import type { PhotoOrigin } from './photo-transition'
@@ -19,9 +19,10 @@ type Props = {
   photoOrigin?: PhotoOrigin
   places: Place[]
   api: ArchiveActions
+  sidesQuery: SidesQuery
   next?: () => void
 }
-export function Card({ coin, photoOrigin, places, api, next }: Props) {
+export function Card({ coin, photoOrigin, places, api, sidesQuery, next }: Props) {
   const t = useTranslations('coins')
   const [upload, setUpload] = useState<{
     draft: CoinArchiveView['drafts'][number]
@@ -124,6 +125,7 @@ export function Card({ coin, photoOrigin, places, api, next }: Props) {
           api={api}
           places={places}
           used={coin.photos}
+          sidesQuery={sidesQuery}
           preferredSide={upload.side}
           draft={
             api.query.data?.drafts.find((draft) => draft.id === upload.draft.id) ?? upload.draft

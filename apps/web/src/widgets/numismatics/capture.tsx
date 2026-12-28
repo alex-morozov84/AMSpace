@@ -8,6 +8,7 @@ import {
 } from '@amcore/shared'
 
 import { useLocalizedForm } from '@/shared/hooks/use-localized-form'
+import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 
@@ -17,10 +18,16 @@ import { Intake } from './intake'
 import { Confirmation, Leave, Modal, Problem } from './modal'
 import { Photo } from './photo-image'
 import { Photos } from './photos'
-import type { ArchiveActions } from './use-archive'
+import { Retry } from './retry'
+import type { ArchiveActions, useCoin } from './use-archive'
 import { useCapture } from './use-capture'
 
 type Role = NonNullable<CoinImage['role']>
+export type SidesQuery = Pick<
+  ReturnType<typeof useCoin>,
+  'error' | 'errorUpdatedAt' | 'isPaused' | 'isFetching' | 'isSuccess' | 'refetch'
+>
+
 export function Capture({
   draft,
   api,
@@ -28,6 +35,7 @@ export function Capture({
   back,
   places,
   used,
+  sidesQuery,
   preferredSide,
 }: {
   draft: CoinArchiveView['drafts'][number]
@@ -36,9 +44,13 @@ export function Capture({
   back: () => void
   places: Place[]
   used: CoinImage[]
+  sidesQuery?: SidesQuery
   preferredSide?: 'front' | 'back'
 }) {
   const t = useTranslations('coins')
+  const common = useTranslations('common')
+  const sidesReady =
+    !sidesQuery || (sidesQuery.isSuccess && !sidesQuery.isFetching && !sidesQuery.isPaused)
   const [confirm, ask] = useState<{ snapshot: string; run: () => Promise<boolean> }>()
   const snapshot = JSON.stringify([
     draft.selection?.revision,
@@ -90,7 +102,7 @@ export function Capture({
       <form
         className="space-y-4"
         onSubmit={form.handleSubmit(async (details) => {
-          if (await finish(placeId, details)) done()
+          if (sidesReady && (await finish(placeId, details))) done()
         })}
       >
         <p className="text-sm">{t(draft.kind === 'new' ? 'captureHint' : 'moreHint')}</p>
@@ -149,6 +161,9 @@ export function Capture({
           </>
         )}
         {files.length > 12 && <p role="alert">{t('limit')}</p>}
+        {sidesQuery && !sidesReady && (
+          <SidesStatus query={sidesQuery} offline={t('offline')} loading={common('loading')} />
+        )}
         <Problem error={api.error} />
         <div className={actions}>
           <Button type="button" variant="ghost" disabled={sending || api.busy} onClick={exit}>
@@ -158,9 +173,9 @@ export function Capture({
             <Button
               variant="outline"
               type="button"
-              disabled={sending || api.busy}
+              disabled={!sidesReady || sending || api.busy}
               onClick={form.handleSubmit(async (details) => {
-                if (await pause(placeId, details)) back()
+                if (sidesReady && (await pause(placeId, details))) back()
               })}
             >
               {t('pause')}
@@ -168,7 +183,7 @@ export function Capture({
           )}
           <Button
             type="submit"
-            disabled={sending || !files.length || files.length > 12 || api.busy}
+            disabled={!sidesReady || sending || !files.length || files.length > 12 || api.busy}
           >
             {draft.kind === 'new' ? t('saveCoin') : t('savePhotos', { count: files.length })}
           </Button>
@@ -199,5 +214,25 @@ export function Capture({
       />
       <Leave open={leave} hide={() => warn(false)} leave={back} />
     </Modal>
+  )
+}
+
+function SidesStatus({
+  query,
+  offline,
+  loading,
+}: {
+  query: SidesQuery
+  offline: string
+  loading: string
+}) {
+  if (query.isPaused) return <p role="status">{offline}</p>
+  if (query.isFetching) return <p role="status">{loading}</p>
+  if (!query.error) return null
+  return (
+    <div className="space-y-2">
+      <ApiErrorAlert error={query.error} />
+      <Retry query={query} />
+    </div>
   )
 }

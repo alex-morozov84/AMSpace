@@ -109,8 +109,8 @@ function Owned({ owner }: { owner: QueryOwner }) {
       ? (data.drafts.find((d) => d.id === screen.draft.id) ??
         (screen.draft.photos.length && !api.busy ? undefined : screen.draft))
       : undefined
-  const waitingForSides = draft?.kind === 'append' && !detail.isSuccess
-  const coin = screen.type === 'coin' && !detail.error ? detail.data : undefined
+  const waitingForSides = draft?.kind === 'append' && !detail.data
+  const coin = screen.type === 'coin' ? detail.data : undefined
   const place = screen.type === 'place' ? data.places.find((p) => p.id === screen.id) : undefined
   return (
     <LocalPhotos value={local}>
@@ -165,6 +165,7 @@ function Owned({ owner }: { owner: QueryOwner }) {
                 places={data.places}
                 preferredSide={screen.type === 'draft' ? screen.preferredSide : undefined}
                 used={detail.data?.photos ?? []}
+                sidesQuery={draft.kind === 'append' ? detail : undefined}
                 back={() => (draft.coinId ? go({ type: 'coin', id: draft.coinId }) : back())}
                 done={() =>
                   go(
@@ -193,6 +194,7 @@ function Owned({ owner }: { owner: QueryOwner }) {
                   <Card
                     key={coin.id}
                     coin={coin}
+                    sidesQuery={detail}
                     photoOrigin={screen.photoOrigin}
                     api={api}
                     places={data.places}
