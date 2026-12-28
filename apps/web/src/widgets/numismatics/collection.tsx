@@ -1,13 +1,10 @@
 'use client'
 import { useState } from 'react'
 import { useTranslations } from 'next-intl'
-import { Moon, Sun } from 'lucide-react'
 
 import { useCurrentUser } from '@/entities/user'
 import { getErrorStatus } from '@/shared/api/errors'
 import { type QueryOwner, queryOwner } from '@/shared/api/query-session'
-import { fixedTheme } from '@/shared/lib/theme-availability'
-import { useTheme } from '@/shared/store'
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
 import { toast } from '@/shared/ui/toast'
@@ -197,22 +194,5 @@ function Owned({ owner }: { owner: QueryOwner }) {
         )}
       </div>
     </LocalPhotos>
-  )
-}
-
-export function CollectionTheme() {
-  const { resolvedTheme, setTheme } = useTheme()
-  const t = useTranslations('coins')
-  if (fixedTheme()) return null
-  const dark = resolvedTheme === 'dark'
-  return (
-    <Button
-      className="size-11"
-      variant="ghost"
-      aria-label={t(dark ? 'light' : 'dark')}
-      onClick={() => setTheme(dark ? 'light' : 'dark')}
-    >
-      {dark ? <Sun /> : <Moon />}
-    </Button>
   )
 }
