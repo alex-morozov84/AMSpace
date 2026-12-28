@@ -10,13 +10,12 @@ import { fixedTheme } from '@/shared/lib/theme-availability'
 import { useTheme } from '@/shared/store'
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert'
 import { Button } from '@/shared/ui/button'
-import { Skeleton } from '@/shared/ui/skeleton'
 import { toast } from '@/shared/ui/toast'
 
-import { Capture } from './capture'
 import { Card } from './card'
+import { DraftCapture } from './draft-capture'
 import { Gallery, type Screen } from './gallery'
-import { Busy, CardSkeleton, Loading } from './loading'
+import { CardSkeleton, Loading } from './loading'
 import { Modal, Problem } from './modal'
 import { LocalPhotos } from './photo-image'
 import { Places } from './places'
@@ -109,7 +108,6 @@ function Owned({ owner }: { owner: QueryOwner }) {
       ? (data.drafts.find((d) => d.id === screen.draft.id) ??
         (screen.draft.photos.length && !api.busy ? undefined : screen.draft))
       : undefined
-  const waitingForSides = draft?.kind === 'append' && !detail.data
   const coin = screen.type === 'coin' ? detail.data : undefined
   const place = screen.type === 'place' ? data.places.find((p) => p.id === screen.id) : undefined
   return (
@@ -141,31 +139,14 @@ function Owned({ owner }: { owner: QueryOwner }) {
                 <Button onClick={back}>{t(origin ? 'places' : 'collection')}</Button>
               </Modal>
             )}
-            {waitingForSides && (
-              <Modal heading={t('append')} close={back}>
-                {detail.isError ? (
-                  <div className="space-y-3">
-                    <ApiErrorAlert error={detail.error} />
-                    <Retry query={detail} />
-                  </div>
-                ) : detail.isPaused ? (
-                  <p role="status">{t('offline')}</p>
-                ) : (
-                  <Busy>
-                    <Skeleton className="h-28 w-full" />
-                  </Busy>
-                )}
-              </Modal>
-            )}
-            {draft && !waitingForSides && (
-              <Capture
+            {draft && (
+              <DraftCapture
+                detail={detail}
                 key={draft.id}
                 api={api}
                 draft={draft}
                 places={data.places}
                 preferredSide={screen.type === 'draft' ? screen.preferredSide : undefined}
-                used={detail.data?.photos ?? []}
-                sidesQuery={draft.kind === 'append' ? detail : undefined}
                 back={() => (draft.coinId ? go({ type: 'coin', id: draft.coinId }) : back())}
                 done={() =>
                   go(

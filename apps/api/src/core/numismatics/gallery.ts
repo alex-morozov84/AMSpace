@@ -39,8 +39,10 @@ function selected(value: string | string[] | undefined): string | { in: string[]
 }
 
 function searchTerms(search: string): string[] {
-  const instance = /^(?:(?:монета|coin)\s+)?№\s*(\d+)$/iu.exec(search)
-  return instance ? [`№${instance[1]}`] : search.replace(/№\s+(?=\d)/g, '№').split(/\s+/)
+  const instance = /^(?:(?:монета|coin)\s+)?(?:№|no\.)\s*(\d+)$/iu.exec(search)
+  return instance
+    ? [`№${instance[1]}`]
+    : search.replace(/(?:№|\bno\.)\s*(?=\d)/giu, '№').split(/\s+/)
 }
 
 function filters(
