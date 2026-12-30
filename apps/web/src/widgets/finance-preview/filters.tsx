@@ -8,6 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover'
 
 import { FieldSelect, MultiPicker } from './controls'
 import { type DateInterval as Interval, RangeField } from './date-fields'
+import { calendarFormat } from './finance-calendar'
 import {
   categoryLabel,
   currentMoment,
@@ -140,7 +141,7 @@ export function FilterBar({
             value: key,
             label: report
               ? key
-              : new Intl.DateTimeFormat(locale, {
+              : calendarFormat(locale, {
                   month: 'long',
                   year: 'numeric',
                   timeZone: 'UTC',
@@ -278,7 +279,7 @@ function MonthPicker({
   const locale = useLocale()
   const year = initial.slice(0, 4)
   const month = initial.slice(5)
-  const displayMonth = new Intl.DateTimeFormat(locale, {
+  const displayMonth = calendarFormat(locale, {
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',
@@ -287,7 +288,7 @@ function MonthPicker({
     const value = String(index + 1).padStart(2, '0')
     return {
       value,
-      label: new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' }).format(
+      label: calendarFormat(locale, { month: 'long', timeZone: 'UTC' }).format(
         new Date(year + '-' + value + '-01T00:00Z')
       ),
     }

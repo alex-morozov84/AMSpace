@@ -18,7 +18,20 @@ import {
   setupCommand,
 } from '../support/organization-setup'
 
-test.use({ trace: 'off', screenshot: 'off', video: 'off' })
+import { checkPendingLogout } from './amspace-logout'
+import { checkPanelBoundary } from './amspace-panel'
+import { financeWorkerPin } from './amspace-worker'
+
+test.use({
+  trace: 'off',
+  screenshot: 'off',
+  video: 'off',
+  launchOptions: async ({ launchOptions }, use) => {
+    const pin = await financeWorkerPin(activeTarget())
+    const args = [...(launchOptions.args ?? []), `--ignore-certificate-errors-spki-list=${pin}`]
+    await use({ ...launchOptions, args })
+  },
+})
 
 async function checkCoinCollection(page: Page) {
   const { coins, portal, meta } = messages
@@ -254,6 +267,13 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
     await expect(owner.getByText(messages.portal.pending, { exact: true })).toBeVisible()
     const registrationLocale = await acceptLocalizedInvitation(guest, product, guestEmail)
 
+    for (const replacement of [ownerEmail, guestEmail]) {
+      resetBrowserProbeDomainBudget()
+      const entry = replacement === ownerEmail ? 'account menu' : 'security page'
+      await test.step(`Pending operations on logout from ${entry}`, () =>
+        checkPendingLogout(browser, product, ownerEmail, replacement))
+    }
+    resetBrowserProbeDomainBudget()
     await guest.goto(product + productPath())
     await expect(guest).toHaveURL(product + productPath('/apps/finance'))
     await expect(
@@ -375,6 +395,9 @@ test('owner invites on staff, guest accepts on site, live grants change in the s
     } finally {
       await separate.close()
     }
+    await checkPanelBoundary(owner, staff, ids.organizationId, account.userId, guestEmail, () =>
+      signIn(owner, staff, ownerEmail)
+    )
   } finally {
     await guestContext.close()
     await ownerContext.close()

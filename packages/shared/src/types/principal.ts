@@ -6,7 +6,6 @@ import type { SessionAuthorityClaims } from './jwt'
 // Validated pattern: "IdentityBill" in @eropple/nestjs-auth, request.user in Passport
 export interface RequestPrincipal extends SessionAuthorityClaims {
   type: 'jwt' | 'api_key'
-  staffSession?: true // Set by browser-session admission, never from a credential claim.
   sub: string // userId
   email?: string // always present for JWT; undefined for API keys
   systemRole: SystemRole

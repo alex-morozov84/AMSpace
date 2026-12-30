@@ -9,18 +9,16 @@ import { QueueName } from '../src/infrastructure/queue/constants/queues.constant
 import { QueueService } from '../src/infrastructure/queue/queue.service'
 import type { PrismaService } from '../src/prisma'
 
-import { prepareAccount, signInFixtureAccount } from './account-fixture'
 import { observeDirectEmails, queuedTemplate, waitForEmailCondition } from './email-secrets.helpers'
 import {
   cleanDatabase,
   cleanOrgData,
   type E2ETestContext,
   seedSystemRoles,
-  setupE2ETest,
   teardownE2ETest,
 } from './helpers'
-import { prepareInvitedSignup } from './invited-signup.fixture'
-import { prepareOrganization } from './organization-fixture'
+import { setupWithOpenSignup } from './open-signup.fixture.js'
+import { prepareOrganization } from './organization-fixture.js'
 
 /**
  * EQS-02 — secret-bearing emails are sent directly (EmailService.sendNow) and
@@ -41,7 +39,7 @@ describe('Email secret payloads (e2e — EQS-02)', () => {
   const SECRET_MARKERS = ['token=', 'resetUrl', 'verificationUrl', 'acceptUrl']
 
   beforeAll(async () => {
-    context = await setupE2ETest()
+    context = await setupWithOpenSignup()
     app = context.app
     prisma = context.prisma
     await seedSystemRoles(prisma)
@@ -76,18 +74,16 @@ describe('Email secret payloads (e2e — EQS-02)', () => {
     })
   }
 
-  async function registerInvitedUser(email: string): Promise<void> {
-    const invitation = await prepareInvitedSignup(prisma, email)
-    await direct.operation(
+  async function registerUser(email: string): Promise<{ accessToken: string }> {
+    const res = (await direct.operation(
       'email-verification',
       email,
       async () =>
         await request(app.getHttpServer())
-          .post('/auth/invites/register')
-          .set(invitation)
-          .send({ password: 'StrongP@ss123' })
+          .post('/auth/register')
+          .send({ email, password: 'StrongP@ss123' })
           .expect(201)
-    )
+    )) as request.Response
     await waitForEmailCondition(
       async () =>
         (await allEmailJobs()).some(
@@ -95,10 +91,11 @@ describe('Email secret payloads (e2e — EQS-02)', () => {
         ),
       'welcome enqueue'
     )
+    return res.body as { accessToken: string }
   }
 
-  it('invited registration: queues the (non-secret) welcome email but no verification token job', async () => {
-    await registerInvitedUser('user@example.com')
+  it('register: queues the (non-secret) welcome email but no verification token job', async () => {
+    await registerUser('user@example.com')
 
     const jobs = await allEmailJobs()
     // Sanity: the queue path works — welcome IS enqueued.
@@ -109,7 +106,7 @@ describe('Email secret payloads (e2e — EQS-02)', () => {
   })
 
   it('forgot-password: enqueues no reset-token job', async () => {
-    await prepareAccount(app, { email: 'reset@example.com', password: 'StrongP@ss123' })
+    await registerUser('reset@example.com')
 
     await direct.operation(
       'password-reset',
@@ -127,7 +124,8 @@ describe('Email secret payloads (e2e — EQS-02)', () => {
   })
 
   it('resend-verification: enqueues no verification-token job', async () => {
-    await prepareAccount(app, { email: 'resend@example.com', password: 'StrongP@ss123' })
+    await registerUser('resend@example.com')
+    await emailQueue.drain(true) // drop the welcome job from registration
 
     await direct.operation(
       'email-verification',
@@ -143,11 +141,8 @@ describe('Email secret payloads (e2e — EQS-02)', () => {
   })
 
   it('org invite: enqueues no accept-token job', async () => {
-    const account = await signInFixtureAccount(app, {
-      email: 'admin@example.com',
-      password: 'StrongP@ss123',
-    })
-    const token = account.body.accessToken as string
+    const token = (await registerUser('admin@example.com')).accessToken
+
     const { id: orgId } = await prepareOrganization(app, token, { name: 'Acme Corp' })
 
     const orgToken = (
@@ -156,6 +151,8 @@ describe('Email secret payloads (e2e — EQS-02)', () => {
         .set('Authorization', `Bearer ${token}`)
         .expect(200)
     ).body.accessToken as string
+
+    await emailQueue.drain(true) // drop the welcome job from registration
 
     await direct.operation(
       'org-invite',

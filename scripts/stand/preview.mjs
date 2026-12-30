@@ -1,5 +1,6 @@
-import { amspaceProfiles } from './amspace-profiles.mjs'
-import { admitInvocation, endInvocation } from './invocation.mjs'
+import { previewAddresses, printPreviewAddresses } from './preview-addresses.mjs'
+import { productModule, standardProfiles } from './preview-access.mjs'
+import { admitInvocation, endInvocation, invocationTarget } from './invocation.mjs'
 import { previewLabels } from './preview-labels.mjs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
@@ -8,57 +9,38 @@ import { cleanEnvironment } from './process.mjs'
 import { sql } from './ownership.mjs'
 import { relay } from './relay.mjs'
 import { save } from './state.mjs'
+import { organizationFixture, verifyPreviewOrganization } from './organization-fixture.mjs'
 import { fixtureAccounts } from './fixture-accounts.mjs'
-import { operatorSignIn, prepareOperatorMfa } from './operator-mfa.mjs'
+import { fullPreview, operatorSignIn, prepareOperatorMfa, signInForm } from './operator-mfa.mjs'
 import {
   organizationRolesAddresses,
   organizationRolesFixture,
 } from './organization-roles-fixture.mjs'
 
-export async function preview(m, profile = 'default') {
-  if (amspaceProfiles.includes(profile)) {
-    const { previewAmspace } = await import('./amspace-preview.mjs')
-    return previewAmspace(m)
+export async function preview(m, profile, dispatch) {
+  const use = dispatch ? 'local' : 'preview'
+  if (m.purpose !== 'preview' || (m.fixtureProfile ?? 'default') !== profile)
+    throw new Error('Preview profile or purpose changed')
+  try {
+    await admitInvocation(m, use, dispatch)
+    if (!m.productStand) {
+      if (!standardProfiles.includes(profile)) throw new Error('Unknown fixture profile')
+      return await standardPreview(m, profile)
+    }
+    const entry = (await productModule()).productProfiles.get(profile)
+    if ((await entry[use](m)) !== true || (m.mobileNames && (await entry.verifyMobile(m)) !== true))
+      throw new Error('Product preview verification failed')
+    await invocationTarget(m)
+    m.state = 'preview-verified'
+    await save(m)
+  } finally {
+    endInvocation(m)
   }
-  const profiles = [
-    'default',
-    'client-ip',
-    'account-mfa-ui',
-    'user',
-    'passkeys-user',
-    'organization',
-    'organization-roles',
-    'organization-creation',
-    'member-api-keys',
-    'product-admin-three-host',
-    'product-admin-console-path',
-  ]
-  if (profile === 'account-mfa-ui' && (m.purpose !== 'preview' || m.fixtureProfile !== profile))
-    throw new Error('Account MFA UI needs its own managed preview profile')
-  profiles.push('notification-work')
-  if (profile === 'notification-work' && m.fixtureProfile !== profile)
-    throw new Error('Notification work preview needs a fresh stand created with this profile')
-  profiles.push(
-    'ai-run-control',
-    'scheduled-jobs',
-    'integrations',
-    'login-diagnostics',
-    'support-mail'
-  )
-  if (
-    ['login-diagnostics', 'support-mail'].includes(profile) &&
-    (!m.consoleEnabled || m.purpose !== 'preview' || m.fixtureProfile !== profile)
-  )
-    throw new Error('Login diagnostics needs a fresh enabled-Console stand with this profile')
-  profiles.push('organization-establishment')
-  if (
-    profile === 'organization-establishment' &&
-    (!m.consoleEnabled || m.fixtureProfile !== profile || m.purpose !== 'preview')
-  )
-    throw new Error('Initial setup preview needs a fresh enabled-Console stand with this profile')
-  if (!profiles.includes(profile)) throw new Error('Unknown fixture profile')
-  await admitInvocation(m)
-  const labels = await previewLabels(m)
+}
+
+async function standardPreview(m, profile) {
+  const full = fullPreview(m, profile)
+  const labels = await previewLabels(m, profile)
   const require = createRequire(join(m.worktree, 'apps/web/package.json'))
   const { chromium, request } = require('@playwright/test')
   const { SERVED_LOCALES } = require('@amcore/shared')
@@ -86,7 +68,7 @@ export async function preview(m, profile = 'default') {
     await fixtureAccounts(
       m,
       api,
-      ['account-mfa-ui', 'passkeys-user'].includes(profile) ? 'user' : profile
+      full ? 'default' : ['account-mfa-ui', 'passkeys-user'].includes(profile) ? 'user' : profile
     )
     let passkeyProbe
     if (profile === 'passkeys-user') {
@@ -94,7 +76,8 @@ export async function preview(m, profile = 'default') {
       passkeyProbe = await preparePasskeyPreview(m, api)
     }
     const accounts = m.accounts.filter(
-      (account) => !['account-mfa-ui', 'passkeys-user'].includes(profile) || account.role === 'USER'
+      (account) =>
+        full || !['account-mfa-ui', 'passkeys-user'].includes(profile) || account.role === 'USER'
     )
     if (profile === 'organization-establishment') {
       const { executeSetupCommand } = await import('./setup-command.mjs')
@@ -121,8 +104,14 @@ export async function preview(m, profile = 'default') {
         await save(m)
       }
     }
-    if (profile === 'organization') {
-      const { organizationFixture } = await import('./organization-fixture.mjs')
+    if (full || profile === 'organization') {
+      if (
+        full &&
+        m.organization &&
+        (m.organization.userId !== m.accounts.find((a) => a.role === 'USER')?.id ||
+          m.organization.role !== 'ADMIN')
+      )
+        throw new Error('Preview organization owner changed; refusing reassignment')
       await organizationFixture(m, api)
     }
     if (
@@ -170,7 +159,7 @@ export async function preview(m, profile = 'default') {
         await context.close()
       }
     }
-    for (const account of passkeyProbe ? [passkeyProbe] : accounts) {
+    for (const account of passkeyProbe ? [...(full ? accounts : []), passkeyProbe] : accounts) {
       const existing = await sql(
         m,
         `SELECT id || ':' || "systemRole" FROM core.users WHERE "emailCanonical" = :'email';`,
@@ -183,15 +172,12 @@ export async function preview(m, profile = 'default') {
         ignoreHTTPSErrors: m.topology === 'host',
       })
       try {
-        if (m.mobilePreview) context.setDefaultTimeout(90_000)
+        if (m.mobilePreview || full) context.setDefaultTimeout(90_000)
         const page = await context.newPage()
         if (m.operatorMfa && account.role === 'SUPER_ADMIN')
           await operatorSignIn(page, m, account, labels)
         else {
-          await page.goto(`${m.localePrefix}/login`)
-          await page.getByLabel(labels.product.email, { exact: true }).fill(account.email)
-          await page.getByLabel(labels.product.password, { exact: true }).fill(account.password)
-          await page.getByRole('button', { name: labels.product.submit, exact: true }).click()
+          await signInForm(page, m.origins.product + m.localePrefix, account, labels.product)
           await page.waitForURL(
             (url) =>
               url.origin === m.origins.product &&
@@ -214,24 +200,25 @@ export async function preview(m, profile = 'default') {
             .getByRole('button', { name: labels.product.cancelCreation, exact: true })
             .click()
         }
-        if (account.role === 'SUPER_ADMIN') {
-          await page.goto(
-            m.origins.console
-              ? `${m.origins.console}${m.localePrefix}`
-              : `${m.localePrefix}/${m.consoleSlug}`
-          )
-          // Host-mode needs its own login cookie; product auth is not Console auth.
-          if (page.url().includes('/login')) {
-            await page.getByLabel(labels.console.email, { exact: true }).fill(account.email)
-            await page.getByLabel(labels.console.password, { exact: true }).fill(account.password)
-            await page.getByRole('button', { name: labels.console.submit, exact: true }).click()
-            await page.waitForURL(`${m.origins.console}${m.localePrefix}`)
+        if (full && account.role === 'USER' && account !== passkeyProbe) {
+          const staff = previewAddresses(m).staff
+          if (m.productAdminHost) {
+            await signInForm(page, staff, account, labels.product)
+            await page.waitForURL(
+              (url) => url.origin === m.origins.staff && !url.pathname.endsWith('/login')
+            )
           }
+          await verifyPreviewOrganization(page, staff, m.organization.id)
+        }
+        if (account.role === 'SUPER_ADMIN') {
+          const base = previewAddresses(m).console
+          if (full) {
+            const email = m.accounts.find((a) => a.role === 'USER').email
+            await page.goto(base + '/users?search=' + encodeURIComponent(email))
+            await page.getByRole('row').getByText(email, { exact: true }).waitFor()
+          } else await page.goto(base)
           if (page.url().includes('/login')) throw new Error('Admin preview access not proved')
           if (profile === 'organization-establishment') {
-            const base = m.origins.console
-              ? `${m.origins.console}${m.localePrefix}`
-              : `${m.localePrefix}/${m.consoleSlug}`
             await page.goto(`${base}/organizations`)
             await page
               .getByRole('heading', { name: labels.console.setupTitle, exact: true })
@@ -259,7 +246,7 @@ export async function preview(m, profile = 'default') {
             await aiRunControlPreview(page, m)
           }
         }
-        if (profile === 'passkeys-user' && account.role === 'USER') {
+        if (account === passkeyProbe) {
           const { inspectPasskeyPreview } = await import('./passkey-preview.mjs')
           await inspectPasskeyPreview(page, m, account, SERVED_LOCALES)
         }
@@ -274,11 +261,13 @@ export async function preview(m, profile = 'default') {
         await context.close()
       }
     }
+    await invocationTarget(m)
     m.state = 'preview-verified'
     await save(m)
     console.log(
       `Stand: ${m.id}\nBranch: ${m.branch}\nSource: ${m.sourceHash}\nURL: ${m.origins.product}${m.localePrefix}`
     )
+    if (full) printPreviewAddresses(m)
     for (const a of accounts) console.log(`${a.role}: ${a.email}\nPassword: ${a.password}`)
     if (
       ['organization-roles', 'product-admin-three-host', 'product-admin-console-path'].includes(
@@ -296,10 +285,10 @@ export async function preview(m, profile = 'default') {
         `Members: ${m.origins.product}${m.localePrefix}/organizations/${m.organization.id}/members`
       )
     let scenario = 'login, inspect current changes'
-    if (!['account-mfa-ui', 'passkeys-user'].includes(profile)) scenario += ' and Console access'
+    if (m.consoleEnabled && (full || !['account-mfa-ui', 'passkeys-user'].includes(profile)))
+      scenario += ' and Console access'
     console.log(`Scenario: ${scenario}. Stop: pnpm stand down --id ${m.id}`)
   } finally {
-    endInvocation(m)
     if (browser) await browser.close()
     if (api) await api.dispose()
     await proxy.close()

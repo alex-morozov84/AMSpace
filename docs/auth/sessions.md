@@ -200,6 +200,7 @@ context. A copied product cookie cannot become staff authority. Ordinary logout
 only retires the selected session; account-wide revocation and password changes
 have broader consequences. See [placement and sessions](../product-admin/placement-and-sessions.md)
 for exact addresses, configuration, legacy compatibility and safe denial recovery.
+For an extra grant on the staff host, [check admission throughout the session](../product-admin/placement-and-sessions.md#set-product-access).
 
 On the AMSpace admin host, only the assigned portal owner can obtain or refresh
 a staff session. The first organization administrator must complete the

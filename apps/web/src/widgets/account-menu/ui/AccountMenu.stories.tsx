@@ -72,3 +72,8 @@ export const Loading: Story = {
     },
   ],
 }
+
+export const SettingsLink: Story = {
+  ...Closed,
+  args: { settingsHref: '/settings' },
+}

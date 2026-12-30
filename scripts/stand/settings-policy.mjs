@@ -1,10 +1,10 @@
-import { financeProfiles } from './amspace-profiles.mjs'
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { pathToFileURL } from 'node:url'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { productAdminE2ePlans } from '../product-admin-e2e-plan.mjs'
+import { assertCompiledAccess } from '../lib/shared-settings-fresh.mjs'
 
 export async function sourceSettings(root) {
   return Object.fromEntries(
@@ -34,22 +34,24 @@ export async function assertSettings(m) {
     throw new Error('Product execution must preserve source settings')
 }
 
-export async function assertCompiledSettings(m, configured = false, fixture) {
+export async function assertCompiledSettings(m, configured = false, fixture, prBase = false) {
   await assertSettings(m)
   const settings = m.exercisedSettings
   const source = await sourceSettings(m.worktree)
   assert.deepEqual(m.sourceSettings, source, 'Source settings changed')
-  if (fixture === 'console-summary') {
-    source['admin-console'].mode = 'path'
-    source['product-admin'].mode = 'path'
-  }
+  if (fixture === 'console-summary') source['admin-console'].mode = 'path'
   assert.deepEqual(settings, source, 'Exercised settings differ from the browser plan')
   const shared = await import(pathToFileURL(join(m.snapshot, 'packages/shared/dist/index.js')).href)
+  assertSharedSettings(m.snapshot, shared, settings, prBase)
+  if (configured) assertConfiguredTransport(m, settings)
+}
+
+export function assertSharedSettings(root, shared, settings, prBase = false) {
   assert.deepEqual(shared.SERVED_LOCALES, settings.locales.enabled)
   assert.equal(shared.DEFAULT_LOCALE, settings.locales.default)
   assert.deepEqual(shared.ADMIN_CONSOLE_SETTINGS, settings['admin-console'])
   assert.deepEqual(shared.PRODUCT_ADMIN_CONFIG, settings['product-admin'])
-  if (configured) assertConfiguredTransport(m, settings)
+  assertCompiledAccess(root, shared, prBase)
 }
 
 function assertConfiguredTransport(m, settings) {
@@ -79,10 +81,8 @@ export function assertPreserveRequest(policy, fixture, topology, choices) {
   if (!['preserve', 'variant'].includes(policy)) throw new Error('Invalid settings policy')
   const topologyFixture =
     fixture &&
-    !['default', 'user', ...financeProfiles].includes(fixture) &&
+    !['default', 'user', 'passkeys-user'].includes(fixture) &&
     !configuredFixture(fixture)
-  if (financeProfiles.includes(fixture) && !choices.productAdminHost)
-    throw new Error('Finance preview requires the configured AMSpace staff host')
   if (policy === 'preserve' && (topologyFixture || (topology && topology !== choices.topology)))
     throw new Error('Preserved settings cannot use a topology variant or fixture')
 }

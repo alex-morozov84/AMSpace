@@ -12,6 +12,7 @@ import { InvitationCommandService } from './invitation-command.service'
 import { InvitationEmailService } from './invitation-email.service'
 import { invitationFingerprint } from './invitation-operation'
 import { portalRoleId } from './portal-access.service'
+import { bindStaffForTest } from './staff-principal.test-support.js'
 
 import type { PrismaClient } from '@/generated/prisma/client'
 
@@ -124,7 +125,7 @@ describe('invitation issuance decisions', () => {
   const financeRole = { ...role, id: portalRoleId(orgId, 'finance'), organizationId: orgId }
   const ownerRole = { ...role, id: portalRoleId(orgId, 'owner'), organizationId: orgId }
 
-  const staffPrincipal = { ...principal, staffSession: true as const }
+  const staffPrincipal = bindStaffForTest({ ...principal })
   const staff = invitationActor({
     user: staffPrincipal,
     privilegedAdmission: { authenticated: staffPrincipal, principal: staffPrincipal },

@@ -2,7 +2,7 @@ import { readFile, writeFile, chmod } from 'node:fs/promises'
 import { join } from 'node:path'
 import { invariant, auditChoices } from '../lib/lighthouse-plan.mjs'
 import { safeBody } from '../lib/lighthouse-reports.mjs'
-import { sessionProbe, probeProof } from './session-probe.mjs'
+import { sessionAudience, sessionProbe, probeProof } from './session-probe.mjs'
 import { prepareFixture } from './fixture.mjs'
 import {
   activeTarget,
@@ -93,7 +93,7 @@ export async function restoreAcceptance(context, mode, directory, scenario, help
       }
     } else {
       body = await page.content()
-      const audience = fixture.consoleHost ? 'console' : fixture.staffHost ? 'staff' : 'product'
+      const audience = sessionAudience(scenario, fixture)
       const before = await sessionProbe(
         context,
         fixture.url,
@@ -104,7 +104,7 @@ export async function restoreAcceptance(context, mode, directory, scenario, help
       await helpers.logoutViaApi(
         context.request,
         new URL(fixture.url).origin,
-        fixture.staffHost ? '/api/product-admin/auth/logout' : '/api/auth/logout'
+        audience === 'staff' ? '/api/product-admin/auth/logout' : '/api/auth/logout'
       )
       await helpers.loginViaUi(page, fixture.email)
       const after = await sessionProbe(

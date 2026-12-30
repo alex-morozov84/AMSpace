@@ -3,6 +3,7 @@
 import {
   type DragEventHandler,
   type ReactNode,
+  type Ref,
   useRef,
   useState,
   useSyncExternalStore,
@@ -22,7 +23,8 @@ import {
 
 export type FileRejection = ImageFailure | 'tooLarge' | 'count' | 'failed'
 type Files = [File, ...File[]]
-type View = {
+export type FilePickerView = {
+  acceptFile: (file: File, current: () => boolean) => Promise<void>
   disabled: boolean
   busy: boolean
   error: string | null
@@ -42,7 +44,7 @@ type Options = {
   onReject?: (reason: FileRejection) => void
   onPreparing?: (value: boolean) => void
   onStart?: () => () => boolean
-  render?: (view: View) => ReactNode
+  render?: (view: FilePickerView) => ReactNode
 } & (
   | { onFiles: (files: Files) => void | Promise<void>; onBatch?: never }
   | { onFiles?: never; onBatch: (files: File[], rejected: File[]) => void | Promise<void> }
@@ -71,18 +73,30 @@ async function validateFile(file: File, options: Options): Promise<File | FileRe
   return result.size > options.maxBytes ? 'tooLarge' : result
 }
 
-function DefaultPicker({ view, label, mixed }: { view: View; label: string; mixed: boolean }) {
-  const t = useTranslations('common.files')
+export function FileSourceButton({
+  view,
+  label,
+  existing,
+  capture,
+  triggerRef,
+}: {
+  view: FilePickerView
+  label: ReactNode
+  existing: ReactNode
+  capture?: { label: ReactNode; open: () => void }
+  triggerRef?: Ref<HTMLButtonElement>
+}) {
   // Base UI defers a pointer press until the next frame. Escape in that gap
   // belongs to this menu, even when its parent is a dismissible dialog.
   const opening = useRef<{ event: MouseEvent; cancelled: boolean } | null>(null)
   const trigger = (
     <Button
+      ref={triggerRef}
       type="button"
       variant="outline"
       className="border-dashed"
       disabled={view.disabled}
-      onClick={view.takePhoto ? undefined : view.choose}
+      onClick={capture ? undefined : view.choose}
       {...view.dropProps}
     >
       {label}
@@ -90,7 +104,7 @@ function DefaultPicker({ view, label, mixed }: { view: View; label: string; mixe
   )
   return (
     <>
-      {view.takePhoto ? (
+      {capture ? (
         <DropdownMenu
           onOpenChange={(open, details) => {
             const press = opening.current
@@ -117,10 +131,10 @@ function DefaultPicker({ view, label, mixed }: { view: View; label: string; mixe
           />
           <DropdownMenuContent className="min-w-56">
             <DropdownMenuItem className="min-h-11" onClick={view.choose}>
-              {t(mixed ? 'mixed' : 'existing')}
+              {existing}
             </DropdownMenuItem>
-            <DropdownMenuItem className="min-h-11" onClick={view.takePhoto}>
-              {t('take')}
+            <DropdownMenuItem className="min-h-11" onClick={capture.open}>
+              {capture.label}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -140,12 +154,22 @@ const subscribe = () => () => {}
 const hasCapture = () => 'capture' in HTMLInputElement.prototype
 const serverSnapshot = () => false
 
-function PickerView({ options, view, mixed }: { options: Options; view: View; mixed: boolean }) {
+function PickerView({
+  options,
+  view,
+  mixed,
+}: {
+  options: Options
+  view: FilePickerView
+  mixed: boolean
+}) {
+  const t = useTranslations('common.files')
   if (options.render) return options.render(view)
   return (
-    <DefaultPicker
+    <FileSourceButton
       label={options.label}
-      mixed={mixed}
+      existing={t(mixed ? 'mixed' : 'existing')}
+      capture={view.takePhoto ? { open: view.takePhoto, label: t('take') } : undefined}
       view={options.onReject ? { ...view, error: null } : view}
     />
   )
@@ -200,7 +224,8 @@ export function FilePicker(options: Options) {
     }
   }
 
-  const view: View = {
+  const view: FilePickerView = {
+    acceptFile: (file, current) => select([file], current),
     busy,
     disabled,
     error: error ? t(error) : null,

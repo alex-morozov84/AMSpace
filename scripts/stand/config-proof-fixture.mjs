@@ -30,10 +30,21 @@ async function preparePlacement(root, staff, consoleMode) {
   productAdminEdgeFiles(root, true)
 }
 
-async function prepare(staff, consoleMode) {
+async function prepare(staff, consoleMode, access) {
   const copy = createWorkingTreeCopy(root)
   cleanup.push(copy.cleanup)
   await preparePlacement(copy.root, staff, consoleMode)
+  // Only these isolated starter scenarios require configurable signup and creation.
+  if (access === 'configurable') {
+    const policy = {
+      signup: { mode: 'configurable' },
+      organizationCreation: { mode: 'configurable' },
+    }
+    await writeFile(
+      join(copy.root, 'packages/shared/src/config/product-access.json'),
+      JSON.stringify(policy, null, 2) + '\n'
+    )
+  }
   commit(copy.root)
   await symlink(join(root, 'node_modules'), join(copy.root, 'node_modules'), 'dir')
   const modules = ['create', 'config', 'state'].map(
@@ -43,8 +54,8 @@ async function prepare(staff, consoleMode) {
   return { create, configuration, directory, root: copy.root }
 }
 
-export function placementFixture(staff, consoleMode) {
-  const key = `${staff}/${consoleMode}`
-  if (!copies.has(key)) copies.set(key, prepare(staff, consoleMode))
+export function placementFixture(staff, consoleMode, access = 'product') {
+  const key = `${staff}/${consoleMode}/${access}`
+  if (!copies.has(key)) copies.set(key, prepare(staff, consoleMode, access))
   return copies.get(key)
 }

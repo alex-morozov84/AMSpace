@@ -1,6 +1,6 @@
 import { useLocale, useTranslations } from 'next-intl'
 
-import { moscowMinute } from './journal-api'
+import { moscowBoundaryTime, moscowMinute } from './finance-calendar'
 import type { ReportBounds } from './reconciliation'
 import { incomeReportDateRange } from './report-period'
 
@@ -9,19 +9,6 @@ export function incomeReportDays({ after, through }: ReportBounds) {
     from: moscowMinute(new Date(Date.parse(after) + 1)).slice(0, 10),
     to: moscowMinute(new Date(through)).slice(0, 10),
   }
-}
-
-function moscowBoundaryTime(value: string, locale: string) {
-  const date = new Date(value)
-  const milliseconds = date.getUTCMilliseconds()
-  return new Intl.DateTimeFormat(locale, {
-    timeZone: 'Europe/Moscow',
-    hourCycle: 'h23',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: date.getUTCSeconds() || milliseconds ? '2-digit' : undefined,
-    fractionalSecondDigits: milliseconds ? 3 : undefined,
-  }).format(date)
 }
 
 export function ReportBoundaryTimes({ period }: { period: ReportBounds }) {

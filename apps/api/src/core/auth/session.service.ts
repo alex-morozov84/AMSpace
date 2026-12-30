@@ -13,7 +13,6 @@ import {
   lockInvitationAuthAttempt,
 } from '../invitations/invitation-auth-handoff.js'
 import { invitationClock } from '../invitations/invitation-locks.js'
-import { assertStaffSessionOwner } from '../organizations/portal-access.service.js'
 
 import type { BrowserRequestBinding } from './mfa/browser-binding.js'
 import { logoutBrowserSession } from './mfa/browser-session-logout.js'
@@ -303,7 +302,6 @@ export class SessionService {
       if ((authority.family?.browserContextId ?? null) !== (familyHint?.browserContextId ?? null))
         throw refreshSessionChanged()
 
-      if (browser?.audience === 'staff') await assertStaffSessionOwner(tx, existing.userId)
       const browserFamily = authority.family?.browserContextId ? authority.family : null
       const clock = browserFamily ? await mfaDatabaseClock(tx) : null
       const issuedDeadline = browserFamily

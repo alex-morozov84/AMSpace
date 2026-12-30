@@ -15,7 +15,7 @@ import { PrismaService } from '../../prisma/index.js'
 import { ApiKeyRevocationService } from '../api-keys/api-key-revocation.service.js'
 import { AuditLogService } from '../audit/index.js'
 
-import type { MemberKeyActor } from './member-api-keys/member-key-actor.js'
+import { memberBrowserPrincipal, type MemberKeyActor } from './member-api-keys/member-key-actor.js'
 import { authorizeMemberKeys, lockKeyActor } from './member-api-keys/member-key-authority.js'
 import {
   MEMBER_KEY_TRANSACTION,
@@ -78,7 +78,7 @@ export class MemberService {
         await assertPortalRoleChanges(
           tx,
           orgId,
-          actor.principal,
+          memberBrowserPrincipal(actor),
           roles.filter((id) => isPortalAppRole(orgId, id) || id === portalRoleId(orgId, 'owner'))
         )
         await this.assertNotLastAdmin(orgId, targetUserId, tx)

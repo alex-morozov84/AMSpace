@@ -18,9 +18,8 @@ import type { OAuthProvider } from '../src/core/auth/oauth/providers/oauth-provi
 import { EmailService } from '../src/infrastructure/email/index.js'
 import type { PrismaService } from '../src/prisma'
 
-import { prepareAccount } from './account-fixture'
-import { cleanDatabase, type E2ETestContext, setupE2ETest, teardownE2ETest } from './helpers'
-import { prepareInvitedSignup } from './invited-signup.fixture'
+import { cleanDatabase, type E2ETestContext, teardownE2ETest } from './helpers'
+import { setupWithOpenSignup } from './open-signup.fixture.js'
 
 /**
  * Mock OAuth provider registered under 'google' name
@@ -77,7 +76,7 @@ describe('OAuth (e2e)', () => {
   let providerFactory: OAuthProviderFactory
 
   beforeAll(async () => {
-    context = await setupE2ETest()
+    context = await setupWithOpenSignup()
     app = context.app
     prisma = context.prisma
     stateService = app.get(OAuthStateService)
@@ -104,39 +103,6 @@ describe('OAuth (e2e)', () => {
   async function seedState(state: string, data: Omit<OAuthStateData, 'browserNonceHash'>) {
     await stateService.store(state, { ...data, browserNonceHash: hashOAuthStateNonce(OAUTH_NONCE) })
   }
-
-  const invitedLocale = SERVED_LOCALES.find((locale) => locale !== DEFAULT_LOCALE) ?? DEFAULT_LOCALE
-
-  async function startInvitedOAuth(provider: 'google' | 'apple', email: string) {
-    const invitation = await prepareInvitedSignup(prisma, email)
-    const authorize = await request(app.getHttpServer())
-      .get(`/auth/oauth/${provider}`)
-      .set(invitation)
-      .set('Accept-Language', invitedLocale)
-      .expect(302)
-    const state = new URL(authorize.headers.location!).searchParams.get('state')
-    const cookieName = provider === 'apple' ? 'oauth_state_apple=' : 'oauth_state='
-    const cookies = authorize.headers['set-cookie'] as unknown as string[]
-    const cookie = cookies.find((value) => value.startsWith(cookieName))?.split(';')[0]
-    if (!state || !cookie) throw new Error('OAuth authorization omitted browser state')
-    return { state, cookie }
-  }
-
-  it('creates an invited Google account through the callback and stores the requested locale', async () => {
-    const email = 'oauth-user@example.com'
-    const { state, cookie } = await startInvitedOAuth('google', email)
-    const callback = await request(app.getHttpServer())
-      .get('/auth/oauth/google/callback')
-      .query({ code: 'auth-code', state })
-      .set('Cookie', cookie)
-      .expect(302)
-    expect(new URL(callback.headers.location!).pathname).toBe(
-      `${localePathPrefix(invitedLocale)}/auth/callback`
-    )
-    const user = await prisma.user.findUniqueOrThrow({ where: { emailCanonical: email } })
-    expect(user).toMatchObject({ locale: invitedLocale, emailVerified: true })
-    expect(await prisma.orgMember.count({ where: { userId: user.id } })).toBe(0)
-  })
 
   describe('GET /auth/oauth/providers', () => {
     it('should return list of configured providers', async () => {
@@ -205,16 +171,114 @@ describe('OAuth (e2e)', () => {
       expect(await prisma.user.count()).toBe(0)
     })
 
+    it('should create new user and redirect on valid callback', async () => {
+      const state = 'valid-state-new-user'
+      await seedState(state, {
+        provider: 'google',
+        codeVerifier: 'test-verifier',
+        mode: 'login',
+      })
+
+      const res = await request(app.getHttpServer())
+        .get(`/auth/oauth/google/callback?code=auth-code&state=${state}`)
+        .set('Cookie', OAUTH_STATE_COOKIE)
+        .expect(302)
+
+      // Should redirect to frontend with a one-time login ticket, never an access token.
+      const location = new URL(res.headers.location!)
+      expect(location.pathname).toBe(`${localePathPrefix(DEFAULT_LOCALE)}/auth/callback`)
+      expect(location.searchParams.get('ticket')).toBeTruthy()
+      expect(location.searchParams.has('token')).toBe(false)
+
+      // User should be created in database
+      const user = await prisma.user.findUnique({
+        where: { emailCanonical: 'oauth-user@example.com' },
+        include: { accounts: true },
+      })
+      expect(user).toBeDefined()
+      expect(user!.emailVerified).toBe(true)
+      expect(user!.name).toBe('OAuth User')
+      expect(user!.accounts).toHaveLength(1)
+      expect(user!.accounts[0]!.provider).toBe('GOOGLE')
+      expect(user!.accounts[0]!.providerAccountId).toBe('oauth-uid-123')
+    })
+
     // D2: a new OAuth user's locale is seeded from the Accept-Language sent at
     // the authorize step, carried through the one-time state into account
     // creation. Drives the real authorize → cookie → callback path.
+    it('seeds a new OAuth user locale from the authorize-time Accept-Language', async () => {
+      const locale = SERVED_LOCALES.find((value) => value !== DEFAULT_LOCALE) ?? DEFAULT_LOCALE
+      const authorizeRes = await request(app.getHttpServer())
+        .get('/auth/oauth/google')
+        .set('Accept-Language', locale)
+        .expect(302)
+
+      const state = new URL(authorizeRes.headers.location!).searchParams.get('state')!
+      const setCookies = authorizeRes.headers['set-cookie'] as unknown as string[]
+      const bindingCookie = setCookies.find((c) => c.startsWith('oauth_state='))!.split(';')[0]!
+
+      await request(app.getHttpServer())
+        .get(`/auth/oauth/google/callback?code=auth-code&state=${state}`)
+        .set('Cookie', bindingCookie)
+        .expect(302)
+
+      const user = await prisma.user.findUnique({
+        where: { emailCanonical: 'oauth-user@example.com' },
+      })
+      expect(user?.locale).toBe(locale)
+    })
 
     // The login redirect must carry the locale the account actually ends up
     // with — not merely *some* locale. An `/(en|ru)/` assertion would pass
     // against a hardcoded default path, so request the other served locale when available.
+    it('redirects to the callback under the locale the new user was seeded with', async () => {
+      const locale = SERVED_LOCALES.find((value) => value !== DEFAULT_LOCALE) ?? DEFAULT_LOCALE
+      const authorizeRes = await request(app.getHttpServer())
+        .get('/auth/oauth/google')
+        .set('Accept-Language', locale)
+        .expect(302)
+
+      const state = new URL(authorizeRes.headers.location!).searchParams.get('state')!
+      const setCookies = authorizeRes.headers['set-cookie'] as unknown as string[]
+      const bindingCookie = setCookies.find((c) => c.startsWith('oauth_state='))!.split(';')[0]!
+
+      const res = await request(app.getHttpServer())
+        .get(`/auth/oauth/google/callback?code=auth-code&state=${state}`)
+        .set('Cookie', bindingCookie)
+        .expect(302)
+
+      const user = await prisma.user.findUnique({
+        where: { emailCanonical: 'oauth-user@example.com' },
+      })
+      expect(user?.locale).toBe(locale)
+      expect(new URL(res.headers.location!).pathname).toBe(
+        `${localePathPrefix(locale)}/auth/callback`
+      )
+      expect(new URL(res.headers.location!).searchParams.has('ticket')).toBe(true)
+    })
+
+    it('falls back to the DB default locale when authorize has no usable Accept-Language', async () => {
+      const authorizeRes = await request(app.getHttpServer())
+        .get('/auth/oauth/google')
+        .set('Accept-Language', 'de-DE,de;q=0.9')
+        .expect(302)
+
+      const state = new URL(authorizeRes.headers.location!).searchParams.get('state')!
+      const setCookies = authorizeRes.headers['set-cookie'] as unknown as string[]
+      const bindingCookie = setCookies.find((c) => c.startsWith('oauth_state='))!.split(';')[0]!
+
+      await request(app.getHttpServer())
+        .get(`/auth/oauth/google/callback?code=auth-code&state=${state}`)
+        .set('Cookie', bindingCookie)
+        .expect(302)
+
+      const user = await prisma.user.findUnique({
+        where: { emailCanonical: 'oauth-user@example.com' },
+      })
+      expect(user?.locale).toBe(DEFAULT_LOCALE)
+    })
 
     it('should set refresh_token cookie on successful callback', async () => {
-      await prepareAccount(app, { email: 'oauth-user@example.com', password: 'StrongP@ss123' })
       const state = 'valid-state-cookie'
       await seedState(state, {
         provider: 'google',
@@ -235,14 +299,13 @@ describe('OAuth (e2e)', () => {
     })
 
     it('exchanges a ticket and lets an OAuth-only account set its first password by email', async () => {
-      const email = 'oauth-user@example.com'
-      const account = await prepareAccount(app, { email, password: 'StrongP@ss123' })
-      await prisma.user.update({
-        where: { id: account.id },
-        data: { passwordHash: null, emailVerified: true },
-      })
       const state = 'valid-state-exchange'
-      await seedState(state, { provider: 'google', codeVerifier: 'test-verifier', mode: 'login' })
+      await seedState(state, {
+        provider: 'google',
+        codeVerifier: 'test-verifier',
+        mode: 'login',
+      })
+
       const callbackRes = await request(app.getHttpServer())
         .get(`/auth/oauth/google/callback?code=auth-code&state=${state}`)
         .set('Cookie', OAUTH_STATE_COOKIE)
@@ -268,6 +331,7 @@ describe('OAuth (e2e)', () => {
         .set('Authorization', authorization)
         .expect(200)
       expect(profile.body.user.hasPassword).toBe(false)
+      const email = 'oauth-user@example.com'
       const password = 'FixtureFirstPassword123'
       const deliver = jest
         .spyOn(app.get(EmailService), 'sendPasswordResetEmail')
@@ -308,7 +372,6 @@ describe('OAuth (e2e)', () => {
     })
 
     it('should reject replay of the same ticket', async () => {
-      await prepareAccount(app, { email: 'oauth-user@example.com', password: 'StrongP@ss123' })
       const state = 'valid-state-ticket-replay'
       await seedState(state, {
         provider: 'google',
@@ -338,7 +401,6 @@ describe('OAuth (e2e)', () => {
     })
 
     it('should reject exchange without refresh cookie', async () => {
-      await prepareAccount(app, { email: 'oauth-user@example.com', password: 'StrongP@ss123' })
       const state = 'valid-state-no-cookie'
       await seedState(state, {
         provider: 'google',
@@ -357,7 +419,6 @@ describe('OAuth (e2e)', () => {
     })
 
     it('should reject invalid ticket', async () => {
-      await prepareAccount(app, { email: 'oauth-user@example.com', password: 'StrongP@ss123' })
       const state = 'valid-state-invalid-ticket'
       await seedState(state, {
         provider: 'google',
@@ -380,7 +441,6 @@ describe('OAuth (e2e)', () => {
     })
 
     it('should reject exchange from a foreign Origin', async () => {
-      await prepareAccount(app, { email: 'oauth-user@example.com', password: 'StrongP@ss123' })
       const state = 'valid-state-foreign-origin'
       await seedState(state, {
         provider: 'google',
@@ -407,7 +467,6 @@ describe('OAuth (e2e)', () => {
     })
 
     it('should allow exchange from a trusted Origin', async () => {
-      await prepareAccount(app, { email: 'oauth-user@example.com', password: 'StrongP@ss123' })
       const state = 'valid-state-trusted-origin'
       await seedState(state, {
         provider: 'google',
@@ -432,7 +491,6 @@ describe('OAuth (e2e)', () => {
     })
 
     it('should reject missing or already consumed ticket', async () => {
-      await prepareAccount(app, { email: 'oauth-user@example.com', password: 'StrongP@ss123' })
       const state = 'valid-state-consumed-ticket'
       await seedState(state, {
         provider: 'google',
@@ -462,8 +520,7 @@ describe('OAuth (e2e)', () => {
     })
 
     it('should login existing OAuth user without creating duplicate', async () => {
-      await prepareAccount(app, { email: 'oauth-user@example.com', password: 'StrongP@ss123' })
-      // First login — links the existing user
+      // First login — creates user
       const state1 = 'valid-state-first'
       await seedState(state1, {
         provider: 'google',
@@ -497,7 +554,10 @@ describe('OAuth (e2e)', () => {
 
     it('should link OAuth account to existing user with same email', async () => {
       // Register user with password first
-      await prepareAccount(app, { email: 'oauth-user@example.com', password: 'StrongP@ss123' })
+      await request(app.getHttpServer())
+        .post('/auth/register')
+        .send({ email: 'oauth-user@example.com', password: 'StrongP@ss123' })
+        .expect(201)
 
       // OAuth login with same email — should link, not create new user
       const state = 'valid-state-link'
@@ -521,7 +581,10 @@ describe('OAuth (e2e)', () => {
 
     it('should verify email when OAuth provider confirms it', async () => {
       // Register user (emailVerified = false)
-      await prepareAccount(app, { email: 'oauth-user@example.com', password: 'StrongP@ss123' })
+      await request(app.getHttpServer())
+        .post('/auth/register')
+        .send({ email: 'oauth-user@example.com', password: 'StrongP@ss123' })
+        .expect(201)
 
       const userBefore = await prisma.user.findUnique({
         where: { emailCanonical: 'oauth-user@example.com' },
@@ -552,7 +615,10 @@ describe('OAuth (e2e)', () => {
         createMockProvider({ email: 'OAuth-User@Example.COM' })
       )
 
-      await prepareAccount(app, { email: 'oauth-user@example.com', password: 'StrongP@ss123' })
+      await request(app.getHttpServer())
+        .post('/auth/register')
+        .send({ email: 'oauth-user@example.com', password: 'StrongP@ss123' })
+        .expect(201)
 
       const state = 'valid-state-mixed-case-email'
       await seedState(state, {
@@ -608,7 +674,6 @@ describe('OAuth (e2e)', () => {
     })
 
     it('should prevent state replay (one-time use)', async () => {
-      await prepareAccount(app, { email: 'oauth-user@example.com', password: 'StrongP@ss123' })
       const state = 'valid-state-replay'
       await seedState(state, {
         provider: 'google',
@@ -700,25 +765,49 @@ describe('OAuth (e2e)', () => {
       registerAppleProvider()
     })
 
-    it.each([true, false])(
-      'creates an invited Apple account with first-login name supplied=%s',
-      async (named) => {
-        const email = 'apple-user@example.com'
-        const { state, cookie } = await startInvitedOAuth('apple', email)
-        const callback = await request(app.getHttpServer())
-          .post('/auth/oauth/apple/callback')
-          .set('Cookie', cookie)
-          .type('form')
-          .send({ code: 'auth-code', state, ...(named ? { user: APPLE_USER_FIELD } : {}) })
-          .expect(302)
-        expect(new URL(callback.headers.location!).pathname).toBe(
-          `${localePathPrefix(invitedLocale)}/auth/callback`
-        )
-        const user = await prisma.user.findUniqueOrThrow({ where: { emailCanonical: email } })
-        expect(user).toMatchObject({ locale: invitedLocale, name: named ? 'Jane Appleseed' : null })
-        expect(await prisma.orgMember.count({ where: { userId: user.id } })).toBe(0)
-      }
-    )
+    it('should create the user with the first-login name and redirect with a ticket', async () => {
+      const state = 'apple-state-new-user'
+      await seedState(state, { provider: 'apple', codeVerifier: 'test-verifier', mode: 'login' })
+
+      const res = await request(app.getHttpServer())
+        .post('/auth/oauth/apple/callback')
+        .set('Cookie', APPLE_STATE_COOKIE)
+        .type('form')
+        .send({ code: 'auth-code', state, user: APPLE_USER_FIELD })
+        .expect(302)
+
+      const location = new URL(res.headers.location!)
+      expect(location.pathname).toBe(`${localePathPrefix(DEFAULT_LOCALE)}/auth/callback`)
+      expect(location.searchParams.get('ticket')).toBeTruthy()
+      expect(location.searchParams.has('token')).toBe(false)
+
+      const user = await prisma.user.findUnique({
+        where: { emailCanonical: 'apple-user@example.com' },
+        include: { accounts: true },
+      })
+      expect(user).not.toBeNull()
+      expect(user!.name).toBe('Jane Appleseed')
+      expect(user!.accounts[0]!.provider).toBe('APPLE')
+      expect(user!.accounts[0]!.providerAccountId).toBe('apple-uid-789')
+    })
+
+    it('should create the user with a null name when no `user` field is sent', async () => {
+      const state = 'apple-state-no-name'
+      await seedState(state, { provider: 'apple', codeVerifier: 'test-verifier', mode: 'login' })
+
+      await request(app.getHttpServer())
+        .post('/auth/oauth/apple/callback')
+        .set('Cookie', APPLE_STATE_COOKIE)
+        .type('form')
+        .send({ code: 'auth-code', state })
+        .expect(302)
+
+      const user = await prisma.user.findUnique({
+        where: { emailCanonical: 'apple-user@example.com' },
+      })
+      expect(user).not.toBeNull()
+      expect(user!.name).toBeNull()
+    })
 
     it('should reject the form_post callback when the Apple binding cookie is missing', async () => {
       const state = 'apple-state-no-binding'
@@ -748,7 +837,6 @@ describe('OAuth (e2e)', () => {
     })
 
     it('should reject a replayed state (single-use)', async () => {
-      await prepareAccount(app, { email: 'apple-user@example.com', password: 'StrongP@ss123' })
       const state = 'apple-state-replay'
       await seedState(state, { provider: 'apple', codeVerifier: 'test-verifier', mode: 'login' })
 
@@ -786,7 +874,6 @@ describe('OAuth (e2e)', () => {
     })
 
     it('should clear the Apple binding cookie (same name + path) on a successful callback', async () => {
-      await prepareAccount(app, { email: 'apple-user@example.com', password: 'StrongP@ss123' })
       const state = 'apple-state-clear-cookie'
       await seedState(state, { provider: 'apple', codeVerifier: 'test-verifier', mode: 'login' })
 

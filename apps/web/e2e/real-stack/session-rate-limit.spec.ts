@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test'
 
 import { expectNoAxeViolations } from '../shared/axe'
 import { messages, productPath } from '../shared/product-settings'
-import { guardedExec, guardedSql } from '../support/managed-target.mjs'
+import { activeTarget, guardedExec, guardedSql } from '../support/managed-target.mjs'
 import { prepareOrganization, preparePortalOwner } from '../support/organization-fixture'
 
 import {
@@ -75,22 +75,40 @@ test('rechecks server admission before displaying the dashboard', async ({ page,
   await expect(menu).toBeVisible()
   const staff = await prepareStaff(context, email)
   const budget = probeBudget(email)
-  let reads = 0
+  const reads: string[] = []
   await page.route(mePath, async (route) => {
-    reads++
+    reads.push(new URL(route.request().url()).origin)
+    await route.continue()
+  })
+  // Hold the independent preference read so it cannot hide a missing admission probe.
+  const timePath = '**/api/time-mode'
+  let timeReads = 0
+  let release = Promise.withResolvers<void>()
+  await page.route(timePath, async (route) => {
+    timeReads++
+    await release.promise
     await route.continue()
   })
   let stamp = budget.start(20_000)
   for (let i = 0; i < 4; i++) {
+    release = Promise.withResolvers<void>()
+    const timeRequest = page.waitForRequest(timePath)
+    const timeResponse = page.waitForResponse(timePath)
     await (i === 0 ? page.goto(productPath()) : page.reload())
     await expect(menu).toBeVisible()
-    const next = budget.read()
-    // Each probe costs 600 ms. The portal checks admission, loads app access,
-    // and confirms the account once in the browser.
-    expect(next - stamp).toBe(1800)
-    stamp = next
+    expect((await timeRequest).method()).toBe('GET')
+    const admitted = budget.read()
+    // Session admission, portal access and the browser each consume one probe.
+    expect(admitted - stamp).toBe(1800)
+    release.resolve()
+    expect((await timeResponse).status()).toBe(200)
+    stamp = budget.read()
+    expect(stamp - admitted).toBe(600)
   }
-  expect(reads).toBe(4)
+  await page.unroute(timePath)
+  expect(timeReads).toBe(4)
+  const site = activeTarget().origins.product
+  expect(reads).toEqual([site, site, site, site])
 
   const waiting = page.getByRole('status').filter({ hasText: /\d/ })
   const destinations = [
@@ -109,14 +127,15 @@ test('rechecks server admission before displaying the dashboard', async ({ page,
       await page.goto(path)
       await expect(waiting).toBeVisible()
       await expect(heading).toHaveCount(0)
-      expect(reads).toBe(4 + index)
+      expect(reads).toHaveLength(4 + index)
       budget.release()
       await expect(heading).toBeVisible({ timeout: 12_000 })
       // Next canonicalizes the localized root by removing its trailing slash.
       await expect(page).toHaveURL(path.replace(/\/$/, ''))
       expect(Date.now() - started).toBeGreaterThanOrEqual(3000)
       await expect(menu).toBeVisible()
-      expect(reads).toBe(5 + index)
+      expect(reads).toHaveLength(5 + index)
+      expect(reads.at(-1)).toBe(new URL(path).origin)
     })
   }
 })

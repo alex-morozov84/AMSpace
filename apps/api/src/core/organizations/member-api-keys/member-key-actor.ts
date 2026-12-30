@@ -35,6 +35,19 @@ export function memberKeyActor(request: {
 export function assertMemberKeyActor(actor: MemberKeyActor): void {
   if (!actors.has(actor)) throw new ForbiddenException()
 }
+// Browser evidence belongs to the admitted object, not the frozen member snapshot.
+export function memberBrowserPrincipal(actor: MemberKeyActor): RequestPrincipal {
+  assertMemberKeyActor(actor)
+  const { principal } = actor.admission
+  if (
+    principal.sub !== actor.principal.sub ||
+    principal.type !== actor.principal.type ||
+    principal.organizationId !== actor.principal.organizationId
+  )
+    throw new ForbiddenException()
+  return principal
+}
+
 export const CurrentMemberKeyActor = createParamDecorator(
   (_unused: unknown, context: ExecutionContext) =>
     memberKeyActor(context.switchToHttp().getRequest())

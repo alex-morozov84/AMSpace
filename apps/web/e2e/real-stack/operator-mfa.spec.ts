@@ -89,6 +89,13 @@ test('real operator enrollment, backup sign-in and code rotation retain browser 
 }) => {
   const email = uniqueEmail('mfa-browser')
   await prepareAndSignIn(page, email)
+  const ordinarySession = (await page.context().cookies()).find(
+    ({ name }) => name === 'amcore_session'
+  )
+  expect(ordinarySession).toBeDefined()
+  const secondsUntilMaximum = ordinarySession!.expires - Date.now() / 1000
+  expect(secondsUntilMaximum).toBeGreaterThan(180 * 86400 - 120)
+  expect(secondsUntilMaximum).toBeLessThanOrEqual(180 * 86400)
   // Generic account assurance also survives a fork without the Console frontend.
   expect(
     guardedSql(

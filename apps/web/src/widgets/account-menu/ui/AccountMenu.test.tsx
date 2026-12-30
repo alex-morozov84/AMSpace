@@ -1,19 +1,23 @@
-import type { ComponentProps } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { userKeys } from '@/entities/user'
+import type { RequestLogout } from '@/features/auth-logout'
 import type * as SharedApi from '@/shared/api'
 import { authApi } from '@/shared/api'
-import { readPortalSessionMarker } from '@/shared/api/portal-session-marker'
+import {
+  markPortalSessionChanged,
+  readPortalSessionMarker,
+} from '@/shared/api/portal-session-marker'
 
 import { AccountMenu } from './AccountMenu'
 import * as loader from './load-avatar-editor'
 
 const push = vi.fn()
 vi.mock('next-intl', () => ({
+  useFormatter: () => ({ dateTime: vi.fn() }),
   useTranslations: (namespace: string) => {
     const t = (key: string) => `${namespace}.${key}`
     t.has = () => true
@@ -24,7 +28,7 @@ vi.mock('@/shared/lib/route-progress/use-route-progress-router', () => ({
   useRouteProgressRouter: () => ({ push }),
 }))
 vi.mock('@/shared/ui/route-progress-link', () => ({
-  RouteProgressLink: ({ children, ...props }: ComponentProps<'a'>) => <a {...props}>{children}</a>,
+  RouteProgressLink: 'a',
 }))
 vi.mock('@/shared/api', async (importOriginal) => ({
   ...(await importOriginal<typeof SharedApi>()),
@@ -33,16 +37,17 @@ vi.mock('@/shared/api', async (importOriginal) => ({
 
 function renderMenu(
   user: Record<string, unknown> | null,
-  settingsHref?: string,
-  logoutOptions?: NonNullable<Parameters<typeof AccountMenu>[0]>['logoutOptions']
+  logoutOptions?: NonNullable<Parameters<typeof AccountMenu>[0]>['logoutOptions'],
+  options?: Parameters<typeof AccountMenu>[0]
 ) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   queryClient.setQueryData(userKeys.me(), { user, contextSession: 'session' })
   render(
     <QueryClientProvider client={queryClient}>
-      <AccountMenu settingsHref={settingsHref} logoutOptions={logoutOptions} />
+      <AccountMenu logoutOptions={logoutOptions} {...options} />
     </QueryClientProvider>
   )
+  return queryClient
 }
 
 const ada = { id: 'u1', email: 'ada@example.test', name: 'Ada Lovelace', avatarUrl: null }
@@ -131,14 +136,6 @@ describe('AccountMenu', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
-  it('links to settings when the product supplies a settings page', async () => {
-    renderMenu(ada, '/settings')
-    await userEvent.click(screen.getByRole('button', { name: /account\.menuLabel/ }))
-    const item = await screen.findByRole('menuitem', { name: 'account.settings' })
-    expect(item).toHaveAttribute('href', '/settings')
-    expect(screen.queryByRole('menuitem', { name: 'account.profile' })).toBeNull()
-  })
-
   it('logs out from the menu and goes to the login page', async () => {
     vi.mocked(authApi.logout).mockResolvedValue(undefined as never)
     renderMenu(ada)
@@ -162,7 +159,7 @@ describe('AccountMenu', () => {
 
   it('does not mark a confirmed staff logout', async () => {
     const submit = vi.fn().mockResolvedValue({})
-    renderMenu(ada, undefined, { submit, loginHref: '/manage/login' })
+    renderMenu(ada, { submit, loginHref: '/manage/login' })
 
     await userEvent.click(screen.getByRole('button', { name: /account\.menuLabel/ }))
     await userEvent.click(await screen.findByRole('menuitem', { name: /auth\.logout/ }))
@@ -172,3 +169,39 @@ describe('AccountMenu', () => {
     expect(readPortalSessionMarker()).toBeNull()
   })
 })
+
+it('replaces only the profile with a product settings link', async () => {
+  renderMenu(ada, undefined, { settingsHref: '/settings' })
+  await userEvent.click(screen.getByRole('button', { name: /account.menuLabel/ }))
+  expect(await screen.findByRole('menuitem', { name: 'account.settings' })).toHaveAttribute(
+    'href',
+    '/settings'
+  )
+  expect(screen.queryByText('account.profile')).toBeNull()
+  expect(screen.getByText('timeMode.title')).toBeVisible()
+})
+
+it.each(['confirm', 'switch', 'hide', 'marker'])(
+  'checks ownership before a delayed logout: %s',
+  async (action) => {
+    const requestLogout = vi.fn<RequestLogout>()
+    const client = renderMenu(ada, undefined, { requestLogout })
+    await userEvent.click(screen.getByRole('button', { name: /account.menuLabel/ }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'auth.logout' }))
+    expect(authApi.logout).not.toHaveBeenCalled()
+    const [proceed, expected, current] = requestLogout.mock.calls[0]!
+    expect(expected).toBe('session')
+    if (action === 'switch')
+      client.setQueryData(userKeys.me(), { user: { ...ada, id: 'other' }, contextSession: 'next' })
+    if (action === 'marker') markPortalSessionChanged()
+    if (action === 'hide') window.dispatchEvent(new Event('pagehide'))
+    expect(current()).toBe(action === 'confirm')
+    await act(async () => {
+      await proceed()
+      await proceed()
+    })
+    if (action === 'confirm')
+      await waitFor(() => expect(authApi.logout).toHaveBeenCalledExactlyOnceWith('session'))
+    else expect(authApi.logout).not.toHaveBeenCalled()
+  }
+)

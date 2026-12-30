@@ -36,7 +36,11 @@ import { browserFrontendContext } from '../frontend-context/frontend-context.ser
 import { InvitationRequestGuard } from '../invitations/invitation-request.guard.js'
 
 import { InviteResponseDto } from './dto/index.js'
-import { CurrentInvitationActor, type InvitationActor } from './invitation-actor.js'
+import {
+  CurrentInvitationActor,
+  type InvitationActor,
+  invitationBrowserPrincipal,
+} from './invitation-actor.js'
 import { InvitationCommandService } from './invitation-command.service.js'
 import { parseInvitationOperationId } from './invitation-operation.js'
 import { portalRoleId } from './portal-access.service.js'
@@ -98,7 +102,7 @@ export class PortalAdministrationController {
     @Req() request: object
   ): Promise<InviteResponseDto> {
     requireAdministrationFrontend(request)
-    await this.portal.authorize(orgId, actor.principal)
+    await this.portal.authorize(orgId, invitationBrowserPrincipal(actor))
     return this.invitations.execute(
       orgId,
       {

@@ -5,24 +5,21 @@ import { useTranslations } from 'next-intl'
 import { LogOut, Settings, Shield, UserRound } from 'lucide-react'
 
 import { useCurrentUser, UserAvatar } from '@/entities/user'
-import { useLogout } from '@/features/auth-logout'
+import { type RequestLogout, useLogout, useRequestedLogout } from '@/features/auth-logout'
+import { TimeMenu } from '@/features/time-mode'
 import type { AuthActionBase } from '@/shared/api/auth-api'
 import { Button } from '@/shared/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu'
 import { RouteProgressLink } from '@/shared/ui/route-progress-link'
 import { Skeleton } from '@/shared/ui/skeleton'
 
+import { accountActionClass, AccountIdentity } from './account-identity'
 import { ProfileDialog } from './ProfileDialog'
-
-const accountActionClass = 'min-h-12 gap-2 px-3 text-base sm:min-h-10 sm:text-sm'
 
 /**
  * The signed-in user's menu: avatar and name (email when there is no name) as the trigger, then
@@ -30,16 +27,16 @@ const accountActionClass = 'min-h-12 gap-2 px-3 text-base sm:min-h-10 sm:text-sm
  * shell: the application places it, a downstream can move, restyle or replace it.
  */
 export function AccountMenu({
-  logoutOptions,
+  settingsHref,
   requestLogout,
   logoutDisabled,
-  settingsHref,
+  logoutOptions,
   passwordOptions,
   securityHref = '/account/security',
 }: {
-  requestLogout?: (proceed: () => void) => void
-  logoutDisabled?: boolean
   settingsHref?: string
+  requestLogout?: RequestLogout
+  logoutDisabled?: boolean
   securityHref?: string
   passwordOptions?: {
     actionBase: AuthActionBase
@@ -53,6 +50,7 @@ export function AccountMenu({
   const tAuth = useTranslations('auth')
   const { data, isPending } = useCurrentUser()
   const logout = useLogout(logoutOptions)
+  const request = useRequestedLogout(logoutOptions ? undefined : requestLogout)
   const [profileOpen, setProfileOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const user = data?.user
@@ -75,18 +73,13 @@ export function AccountMenu({
           <UserAvatar name={user.name} avatarUrl={user.avatarUrl} size="sm" decorative />
           <span className="hidden w-36 truncate text-left text-sm sm:inline-block">{label}</span>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-56">
-          <DropdownMenuGroup className="sm:hidden">
-            <DropdownMenuLabel className="px-3 py-2 text-sm [overflow-wrap:anywhere]">
-              {user.email}
-            </DropdownMenuLabel>
-          </DropdownMenuGroup>
-          <DropdownMenuSeparator className="sm:hidden" />
+        <DropdownMenuContent align="end" className="w-72 max-w-[calc(100vw-1rem)]">
+          <AccountIdentity name={user.name} email={user.email} />
           {settingsHref ? (
             <DropdownMenuItem
-              render={<RouteProgressLink href={settingsHref} />}
-              nativeButton={false}
               className={accountActionClass}
+              nativeButton={false}
+              render={<RouteProgressLink href={settingsHref} />}
             >
               <Settings className="size-4" />
               {t('settings')}
@@ -98,21 +91,21 @@ export function AccountMenu({
             </DropdownMenuItem>
           )}
           <DropdownMenuItem
-            render={<RouteProgressLink href={securityHref} />}
-            nativeButton={false}
             className={accountActionClass}
+            render={<RouteProgressLink href={securityHref} />}
           >
             <Shield className="size-4" />
             {t('securityLink')}
           </DropdownMenuItem>
+          <TimeMenu />
           <DropdownMenuItem
             className={accountActionClass}
             onClick={() => {
-              const proceed = () => logout.mutate(data?.contextSession)
-              if (requestLogout) requestLogout(proceed)
-              else proceed()
+              const session = data?.contextSession
+              if (!request) logout.mutate(session)
+              else if (session) void request(() => logout.mutate(session), session)
             }}
-            disabled={logout.isPending || logoutDisabled}
+            disabled={logout.isPending || (!!request && (logoutDisabled || !data?.contextSession))}
           >
             <LogOut className="size-4" />
             {tAuth('logout')}

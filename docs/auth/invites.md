@@ -173,12 +173,14 @@ Use the same account, then reopen the original invitation email. If you forgot
 the account password, reset it before signing in. A later reissue can leave an
 ordinary account without access.
 
+The [AMSpace build](../product-admin/placement-and-sessions.md#set-product-access) closes public signup.
 AMSpace requires `AUTH_PUBLIC_SIGNUP_ENABLED=false`. Existing accounts can still
 sign in. Valid invitation signup remains available; invited OAuth additionally
 requires matching canonical provider email and current invite intent. Existing
 provider verification/linking rules apply. Telegram remains link-only. Read
 `GET /auth/signup-policy` for a public projection; hiding a register button does
 not enforce this policy.
+Check that a new invitee can pass any staff admission check before receiving membership.
 
 Verification never joins or creates a session. A verification email opened in a
 new tab has no invitation selector: return to the invitation tab and refresh
@@ -233,6 +235,13 @@ Unknown outcomes retain the same operation ID and complete command.
 | `POST oauth/{provider}`                                       | `{binding}`                                                 | `200 {binding,authorizeHref}` for a code-owned local redirect                           |
 | `POST verification-status`                                    | `{binding}`                                                 | `200 {binding,data:{user,inspection}}`                                                  |
 | `POST verification-return`                                    | `{binding}`                                                 | `200 {verifyHref}`; explicit same-browser return selector                               |
+
+Only a successful `GET inspect` with `state: "ready"` returns
+`X-AMCore-Context-Session` for reading the account time setting. This separate
+v2 binding grants no access. Keep the original v1 or v2 `binding.sessionBinding`
+for flow operations. Never substitute it for a missing header. Without the
+header or an available setting, show the temporary UTC notice and keep consent
+available. Reload the page to check the setting again.
 
 Before invitation login or registration, the typed client sends `{}` to
 `POST auth-context` for that flow. The server verifies the active flow

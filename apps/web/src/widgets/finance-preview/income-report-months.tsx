@@ -6,9 +6,10 @@ import { Button } from '@/shared/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/ui/table'
 
 import { exactMoney } from './exact-money'
+import { calendarFormat } from './finance-calendar'
 
 export function incomeMonthLabel(month: string, locale: string, short = false, includeYear = true) {
-  return new Intl.DateTimeFormat(locale, {
+  return calendarFormat(locale, {
     month: short ? 'short' : 'long',
     year: includeYear ? (short ? '2-digit' : 'numeric') : undefined,
     timeZone: 'UTC',

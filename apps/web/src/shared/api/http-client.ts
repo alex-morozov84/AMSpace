@@ -120,12 +120,13 @@ export const apiClient = {
   patch: <T>(
     path: string,
     body?: unknown,
-    options?: { headers?: Record<string, string> }
+    options?: { signal?: AbortSignal; headers?: Record<string, string> }
   ): Promise<T> => {
     const init = jsonInit('PATCH', body)
     return request<T>(path, {
       ...init,
-      headers: options?.headers ? { ...init.headers, ...options.headers } : init.headers,
+      signal: options?.signal,
+      headers: { ...init.headers, ...options?.headers },
     })
   },
   put: <T>(

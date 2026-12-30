@@ -27,7 +27,7 @@ import { INITIAL_ORGANIZATION_KEY } from '../src/core/organizations/establishmen
 import { portalRoleId } from '../src/core/organizations/portal-access.service.js'
 import { EnvService } from '../src/env/env.service.js'
 
-import { prepareAccount } from './account-fixture'
+import { prepareLegacySession } from './account-fixture.js'
 import {
   cleanDatabase,
   cleanOrgData,
@@ -35,7 +35,8 @@ import {
   setupE2ETest,
   teardownE2ETest,
 } from './helpers.js'
-import { prepareInvitedSignup } from './invited-signup.fixture'
+import { prepareInvitedSignup } from './invited-signup.fixture.js'
+import { withOpenAction } from './open-action.fixture.js'
 import { loginDomainOperator } from './operator-auth.fixture.js'
 
 const password = '<fake-valid-http-password-Long123!>'
@@ -84,8 +85,9 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
     request(context.app.getHttpServer())
       .get('/auth/me')
       .set('Authorization', `Bearer ${accessToken}`)
-  async function prepareUser() {
-    return (await prepareAccount(context.app, { email, password })).id
+  async function prepareUser(address = email) {
+    const { user } = await prepareLegacySession(context.app, { email: address, password })
+    return user.id
   }
   async function browserProposal(audience: 'product' | 'staff' = 'product') {
     const bootstrap = await request(context.app.getHttpServer())
@@ -118,7 +120,42 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
       },
     }
   }
-
+  it('browser registration commits account, pending family/session and verification token before exact publication', async () => {
+    const { intent, headers } = await registrationProposal()
+    const created = await withOpenAction(context.app, 'AUTH_PUBLIC_SIGNUP_ENABLED', () =>
+      request(context.app.getHttpServer())
+        .post('/auth/register')
+        .set(headers)
+        .send({ email, password })
+        .expect(201)
+    )
+    expect(created.body.publication).toMatchObject({
+      continuation: intent.continuation,
+      operationId: intent.operationId,
+    })
+    expect(await context.prisma.session.count({ where: { userId: created.body.user.id } })).toBe(1)
+    expect(
+      await context.prisma.authSessionFamily.findUnique({
+        where: { id: created.body.publication.familyId },
+      })
+    ).toMatchObject({ publicationState: 'pending' })
+    expect(
+      await context.prisma.emailVerificationToken.count({ where: { userId: created.body.user.id } })
+    ).toBe(1)
+    headers[BROWSER_AUTH_HEADERS.generation] = String(created.body.publication.browser.generation)
+    await me(created.body.accessToken).set(headers).expect(401)
+    await pendingCall(context, 'publication/acknowledge', intent.continuation)
+      .set(headers)
+      .send({
+        purpose: 'login',
+        operationId: intent.operationId,
+        vaultBinding: intent.vaultBinding,
+        receipt: null,
+        accessToken: created.body.accessToken,
+      })
+      .expect(200)
+    await me(created.body.accessToken).set(headers).expect(200)
+  })
   it('invited browser registration rolls every authority write back when verification-token creation fails', async () => {
     const { headers } = await registrationProposal()
     const invitation = await prepareInvitedSignup(context.prisma, email)
@@ -132,6 +169,7 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
         .set(invitation)
         .send({ password })
         .expect(500)
+      expect(failure).toHaveBeenCalledTimes(1)
     } finally {
       failure.mockRestore()
     }
@@ -147,19 +185,78 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
       })
     ).toMatchObject({ generation: 0, state: 'empty' })
   })
+
+  it('browser registration rolls every authority write back when verification-token creation fails', async () => {
+    const { headers } = await registrationProposal()
+    const failure = jest
+      .spyOn(context.app.get(TokenManagerService), 'generateEmailVerificationToken')
+      .mockRejectedValueOnce(new Error('fake-registration-token-failure'))
+    try {
+      await withOpenAction(context.app, 'AUTH_PUBLIC_SIGNUP_ENABLED', () =>
+        request(context.app.getHttpServer())
+          .post('/auth/register')
+          .set(headers)
+          .send({ email, password })
+          .expect(500)
+      )
+      expect(failure).toHaveBeenCalledTimes(1)
+    } finally {
+      failure.mockRestore()
+    }
+    expect(await context.prisma.user.count({ where: { emailCanonical: email } })).toBe(0)
+    expect(await context.prisma.session.count()).toBe(0)
+    expect(await context.prisma.authSessionFamily.count()).toBe(0)
+    expect(await context.prisma.mfaFlow.count()).toBe(0)
+    expect(
+      await context.prisma.browserAuthContext.findUnique({
+        where: { id: headers[BROWSER_AUTH_HEADERS.contextId] },
+      })
+    ).toMatchObject({ generation: 0, state: 'empty' })
+  })
   it.each(['/auth/register', '/auth/invites/register'])(
     'invited browser registration atomically publishes its handoff without membership through %s',
     async (path) => {
       const { intent, headers } = await registrationProposal()
-      const invitation = await prepareInvitedSignup(context.prisma, email)
-      const handoff = {
-        attemptId: invitation['x-invitation-auth-attempt-id'],
-        cleanupKey: invitation['x-invitation-handoff-key'],
-      }
+      const org = await context.prisma.organization.create({
+        data: { name: 'Registration invitation', slug: randomUUID() },
+      })
+      const role = await context.prisma.role.create({
+        data: { name: 'Recipient', organizationId: org.id },
+      })
+      const expiresAt = new Date((await mfaDatabaseClock(context.prisma)).getTime() + 900000)
+      const invite = await context.prisma.orgInvite.create({
+        data: {
+          organizationId: org.id,
+          email,
+          emailCanonical: email,
+          tokenHash: randomUUID(),
+          expiresAt,
+          roleIntents: {
+            create: {
+              ordinal: 0,
+              requestedRoleId: role.id,
+              liveRoleId: role.id,
+              roleNameAtIssue: role.name,
+            },
+          },
+        },
+      })
+      const credential = mfaCredential(),
+        handoff = { attemptId: randomBytes(16).toString('base64url'), cleanupKey: mfaCredential() }
+      await context.prisma.invitationContinuation.create({
+        data: {
+          credentialHash: invitationSecretHash(credential),
+          inviteId: invite.id,
+          generation: invite.generation,
+          expiresAt,
+        },
+      })
       const created = await request(context.app.getHttpServer())
         .post(path)
         .set(headers)
-        .set(invitation)
+        .set('x-invitation-continuation', credential)
+        .set('x-invitation-auth-attempt-id', handoff.attemptId)
+        .set('x-invitation-handoff-key', handoff.cleanupKey)
         .send(path === '/auth/register' ? { email, password } : { password })
         .expect(201)
       expect(await context.prisma.session.count({ where: { userId: created.body.user.id } })).toBe(
@@ -752,15 +849,18 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
           openSignIn: true,
           forRegistration: true,
         })
-    await retire().expect(403)
-    expect(await context.prisma.mfaFlow.count({ where: { state: 'open' } })).toBe(1)
-
     const get = jest.mocked(context.app.get(EnvService).get)
     const previous = get.getMockImplementation()!
     get.mockImplementation((name) =>
-      name === 'AUTH_PUBLIC_SIGNUP_ENABLED' ? (true as never) : previous(name)
+      name === 'AUTH_PUBLIC_SIGNUP_ENABLED' ? (false as never) : previous(name)
     )
     try {
+      await retire().expect(403)
+      expect(await context.prisma.mfaFlow.count({ where: { state: 'open' } })).toBe(1)
+    } finally {
+      get.mockImplementation(previous)
+    }
+    await withOpenAction(context.app, 'AUTH_PUBLIC_SIGNUP_ENABLED', async () => {
       await retire()
         .expect(200)
         .expect(({ body }) => expect(body).toEqual({ state: 'retired' }))
@@ -774,9 +874,7 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
         })
         .send({ email: 'after-mfa@example.test', password })
         .expect(201)
-    } finally {
-      get.mockImplementation(previous)
-    }
+    })
   })
 
   async function publishBrowserLogin(secret: string, previousStep = false) {
@@ -862,9 +960,9 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
 
   it('revokes an operator browser family on real role change and applies the ordinary profile on login', async () => {
     const actorEmail = 'role-change.actor@example.test'
-    const actor = await prepareAccount(context.app, { email: actorEmail, password })
+    const actorId = await prepareUser(actorEmail)
     await context.prisma.user.update({
-      where: { id: actor.id },
+      where: { id: actorId },
       data: { systemRole: 'SUPER_ADMIN' },
     })
     const { id, secret } = await enrolled()
@@ -960,11 +1058,30 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
     const staff = await startStaffOwnerLogin()
     const issued = await staff.complete().expect(200)
     await staff.revoke()
-    await staff.publish(issued).expect(403)
+    await staff.publish(issued).expect(409)
     const family = await context.prisma.authSessionFamily.findUniqueOrThrow({
       where: { id: issued.body.publication.familyId },
     })
     expect(family.publicationState).toBe('pending')
+  })
+
+  it('retries the same JWT when the actual owner membership lookup recovers', async () => {
+    const staff = await startStaffOwnerLogin()
+    const issued = await staff.complete().expect(200)
+    await staff.publish(issued).expect(200)
+    const profile = () => me(issued.body.accessToken).set(staff.headers)
+    await profile().expect(200)
+    const lookup = jest
+      .spyOn(context.prisma.orgMember, 'findUnique')
+      .mockRejectedValueOnce(new Error('fixture membership unavailable'))
+    try {
+      await profile().expect(503)
+      expect(lookup).toHaveBeenCalledTimes(1)
+      await profile().expect(200)
+      expect(lookup).toHaveBeenCalledTimes(2)
+    } finally {
+      lookup.mockRestore()
+    }
   })
 
   it('denies staff session use and refresh after the owner grant is removed', async () => {
@@ -973,7 +1090,7 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
     await staff.publish(issued).expect(200)
     await me(issued.body.accessToken).set(staff.headers).expect(200)
     await staff.revoke()
-    await me(issued.body.accessToken).set(staff.headers).expect(403)
+    await me(issued.body.accessToken).set(staff.headers).expect(401)
     const cookies: unknown = issued.headers['set-cookie']
     const cookie = Array.isArray(cookies)
       ? cookies.find(
@@ -986,10 +1103,19 @@ describe('Actual password, MFA proof and credential publication HTTP path', () =
       .post('/auth/refresh')
       .set(staff.headers)
       .set('Cookie', cookie.split(';')[0]!)
-      .expect(403)
+      .expect(409)
     expect(
       await context.prisma.session.count({ where: { familyId: issued.body.publication.familyId } })
     ).toBe(1)
+  })
+
+  it('rechecks the initial owner on exact publication replay', async () => {
+    const staff = await startStaffOwnerLogin()
+    const issued = await staff.complete().expect(200)
+    await staff.publish(issued).expect(200)
+    await staff.revoke()
+    const denied = await staff.publish(issued).expect(409)
+    expect(denied.body.errorCode).toBe('SESSION_CHANGED')
   })
 
   it('reserves and publishes an ordinary browser family without a human MFA receipt', async () => {

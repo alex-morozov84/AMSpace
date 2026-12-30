@@ -87,6 +87,7 @@ import {
   SignupPolicyResponseDto,
   StepUpDto,
   StepUpPendingDto,
+  TimeModeDto,
   UpdateProfileDto,
   VerifyEmailDto,
 } from './dto/index.js'
@@ -164,7 +165,7 @@ export class AuthController {
   })
   @ApiResponse({
     status: 403,
-    description: 'PUBLIC_SIGNUP_DISABLED or invalid trusted frontend proof.',
+    description: 'PUBLIC_SIGNUP_DISABLED, invalid frontend proof or denied staff admission.',
   })
   @ApiRegistrationPublication()
   @Auth(AuthType.None)
@@ -241,7 +242,6 @@ export class AuthController {
   @ApiHeader({ name: 'X-Invitation-Continuation', required: false })
   @ApiOperation({
     summary: 'Login user; optional scoped invitation handoff requires explicit confirmation',
-    description: 'AMSpace returns 403 if a staff login does not belong to the portal owner.',
   })
   @SchemaResponses(
     {
@@ -375,10 +375,9 @@ export class AuthController {
   @UseGuards(OriginCheckGuard, RefreshTokenGuard)
   @ApiCookieAuth('cookie')
   @ApiOperation({ summary: 'Refresh access token' })
-  @ApiResponse({ status: 403, description: 'Only the AMSpace owner can refresh a staff session.' })
   @SchemaResponse({ type: RefreshResponseDto, status: 200, description: 'Access token refreshed' })
   @ApiConflictResponse({
-    description: 'SESSION_CHANGED: current family, account version or browser binding changed',
+    description: 'SESSION_CHANGED when the family, account, binding or staff admission changes',
   })
   @ApiResponse({
     status: 200,
@@ -396,7 +395,7 @@ export class AuthController {
   })
   @ApiServiceUnavailableResponse({
     description:
-      'SERVICE_UNAVAILABLE for frontend placement or unavailable MFA refresh authority. REFRESH_TRANSACTION_TIMEOUT when the rotation transaction expires. DATABASE_POOL_TIMEOUT when the database pool is exhausted.',
+      'SERVICE_UNAVAILABLE for frontend placement, MFA or staff authority. REFRESH_TRANSACTION_TIMEOUT when the rotation transaction expires. DATABASE_POOL_TIMEOUT when the database pool is exhausted.',
     headers: { 'Retry-After': POOL_TIMEOUT_HEADER },
     content: {
       'application/json': { schema: { $ref: '#/components/schemas/HttpExceptionResponse' } },
@@ -452,10 +451,7 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiSecurity('apiKeyBearer')
   @ApiProtectionUnavailable('API key')
-  @ApiOperation({
-    summary: 'Get current user profile',
-    description: 'An AMSpace staff session requires a current portal owner grant.',
-  })
+  @ApiOperation({ summary: 'Get current user profile' })
   @SchemaResponse({ type: ProfileResponseDto, status: 200, description: 'Current user profile' })
   async me(@CurrentUser() user: RequestPrincipal): Promise<ProfileResponse> {
     const profile = await this.authService.getUserById(user.sub)
@@ -480,6 +476,29 @@ export class AuthController {
   ): Promise<ProfileResponse> {
     const user = await this.authService.updateProfile(userId, dto)
     return { user }
+  }
+
+  @Get('me/time-mode')
+  @Auth(AuthType.Bearer)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Read the current account’s time display mode' })
+  @SchemaResponse({ type: TimeModeDto, status: 200, description: 'Device local time or UTC' })
+  @ApiResponse({ status: 404, description: 'The current user no longer exists.' })
+  getTimeMode(@CurrentUser('sub') userId: string): Promise<TimeModeDto> {
+    return this.authService.timeMode(userId)
+  }
+
+  @Patch('me/time-mode')
+  @Auth(AuthType.Bearer)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Set the time display mode across devices' })
+  @SchemaResponse({ type: TimeModeDto, status: 200, description: 'Saved display mode' })
+  @ApiResponse({ status: 404, description: 'The current user no longer exists.' })
+  updateTimeMode(
+    @CurrentUser('sub') userId: string,
+    @Body({ schema: TimeModeDto.schema }) dto: TimeModeDto
+  ): Promise<TimeModeDto> {
+    return this.authService.timeMode(userId, dto.mode)
   }
 
   @Post('me/avatar')

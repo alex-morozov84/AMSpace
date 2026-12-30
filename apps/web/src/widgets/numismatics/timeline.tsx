@@ -1,10 +1,11 @@
-import { useFormatter, useTranslations } from 'next-intl'
+import { useTranslations } from 'next-intl'
 import type { CoinView } from '@amcore/shared'
 
 import { Disclosure } from '@/shared/ui/disclosure'
+import { useInstantText } from '@/shared/ui/timestamp'
 export function Timeline({ coin }: { coin: CoinView }) {
   const t = useTranslations('coins'),
-    fmt = useFormatter()
+    fmt = useInstantText()
   const membership = (v: boolean | null) => t(v === null ? 'unknown' : v ? 'original' : 'later')
   const path = (p: { path: string[]; position: string }) =>
     [p.path.join(' / ') || t('none'), p.position].filter(Boolean).join(t('separator'))
@@ -22,7 +23,7 @@ export function Timeline({ coin }: { coin: CoinView }) {
       .join(t('separator'))
     events.push({ at: c.at, title: t('ownerCorrection'), text, reason: c.reason, until: null })
   }
-  const date = (v: string) => fmt.dateTime(new Date(v), { dateStyle: 'short', timeStyle: 'short' })
+  const date = (v: string) => fmt(v, { dateStyle: 'short', timeStyle: 'short' })
   return (
     <Disclosure animated label={t('history')} className="border-t pt-2 [&>summary]:min-h-11">
       <ol>

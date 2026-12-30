@@ -12,9 +12,9 @@
   },
   "engines": {
     "node": ">=24.15.0",
-    "pnpm": ">=12.30.1"
+    "pnpm": ">=12.31.0"
   },
-  "packageManager": "pnpm@12.30.1",
+  "packageManager": "pnpm@12.31.0",
   "scripts": {
     "build": "node scripts/resources.mjs task build -- pnpm run build:body",
     "check:route-budgets": "node scripts/check-route-budgets.mjs",
@@ -54,16 +54,16 @@
   },
   "devDependencies": {
     "@amcore/eslint-config": "workspace:*",
-    "@clack/prompts": "^1.8.1",
+    "@clack/prompts": "^1.9.1",
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
     "@eslint/js": "10.0.1",
     "@puppeteer/browsers": "3.3.3",
     "eslint": "10.17.0",
     "husky": "^9.1.7",
-    "lighthouse": "13.9.0",
+    "lighthouse": "13.9.1",
     "lint-staged": "^17.6.3",
-    "oxlint": "1.98.0",
+    "oxlint": "1.99.0",
     "prettier": "^3.10.2",
     "puppeteer-core": "26.3.0",
     "turbo": "^2.11.17",

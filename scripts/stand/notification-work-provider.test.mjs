@@ -13,7 +13,6 @@ test('notification preview provider stays on the owned internal network with per
     const m = await create({
       id,
       purpose: 'preview',
-      topology: 'path',
       fixtureProfile: 'notification-work',
     })
     await configuration(m)

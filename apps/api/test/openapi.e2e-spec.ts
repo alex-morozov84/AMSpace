@@ -1,5 +1,5 @@
 import { type INestApplication, RequestMethod } from '@nestjs/common'
-import { type OpenAPIObject } from '@nestjs/swagger'
+import type { OpenAPIObject, OperationObject } from '@nestjs/swagger'
 
 import { ADMIN_ORGANIZATION_SORT_FIELDS, ADMIN_USER_SORT_FIELDS } from '@amcore/shared'
 
@@ -10,8 +10,10 @@ import { addQueueBoardOperation, buildApiDocument } from '../src/swagger.config'
 
 import type { E2ETestContext } from './helpers'
 import { setupE2ETest, teardownE2ETest } from './helpers'
+import { type ExpectedResponse, operationInventory } from './openapi-inventory'
 import { assertInvitationSchemaContracts } from './openapi-invitation-contracts'
 import { assertLoginDiagnosticsContract } from './openapi-login-diagnostics'
+import { productChecks, productOperations, productUploads } from './product/openapi'
 
 /**
  * Arc C — OpenAPI success-surface completeness (ADR-050).
@@ -37,15 +39,9 @@ import { assertLoginDiagnosticsContract } from './openapi-login-diagnostics'
  * the class-vs-method security metadata leak risk described in
  * `organizations.controller.ts`'s class doc-comment).
  */
-type BodyKind = 'json' | 'none' | 'redirect' | 'text' | 'html' | 'stream' | 'binary'
-interface Expected {
-  status: string | readonly string[]
-  kind: BodyKind
-}
-
 // Paths carry no global prefix here — `setupE2ETest` does not call
 // `setGlobalPrefix('api/v1')`, matching how the document is scanned.
-const EXPECTED: Record<string, Expected> = {
+const coreOperations: Record<string, ExpectedResponse> = {
   // auth
   'post /auth/register': { status: '201', kind: 'json' },
   'post /auth/login': { status: ['200', '202'], kind: 'json' },
@@ -88,6 +84,8 @@ const EXPECTED: Record<string, Expected> = {
   'post /auth/logout': { status: '204', kind: 'none' },
   'post /auth/refresh': { status: '200', kind: 'json' },
   'get /auth/me': { status: '200', kind: 'json' },
+  'get /auth/me/time-mode': { status: '200', kind: 'json' },
+  'patch /auth/me/time-mode': { status: '200', kind: 'json' },
   'patch /auth/me': { status: '200', kind: 'json' },
   'post /auth/me/avatar': { status: '201', kind: 'json' },
   'delete /auth/me/avatar': { status: '204', kind: 'none' },
@@ -268,70 +266,6 @@ const EXPECTED: Record<string, Expected> = {
     kind: 'none',
   },
   // invites
-  'get /organizations/{orgId}/portal': { status: '200', kind: 'json' },
-  'post /organizations/{orgId}/portal/invitations': { status: '202', kind: 'json' },
-  'patch /organizations/{orgId}/portal/members/{userId}': { status: '204', kind: 'none' },
-  'get /numismatics/filters': { status: '200', kind: 'json' },
-  'post /numismatics/gallery': { status: '200', kind: 'json' },
-  'get /numismatics/coins/{id}': { status: '200', kind: 'json' },
-  'get /numismatics': { status: '200', kind: 'json' },
-  'put /numismatics': { status: '200', kind: 'json' },
-  'put /numismatics/uploads/{batchId}/{id}': { status: '200', kind: 'json' },
-  'get /numismatics/photos/{id}': { status: '200', kind: 'json' },
-  'get /numismatics/photos/{id}/{variant}': { status: '200', kind: 'binary' },
-  'get /finance/balances/comparison': { status: '200', kind: 'json' },
-  'get /finance/balances/directory': { status: '200', kind: 'json' },
-  'put /finance/balances/directory': { status: '200', kind: 'json' },
-  'get /finance/balances': { status: '200', kind: 'json' },
-  'put /finance/balances/account': { status: '200', kind: 'json' },
-  'put /finance/balances/group': { status: '200', kind: 'json' },
-  'put /finance/balances/snapshot': { status: '200', kind: 'json' },
-  'post /finance/catalog/rename/preview': { status: '200', kind: 'json' },
-  'put /finance/catalog/rename': { status: '200', kind: 'json' },
-  'get /finance/sources': { status: '200', kind: 'json' },
-  'post /finance/sources': { status: '201', kind: 'json' },
-  'get /finance/sources/{id}': { status: '200', kind: 'json' },
-  'patch /finance/sources/{id}': { status: '200', kind: 'json' },
-  'get /finance/tags': { status: '200', kind: 'json' },
-  'patch /finance/tags/{id}': { status: '200', kind: 'json' },
-  'delete /finance/tags/{id}': { status: '204', kind: 'none' },
-  'get /finance/catalog': { status: '200', kind: 'json' },
-  'get /finance/catalog/entries': { status: '200', kind: 'json' },
-  'get /finance/catalog/recent': { status: '200', kind: 'json' },
-  'get /finance/catalog/deduction-links': { status: '200', kind: 'json' },
-  'put /finance/catalog/deduction-links': { status: '200', kind: 'json' },
-  'get /finance/catalog/groups': { status: '200', kind: 'json' },
-  'put /finance/catalog/groups': { status: '200', kind: 'json' },
-  'delete /finance/catalog/groups': { status: '204', kind: 'none' },
-  'post /finance/catalog/entries': { status: '204', kind: 'none' },
-  'patch /finance/catalog/entries': { status: '204', kind: 'none' },
-  'put /finance/catalog/links': { status: '204', kind: 'none' },
-  'put /finance/catalog/favorite': { status: '200', kind: 'json' },
-  'get /finance/trips': { status: '200', kind: 'json' },
-  'put /finance/trips': { status: '200', kind: 'json' },
-  'get /finance/operations/{operationId}/attachments': { status: '200', kind: 'json' },
-  'put /finance/operations/{operationId}/attachments/{attachmentId}': {
-    status: '200',
-    kind: 'json',
-  },
-  'get /finance/operations/{operationId}/attachments/{attachmentId}': {
-    status: '200',
-    kind: 'binary',
-  },
-  'delete /finance/operations/{operationId}/attachments/{attachmentId}': {
-    status: '204',
-    kind: 'none',
-  },
-  'get /finance/operations/filter-options': { status: '200', kind: 'json' },
-  'get /finance/operations/income-report': { status: '200', kind: 'json' },
-  'get /finance/operations/income-report/operations': { status: '200', kind: 'json' },
-  'get /finance/operations/monthly-report': { status: '200', kind: 'json' },
-  'get /finance/operations/totals': { status: '200', kind: 'json' },
-  'get /finance/operations': { status: '200', kind: 'json' },
-  'post /finance/operations': { status: '201', kind: 'json' },
-  'patch /finance/operations/{id}': { status: '200', kind: 'json' },
-  'delete /finance/operations/{id}': { status: '204', kind: 'none' },
-  'get /portal/access': { status: '200', kind: 'json' },
   'get /organizations/{orgId}/invites': { status: '200', kind: 'json' },
   'delete /organizations/{orgId}/invites/{inviteId}': { status: '204', kind: 'none' },
   // notifications (Arc A.6 — feed/preferences/master-toggle)
@@ -380,10 +314,44 @@ const EXPECTED: Record<string, Expected> = {
   'get /metrics': { status: '200', kind: 'text' },
 }
 
+const EXPECTED = operationInventory(coreOperations, productOperations)
+
 describe('OpenAPI success surface (e2e)', () => {
   let app: INestApplication
   let context: E2ETestContext
   let document: OpenAPIObject
+
+  for (const check of productChecks) {
+    it(check.title, () => {
+      expect.hasAssertions()
+      return check.verify(document)
+    })
+  }
+
+  it('matches the complete product security requirements and multipart inventory', () => {
+    const uploads: string[] = []
+    for (const { key, security } of productOperations) {
+      const [method, path] = key.split(' ')
+      const item = document.paths[path!] as Record<string, OperationObject> | undefined
+      const operation = item?.[method!]
+      if (!operation) throw new Error('Missing product operation ' + key)
+      const effective = operation.security ?? document.security ?? []
+      expect({ key, security: effective }).toStrictEqual({ key, security })
+      const body = operation.requestBody
+      if (body && 'content' in body && body.content['multipart/form-data']) uploads.push(key)
+    }
+    expect(uploads.sort()).toEqual([...productUploads].sort())
+  })
+
+  it('documents staff admission on each credential issuance path', () => {
+    for (const suffix of ['register', 'invites/register', 'mfa/complete']) {
+      const { responses } = document.paths['/auth/' + suffix]!.post!
+      expect(responses['403']).toMatchObject({
+        description: expect.stringContaining('staff admission'),
+      })
+      expect(responses['503']).toBeDefined()
+    }
+  })
 
   it('documents browser lifetime metadata on existing bootstrap and completion routes', () => {
     const bootstrap = document.paths['/auth/browser-publications/bootstrap']!.post!
@@ -1337,15 +1305,6 @@ describe('OpenAPI success surface (e2e)', () => {
     })
   })
 
-  it('documents AMSpace invitation conflicts and missing members', () => {
-    expect(
-      document.paths['/organizations/{orgId}/portal/invitations']?.post?.responses
-    ).toHaveProperty('409')
-    expect(
-      document.paths['/organizations/{orgId}/portal/members/{userId}']?.patch?.responses
-    ).toHaveProperty('404')
-  })
-
   it('documents the bearer-only background-work queue summary away from the Bull Board path', () => {
     const operation = document.paths['/admin/background-work/queues']?.get
 
@@ -1721,123 +1680,16 @@ describe('OpenAPI success surface (e2e)', () => {
     )
   })
 
-  it('documents source identifiers and catalog merge conflicts', () => {
-    const route = document.paths['/finance/sources/{id}']
-    for (const operation of [route?.get, route?.patch]) {
-      expect(operation?.parameters).toContainEqual(
-        expect.objectContaining({
-          in: 'path',
-          name: 'id',
-          required: true,
-          schema: expect.objectContaining({ format: 'uuid' }),
-        })
-      )
-    }
-    expect(
-      document.paths['/finance/catalog/rename/preview']?.post?.responses?.['409']
-    ).toBeDefined()
-  })
-
-  it('documents the conflict response when saving an unavailable catalog favorite', () => {
-    expect(document.paths['/finance/catalog/favorite']?.put?.responses?.['409']).toBeDefined()
-  })
-
-  it('documents the income report scope and catalog link conflicts', () => {
-    const report = document.paths['/finance/operations/income-report']
-    expect(report?.get?.parameters).toContainEqual(
-      expect.objectContaining({ name: 'accountScope', required: true, in: 'query' })
-    )
-    expect(
-      document.paths['/finance/operations/income-report/operations']?.get?.parameters
-    ).toContainEqual(expect.objectContaining({ name: 'month', required: true, in: 'query' }))
-    const details = document.paths['/finance/operations/income-report/operations']?.get
-    for (const operation of [report?.get, details]) {
-      expect(operation?.description).toContain('Use excludedCategoryIds only with groupIds.')
-      for (const name of ['groupIds', 'categoryIds', 'excludedCategoryIds']) {
-        expect(operation?.parameters).toContainEqual(
-          expect.objectContaining({
-            name,
-            required: false,
-            in: 'query',
-            schema: expect.objectContaining({ maxLength: 4095 }),
-          })
-        )
-      }
-    }
-    expect(report?.get?.description).toContain('allocationByGroup')
-    expect(document.paths['/finance/catalog/entries']?.get?.parameters).toContainEqual(
-      expect.objectContaining({
-        name: 'archived',
-        schema: expect.objectContaining({ enum: ['true', 'all'] }),
-      })
-    )
-    expect(
-      document.paths['/finance/catalog/deduction-links']?.put?.responses?.['409']
-    ).toBeDefined()
-    expect(document.paths['/finance/catalog/groups']?.delete?.responses?.['409']).toBeDefined()
-  })
-
-  it('documents the optional category group kind without changing the default for old clients', () => {
-    const groups = document.paths['/finance/catalog/groups']
-    for (const operation of [groups?.get, groups?.delete]) {
-      expect(operation?.parameters).toContainEqual(
-        expect.objectContaining({
-          in: 'query',
-          name: 'kind',
-          required: false,
-          schema: expect.objectContaining({ enum: ['expense', 'income'] }),
-        })
-      )
-    }
-  })
-
-  it('documents opt-in tags on finance operation rows', () => {
-    expect(document.paths['/finance/balances/comparison']?.get?.parameters).toContainEqual(
-      expect.objectContaining({ in: 'query', name: 'intervals', required: false })
-    )
-    for (const suffix of ['', '/totals', '/monthly-report']) {
-      expect(document.paths['/finance/operations' + suffix]?.get?.parameters).toContainEqual(
-        expect.objectContaining({ in: 'query', name: 'reconciliation', required: false })
-      )
-    }
-    const operation = document.paths['/finance/operations']?.get
-    expect(operation?.parameters).toContainEqual(
-      expect.objectContaining({
-        in: 'query',
-        name: 'includeTags',
-        required: false,
-        schema: expect.objectContaining({ enum: ['true'] }),
-      })
-    )
-  })
-
-  it('documents only the supported preview variants on the private attachment download', () => {
-    const operation =
-      document.paths['/finance/operations/{operationId}/attachments/{attachmentId}']?.get
-    expect(operation?.parameters).toContainEqual(
-      expect.objectContaining({
-        in: 'query',
-        name: 'variant',
-        required: false,
-        schema: expect.objectContaining({ enum: ['small', 'medium'] }),
-      })
-    )
-  })
-
-  it('documents a multipart/form-data request body with a binary file field for both upload operations', () => {
+  it('documents a multipart/form-data request body with a binary file field for every upload', () => {
     const avatar = document.paths['/auth/me/avatar']?.post?.responses?.['400']
     expect(avatar).toMatchObject({
       description: expect.stringContaining('AVATAR_DIMENSIONS_EXCEEDED'),
     })
     expect(avatar).toMatchObject({ description: expect.stringContaining('AVATAR_INVALID_IMAGE') })
-  })
-
-  it('documents a multipart/form-data request body with a binary file field for the upload operations', () => {
     const MULTIPART_UPLOADS = [
+      ...productUploads,
       'post /auth/me/avatar',
       'post /ai/conversations/{id}/artifacts',
-      'put /numismatics/uploads/{batchId}/{id}',
-      'put /finance/operations/{operationId}/attachments/{attachmentId}',
     ] as const
 
     interface RequestBodyLike {

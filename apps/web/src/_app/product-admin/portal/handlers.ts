@@ -12,7 +12,6 @@ import { z } from 'zod'
 import { ContextRequestError } from '@/shared/api/bff/context-errors'
 import { type ContextOperation, executeContextOperation } from '@/shared/api/bff/context-executor'
 import { contextRouteBody, contextRouteInput } from '@/shared/api/bff/context-route-input'
-import { captureContextSession } from '@/shared/api/bff/context-session'
 import { invitationRoute } from '@/shared/api/bff/invitation-route'
 import { productContextDeps } from '@/shared/api/bff/product-context-deps'
 
@@ -65,11 +64,10 @@ export const portalAdministrationHandlers = {
     }),
 }
 
-export async function loadPortalAdministration(id: string) {
+export async function loadPortalAdministration(id: string, expectedSession: string) {
   if (!isOrganizationContextId(id)) return null
   const source = await headers()
   const deps = productContextDeps(source, 'admin-auth')
-  const session = await captureContextSession(await deps.readSessionId(), deps, undefined, true)
   try {
     return await executeContextOperation(
       {
@@ -80,7 +78,7 @@ export async function loadPortalAdministration(id: string) {
         successStatus: 200,
         responseBytes: 256 * 1024,
       },
-      { headers: source, expectedSession: session.binding },
+      { headers: source, expectedSession },
       deps
     )
   } catch (error) {

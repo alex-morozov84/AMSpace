@@ -49,7 +49,7 @@ const legacyStableIds = {
   ]),
 }
 
-function retainedCaseId(item, legacy = false) {
+export function retainedCaseId(item, legacy = false) {
   const stableId =
     item.stableId ?? (legacy ? legacyStableIds[item.file]?.get(item.title) : undefined)
   return stableId ? `case-id:${stableId}` : item.caseId
@@ -92,7 +92,7 @@ export function configuredBrowserCases(root, identity, collection) {
   )
 }
 
-function fixturePrerequisite({ expectedStatus, skipReason }) {
+export function fixturePrerequisite({ expectedStatus, skipReason }) {
   return (
     expectedStatus === 'skipped' &&
     ['requires:console-summary', 'requires:closed-signup-oauth'].includes(skipReason)
@@ -116,35 +116,12 @@ function requireRetainedFixtureCases(base, head, lane) {
   )
 }
 
-function isFixtureCase(item, fixture) {
+export function isFixtureCase(item, fixture) {
   return (
     fixture &&
     item.expectedStatus === 'skipped' &&
     item.file === fixture.file &&
     item.skipReason === fixture.prerequisite
-  )
-}
-
-function hasAmspaceCreationDenial(lane, head) {
-  return (
-    lane === 'configured-standard' &&
-    head.some(
-      (item) =>
-        item.file === 'e2e/real-stack/organization-creation.spec.ts' &&
-        item.title === 'AMSpace denies organization self-service without creating a row' &&
-        item.expectedStatus === 'passed'
-    )
-  )
-}
-
-function isAmcoreSelfServiceCase({ file, title }) {
-  // AMCore c287c582 ran all four open-mode cases successfully:
-  // https://github.com/alex-morozov84/AMCore/actions/runs/46126936475/job/140924305241
-  return (
-    file === 'e2e/real-stack/organization-creation.spec.ts' &&
-    /^creation (en|ru): (occupied identifier is explained and cancel clears its error|lost commit reply, reload and exact repeat create one organization)$/.test(
-      title
-    )
   )
 }
 
@@ -208,7 +185,6 @@ export function requireConfiguredBaseCases(
       [],
       'New browser skip has no verified prerequisite'
     )
-    const amspaceCreationDenial = !upstream && hasAmspaceCreationDenial(lane, head)
     const missing = cases
       .filter(
         (item) =>
@@ -216,7 +192,6 @@ export function requireConfiguredBaseCases(
           !current.has(retainedCaseId(item, true)) &&
           !replaced.has(JSON.stringify([lane, retainedCaseId(item, true)]))
       )
-      .filter((item) => !amspaceCreationDenial || !isAmcoreSelfServiceCase(item))
       .map((item) => `${lane}: ${item.file} — ${item.title} (${retainedCaseId(item, true)})`)
     assert.ok(
       missing.length === 0,

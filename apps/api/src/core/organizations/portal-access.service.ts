@@ -12,6 +12,7 @@ import {
 import { ForbiddenException } from '../../common/exceptions/index.js'
 import type { Prisma } from '../../generated/prisma/client.js'
 import { PrismaService } from '../../prisma/index.js'
+import { principalBrowserBinding } from '../auth/mfa/mfa-principal-binding.js'
 
 import { INITIAL_ORGANIZATION_KEY } from './establishment-result.js'
 import { appsFromPortalPermissions, portalMembershipSelect } from './portal-permissions.js'
@@ -94,15 +95,6 @@ export async function readPortalOrganizationId(
   return result?.organizationId
 }
 
-export async function assertStaffSessionOwner(
-  db: Pick<Prisma.TransactionClient, 'organizationBootstrapResult' | 'orgMember'>,
-  userId: string
-): Promise<void> {
-  const organizationId = await readPortalOrganizationId(db)
-  if (!organizationId) throw new ForbiddenException('AMSpace owner access is required')
-  await assertPortalOwner(db, organizationId, userId)
-}
-
 export function isPortalAppRole(organizationId: string, id: string): boolean {
   return portalAppSchema.options.some((app) => portalRoleId(organizationId, app) === id)
 }
@@ -137,7 +129,7 @@ export async function assertPortalAdministrationActor(
   organizationId: string,
   actor: RequestPrincipal
 ): Promise<void> {
-  if (actor.type !== 'jwt' || actor.staffSession !== true)
+  if (actor.type !== 'jwt' || principalBrowserBinding(actor)?.audience !== 'staff')
     throw new ForbiddenException('AMSpace requires a personal staff session')
   await assertPortalOwner(db, organizationId, actor.sub)
 }

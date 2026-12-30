@@ -1,0 +1,10 @@
+{
+  "signup": {
+    "mode": "closed",
+    "reason": "An invitation is required."
+  },
+  "organizationCreation": {
+    "mode": "closed",
+    "reason": "AMSpace uses one organization created by trusted setup."
+  }
+}

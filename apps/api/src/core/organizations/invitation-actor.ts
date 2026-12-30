@@ -43,6 +43,19 @@ export function assertInvitationActor(actor: InvitationActor): void {
   if (!registered.has(actor)) throw new ForbiddenException('Verified invitation actor required')
 }
 
+// The frozen invitation snapshot carries no browser proof. Only the admitted object does.
+export function invitationBrowserPrincipal(actor: InvitationActor): RequestPrincipal {
+  assertInvitationActor(actor)
+  const { principal } = actor.admission
+  if (
+    principal.sub !== actor.principal.sub ||
+    principal.type !== actor.principal.type ||
+    principal.organizationId !== actor.principal.organizationId
+  )
+    throw new ForbiddenException()
+  return principal
+}
+
 export const CurrentInvitationActor = createParamDecorator(
   (_: unknown, execution: ExecutionContext): InvitationActor =>
     invitationActor(execution.switchToHttp().getRequest())

@@ -14,8 +14,13 @@ Read the current selected owner:
 - [Console configuration](../../../docs/operations-console/configuration.md)
   and [Console development](../../../docs/operations-console/development.md).
 - [Product placement and sessions](../../../docs/product-admin/placement-and-sessions.md)
+- [Check staff admission](../../../docs/product-admin/placement-and-sessions.md#set-product-access) before a move. A restricted product needs a separate staff host.
   and [product integration](../../../docs/product-admin/integration.md).
 - [Passkey domains](../../../docs/auth/passkeys.md#turn-on-passkeys) when a host change affects passkey sign-in.
+
+For [owner previews](../../../docs/operations/local-stands.md#handoff-a-preview-with-a-phone-qr),
+check all enabled panels on the same stand. Open the requested screen's QR.
+Use the printed host or path and the correct browser session.
 
 Use these local contracts before changing host, path, alias or enabled mode.
 Adding a tab or page at unchanged placement is not a placement migration.
@@ -27,6 +32,7 @@ Adding a tab or page at unchanged placement is not a placement migration.
    cannot rename physical routes or change compiled placement.
 2. Follow the selected owner's existing validation and generator order. Preserve
    route-group ownership and children; do not leave an unreviewed redirecting copy.
+   During a [release update](../../../docs/operations/updating-a-fork.md#check-for-losses-during-an-update), compare incoming children before regenerating maps.
 3. Preserve the selected session realm, cookie/Origin/backend context and fail-closed
    admission. A moved URL must not turn a product session into staff or Console
    authority. Operational access still needs its current role and MFA proofs.

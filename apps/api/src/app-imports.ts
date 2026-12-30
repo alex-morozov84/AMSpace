@@ -24,10 +24,8 @@ import {
 import { AdminModule } from './core/admin/admin.module.js'
 import { AiWebModule } from './core/ai/ai-web.module.js'
 import { AuthModule } from './core/auth/auth.module.js'
-import { FinanceModule } from './core/finance/finance.module.js'
 import { NotificationsModule } from './core/notifications/notifications.module.js'
 import { NotificationsWebModule } from './core/notifications/notifications-web.module.js'
-import { NumismaticsModule } from './core/numismatics/numismatics.module.js'
 import { OrganizationsModule } from './core/organizations/organizations.module.js'
 import { envConfigOptions } from './env/env.config.js'
 import { EnvModule } from './env/env.module.js'
@@ -51,6 +49,7 @@ import { StorageModule, StoragePublicModule } from './infrastructure/storage/ind
 import { ThrottlingModule } from './infrastructure/throttling/index.js'
 import { WebhooksModule } from './infrastructure/webhooks/index.js'
 import { PrismaModule } from './prisma/index.js'
+import { productWebImports, productWorkerImports } from './product/modules.js'
 import { ShutdownService } from './shutdown.service.js'
 
 type Imports = NonNullable<ModuleMetadata['imports']>
@@ -143,7 +142,7 @@ export function coreImports(
     PrismaModule,
     SettingsModule,
 
-    // Health check (served by every role; the worker's only HTTP surface)
+    // Every role serves health probes and exposes metrics according to its settings.
     HealthModule,
 
     // Queue infrastructure — producers (registerQueue) + the BullMQ connection.
@@ -185,8 +184,7 @@ export const webImports: Imports = [
   AuthModule,
   // Core: Organizations, Roles & Permissions
   OrganizationsModule,
-  FinanceModule,
-  NumismaticsModule,
+  ...productWebImports,
   // Core: Admin (SUPER_ADMIN only)
   AdminModule,
   // Notifications HTTP feed (producer/registry come from NotificationsModule).
@@ -202,12 +200,7 @@ export const webImports: Imports = [
  */
 export function workerImports(): Imports {
   return [
-    import('./core/numismatics/photos-worker.module.js').then(({ PhotosWorkerModule }) => ({
-      module: PhotosWorkerModule,
-    })),
-    import('./core/finance/finance-attachments-worker.module.js').then(
-      ({ FinanceAttachmentsWorkerModule }) => ({ module: FinanceAttachmentsWorkerModule })
-    ),
+    ...productWorkerImports(),
     import('./core/auth/mfa/mfa-maintenance.module.js').then(({ MfaMaintenanceModule }) => ({
       module: MfaMaintenanceModule,
     })),

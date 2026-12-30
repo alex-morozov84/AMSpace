@@ -1,12 +1,11 @@
-import { amspaceProfiles } from './amspace-profiles.mjs'
 import { isOrganizationMailFixture, usesResendMailFixture } from './organization-setup-fixture.mjs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 
 import { fixtureSql } from './local-sql.mjs'
-import { docker, inspect } from './docker.mjs'
-import { cleanEnvironment, run } from './process.mjs'
-import { dataAdmission, owned } from './ownership.mjs'
+import { inspect } from './docker.mjs'
+import { setupInput, setupAccess } from './setup-access.mjs'
+import { owned } from './ownership.mjs'
 
 export function setupFailureResult(output, exit) {
   const statuses = [
@@ -45,26 +44,21 @@ export async function accountArguments(m, input, query = fixtureSql) {
 
 /** Execute only admitted fixture commands against a pinned, owned runtime image. */
 export async function executeSetupCommand(m, input) {
-  let previewDiagnostics = false
-  previewDiagnostics =
+  const previewDiagnostics =
     m.purpose === 'preview' &&
     m.fixtureProfile === 'organization-establishment' &&
     input.command === 'diagnostics' &&
     Object.keys(input).length === 1
-  const portalPreview = m.purpose === 'preview' && amspaceProfiles.includes(m.fixtureProfile)
-  if (
-    !previewDiagnostics &&
-    !portalPreview &&
-    (m.purpose !== 'e2e' || !isOrganizationMailFixture(m))
-  )
+  if (m.productStand) {
+    if (m.mocked || !input.command || input.command === 'diagnostics' || 'to' in input)
+      throw new Error('Invalid product setup command')
+  } else if (!previewDiagnostics && (m.purpose !== 'e2e' || !isOrganizationMailFixture(m)))
     throw new Error('Wrong setup fixture')
   if (usesResendMailFixture(m) && input.command !== 'prepare-account')
     throw new Error('Provisioning fixture allows only prerequisite account preparation')
-  await dataAdmission(m)
-  const schemas = () =>
-    createRequire(join(portalPreview ? m.worktree : m.snapshot, 'apps/api/package.json'))(
-      '@amcore/shared'
-    )
+  const { execute, args: custom } = await setupAccess(m, input)
+  const source = m.purpose === 'preview' ? m.worktree : m.snapshot
+  const schemas = () => createRequire(join(source, 'apps/api/package.json'))('@amcore/shared')
   let args
   const access = m.fixtureProfile === 'organization-access'
   if (
@@ -100,16 +94,8 @@ export async function executeSetupCommand(m, input) {
       '--admin-user-id',
       data.adminUserId,
     ]
-  } else if (input.command === 'portal-roles' && amspaceProfiles.includes(m.fixtureProfile)) {
-    const { organizationId, userId } = input.input ?? {}
-    if (
-      ![organizationId, userId].every(
-        (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id)
-      )
-    )
-      throw new Error('Invalid portal fixture identities')
-    args = ['portal-roles', '--organization-id', organizationId, '--user-id', userId]
-  } else throw new Error('Unsupported setup fixture command')
+  } else if (custom) args = custom
+  else throw new Error('Unsupported setup fixture command')
   const candidates = []
   for (const id of m.resources.container) {
     const container = await inspect(m, 'container', id)
@@ -128,9 +114,7 @@ export async function executeSetupCommand(m, input) {
       const invalid=run(['prepare-account','--password','<fake-probe-password>'],process.env);
       const unavailable=run(['status'],{...process.env,DATABASE_URL:'postgresql://fixture:fixture@127.0.0.1:1/unavailable'});
       process.stdout.write(JSON.stringify({invalid,unavailable}));`
-    return JSON.parse(
-      await docker(m, ['exec', '-i', candidates[0], 'node', '-e', program], { capture: true })
-    )
+    return JSON.parse(await execute(candidates[0], program))
   }
   // Capture only the existing bounded CLI JSON contract, including nonzero exits.
   // Never forward arbitrary subprocess stderr or a failed command's full output.
@@ -139,9 +123,7 @@ export async function executeSetupCommand(m, input) {
       {encoding:'utf8',timeout:20000,maxBuffer:16384});
     if(r.error||r.signal)throw new Error('fixture command unavailable');
     process.stdout.write(JSON.stringify({exit:r.status,output:JSON.parse(r.stdout)}));`
-  const output = await docker(m, ['exec', '-i', candidates[0], 'node', '-e', program, ...args], {
-    capture: true,
-  })
+  const output = await execute(candidates[0], program, { argv: args })
   if (Buffer.byteLength(output) > 16384) throw new Error('Invalid command output')
   const result = JSON.parse(output)
   if (result.exit !== 0) {
@@ -160,21 +142,8 @@ export async function executeSetupCommand(m, input) {
 
 if (process.argv[1] === import.meta.filename) {
   try {
-    const m = JSON.parse(
-      await run(process.execPath, [`${import.meta.dirname}/active.mjs`], {
-        capture: true,
-        env: cleanEnvironment({
-          AMCORE_STAND_MANIFEST: process.env.AMCORE_STAND_MANIFEST,
-          AMCORE_STAND_TOKEN: process.env.AMCORE_STAND_TOKEN,
-        }),
-      })
-    )
-    let input = ''
-    for await (const chunk of process.stdin) {
-      input += chunk
-      if (input.length > 4096) throw new Error('oversize')
-    }
-    process.stdout.write(JSON.stringify(await executeSetupCommand(m, JSON.parse(input))))
+    const [m, input] = await setupInput(4096)
+    process.stdout.write(JSON.stringify(await executeSetupCommand(m, input)))
   } catch (error) {
     process.stderr.write(
       JSON.stringify(error.fixtureFailure ?? setupFailureResult(null, null)) + '\n'

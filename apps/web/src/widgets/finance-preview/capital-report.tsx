@@ -8,6 +8,7 @@ import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
 import { Disclosure } from '@/shared/ui/disclosure'
 import { Skeleton } from '@/shared/ui/skeleton'
+import { useInstantText } from '@/shared/ui/timestamp'
 
 import { exactMoney } from './exact-money'
 import { journalCard } from './operations-layout'
@@ -63,7 +64,7 @@ export function CapitalReport({
   retry: () => void
 }) {
   const t = useTranslations('financePreview.capitalReport')
-  const locale = useLocale()
+  const format = useInstantText()
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     const interval = setInterval(() => setNow(Date.now()), 60000)
@@ -78,10 +79,10 @@ export function CapitalReport({
         <h2 className="text-lg font-semibold">{t('title')}</h2>
         {latest && (
           <time dateTime={latest.capturedAt} className="text-sm text-muted-foreground">
-            {new Intl.DateTimeFormat(locale, {
+            {format(latest.capturedAt, {
               dateStyle: 'medium',
               timeZone: 'Europe/Moscow',
-            }).format(new Date(latest.capturedAt))}
+            })}
           </time>
         )}
       </div>

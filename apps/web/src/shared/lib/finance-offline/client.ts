@@ -3,8 +3,13 @@ import 'client-only'
 type Command =
   'trust' | 'switchOwner' | 'list' | 'enqueue' | 'replace' | 'remove' | 'pending' | 'logout'
 
-export async function financeOfflineRequest<T>(command: Command, args: object): Promise<T> {
+export async function financeOfflineRequest<T>(
+  command: Command,
+  args: object,
+  current?: () => boolean
+): Promise<T> {
   const registration = await navigator.serviceWorker.getRegistration()
+  if (current && !current()) throw new Error('finance-logout-session-changed')
   const target = registration?.active
   if (!target) throw new Error('finance-worker-unavailable')
   const channel = new MessageChannel()

@@ -5,10 +5,12 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { combineMessages } from '@/i18n/catalogue'
 import { apiClient } from '@/shared/api'
 import { currentUserKey } from '@/shared/api/query-session'
 
-import ru from '../../../messages/ru.json'
+import product from '../../../messages/product/ru.json'
+import core from '../../../messages/ru.json'
 
 import { AccountEditor } from './account-editor'
 import { accountLabels, scopeItems } from './account-labels'
@@ -20,6 +22,7 @@ import type { Operation } from './model'
 import { filterCategories } from './server-filters'
 import { TripsPanel } from './trips'
 
+const ru = combineMessages(core, product)
 const t = ru.financePreview
 
 function renderRussian(ui: ReactNode, client = new QueryClient()) {

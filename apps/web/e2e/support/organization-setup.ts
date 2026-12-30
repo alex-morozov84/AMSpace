@@ -12,12 +12,16 @@ import {
 import { expect, type Page } from '@playwright/test'
 
 import { activeTarget, guardedSql } from './managed-target.mjs'
+import { acceptsProductSetup, type ProductSetupCommand } from './product-setup'
 
 export const SETUP_PASSWORD = 'SetupPassword123'
 export function setupCommand(
-  command: 'status' | 'prepare-account' | 'bootstrap' | 'diagnostics' | 'portal-roles',
-  input?:
-    OrganizationPrepareAccount | OrganizationBootstrap | { organizationId: string; userId: string }
+  ...[command, input]:
+    | [
+        command: 'status' | 'prepare-account' | 'bootstrap' | 'diagnostics',
+        input?: OrganizationPrepareAccount | OrganizationBootstrap,
+      ]
+    | ProductSetupCommand
 ) {
   return invoke('setup-command', { command, ...(input ? { input } : {}) })
 }
@@ -32,13 +36,13 @@ function invoke(script: string, input: unknown) {
   if (
     ![
       'organization-setup',
-      'amspace-t001',
       'organization-access',
       'organization-provisioning',
       'product-admin-closed-signup',
       'support-mail-path',
       'support-mail-host',
-    ].includes(m.fixtureProfile ?? '')
+    ].includes(m.fixtureProfile ?? '') &&
+    !acceptsProductSetup(m, script, input)
   )
     throw new Error('Use the organization-setup fixture')
   try {
@@ -49,7 +53,6 @@ function invoke(script: string, input: unknown) {
         input: JSON.stringify(input),
         encoding: 'utf8',
         maxBuffer: 262144,
-        // Allow the bounded setup process its full window after Docker ownership checks.
         timeout: script === 'setup-command' ? 45_000 : 20_000,
         stdio: ['pipe', 'pipe', 'pipe'],
         env: {
@@ -64,11 +67,13 @@ function invoke(script: string, input: unknown) {
     )
     return JSON.parse(output)
   } catch (error) {
-    const diagnostic: { exit: number | null; status?: string } = { exit: null }
-    if (error && typeof error === 'object' && 'code' in error && error.code === 'ETIMEDOUT')
-      diagnostic.status = 'fixture_timeout'
+    let diagnostic: { exit: number | null; status?: string } = { exit: null }
     if (error && typeof error === 'object' && 'status' in error && typeof error.status === 'number')
       diagnostic.exit = error.status
+    if (error && typeof error === 'object') {
+      if ('code' in error && error.code === 'ETIMEDOUT') diagnostic.status = 'fixture_timeout'
+      else if ('signal' in error && error.signal) diagnostic.status = 'fixture_interrupted'
+    }
     if (error && typeof error === 'object' && 'stderr' in error) {
       try {
         const result = JSON.parse(String(error.stderr).slice(0, 1024))
@@ -85,7 +90,7 @@ function invoke(script: string, input: unknown) {
           'fixture_unavailable',
         ]
         if (statuses.includes(result.status))
-          Object.assign(diagnostic, { exit: result.exit, status: result.status })
+          diagnostic = { exit: result.exit, status: result.status }
       } catch {
         /* Unstructured private output remains discarded. */
       }
