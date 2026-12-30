@@ -693,8 +693,8 @@ importers:
         specifier: ^3.7.3
         version: 3.7.3
       yet-another-react-lightbox:
-        specifier: 3.33.2
-        version: 3.33.2(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 3.33.3
+        version: 3.33.3(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -10463,8 +10463,8 @@ packages:
     resolution: {integrity: sha512-jIH9yLR9wqr0wOS0TpBvo/g/2UgZH5qePVbjgRliiF0BYvOZyaBknKsF+x9Iht0O6sqgnB93rCICdOZFecJuDw==}
     engines: {node: '>=12'}
 
-  yet-another-react-lightbox@3.33.2:
-    resolution: {integrity: sha512-cbNhjcWfadaQXfrJh5iP9YMJFGC03Q7YIhG9OTH2hm0ZPW02fhroc5H4yHwA1Dm/pnhx7zgx+ra6dpwdRiPQYA==}
+  yet-another-react-lightbox@3.33.3:
+    resolution: {integrity: sha512-dqgOKXJXiLj0aJw09erW26WlVv990hXKSyP4vHCK4IuPJ1sjyCIZ15zW3obRl/zQ7QqVBfBBMePe1XovI5yHFg==}
     engines: {node: '>=14'}
     peerDependencies:
       '@types/react': ^16 || ^17 || ^18 || ^19
@@ -20529,7 +20529,7 @@ snapshots:
     dependencies:
       pend: 1.2.0
 
-  yet-another-react-lightbox@3.33.2(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  yet-another-react-lightbox@3.33.3(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
