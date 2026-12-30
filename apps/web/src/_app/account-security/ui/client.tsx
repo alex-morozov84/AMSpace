@@ -2,6 +2,7 @@
 
 import { type ReactNode, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
+import { useTranslations } from 'next-intl'
 import {
   frontendAuthPath,
   type MfaBrowserResult,
@@ -11,9 +12,12 @@ import {
 import { useQueryClient } from '@tanstack/react-query'
 
 import { AccountMfaController, AccountMfaJourney } from '@/features/account-mfa'
-import { type RequestFinanceLogout, useFinanceLogoutGuard } from '@/features/finance-logout'
+import { captureLogoutSession, useRequestedLogout } from '@/features/auth-logout'
 import { apiClient } from '@/shared/api/http-client'
 import { useRouteProgressRouter } from '@/shared/lib/route-progress/use-route-progress-router'
+import { Button } from '@/shared/ui/button'
+
+import { usePersonalLogout } from './personal-logout'
 
 export interface AccountSecurityPlacement {
   apiBase: '/auth/mfa' | '/product-admin/auth/mfa'
@@ -28,26 +32,29 @@ interface AccountSecurityProps {
   settingsPage?: { content: ReactNode; contextSession: string }
 }
 
+type InstanceProps = AccountSecurityProps & { requestedFlow: string }
+
 export function AccountSecurityClient({
-  placement,
-  settingsPage,
-  guardPersonalLogout,
-}: AccountSecurityProps & { guardPersonalLogout?: boolean }) {
+  personal,
+  ...props
+}: AccountSecurityProps & { personal?: boolean }) {
   const requestedFlow = useSearchParams().get('flow') ?? ''
-  const props = { placement, settingsPage, requestedFlow }
-  const key = `${placement.apiBase}:${requestedFlow}`
-  return guardPersonalLogout ? (
-    <PersonalAccountSecurity key={key} {...props} />
-  ) : (
-    <AccountSecurityInstance key={key} {...props} />
+  const Instance = personal ? PersonalSecurity : AccountSecurityInstance
+  return (
+    <Instance
+      key={`${props.placement.apiBase}:${requestedFlow}`}
+      {...props}
+      requestedFlow={requestedFlow}
+    />
   )
 }
 
-function PersonalAccountSecurity(props: AccountSecurityProps & { requestedFlow: string }) {
-  const { request, feedback } = useFinanceLogoutGuard()
+function PersonalSecurity(props: InstanceProps) {
+  const { request, blocked, feedback } = usePersonalLogout()
+  const requestLogout = useRequestedLogout(request)
   return (
     <>
-      <AccountSecurityInstance {...props} requestLogout={request} />
+      <AccountSecurityInstance {...props} requestLogout={requestLogout} blocked={blocked} />
       {feedback}
     </>
   )
@@ -58,7 +65,10 @@ function AccountSecurityInstance({
   settingsPage,
   requestedFlow,
   requestLogout,
-}: AccountSecurityProps & { requestedFlow: string; requestLogout?: RequestFinanceLogout }) {
+  blocked,
+}: InstanceProps & { requestLogout?: ReturnType<typeof useRequestedLogout>; blocked?: boolean }) {
+  const t = useTranslations('accountMfa')
+  const [replaced, setReplaced] = useState(false)
   const router = useRouteProgressRouter()
   const queryClient = useQueryClient()
   const [controller] = useState(
@@ -90,39 +100,57 @@ function AccountSecurityInstance({
       }),
     [controller, queryClient]
   )
+  if (replaced)
+    return <Button onClick={() => window.location.reload()}>{t('reloadSettings')}</Button>
+  const intent = () => controller.getSessionIntent() ?? settingsPage?.contextSession
+  const voluntary = () => {
+    const { phase } = controller.getSnapshot()
+    return phase !== 'changed' && phase !== 'submitting' && !controller.getFlowBinding()
+  }
   return (
     <AccountMfaJourney
+      requestExit={
+        requestLogout &&
+        ((exit) => {
+          if (controller.getSnapshot().phase === 'submitting') return
+          const expected = intent()
+          if (!expected || !voluntary()) return exit()
+          if (blocked) return
+          return requestLogout(exit, expected, () => voluntary() && intent() === expected)
+        })
+      }
       controller={controller}
       settingsContent={settingsPage?.content}
       passwordRecoveryHref={placement.passwordRecoveryHref}
-      deferSettingsConceal={!!requestLogout}
       onExit={async () => {
         const flowBinding = controller.getFlowBinding()
-        const contextSession = controller.getSessionIntent() ?? settingsPage?.contextSession
-        async function exit() {
-          try {
-            if (flowBinding)
-              await apiClient.post(placement.apiBase, {
-                action: 'cancel',
-                operationId: crypto.randomUUID(),
-                flowBinding,
-              })
-            else if (contextSession)
-              await apiClient.post(placement.logoutPath, undefined, {
-                headers: { 'x-amcore-context-session': contextSession },
-              })
-            const restart = placement.loginHref.replace(/\/login$/, '/sign-in-again')
-            router.replace(`${restart}?entryId=${crypto.randomUUID()}`)
-          } finally {
-            queryClient.clear()
-          }
+        const expected = flowBinding ? undefined : intent()
+        const current = expected && captureLogoutSession(queryClient, expected)
+        const concealed = controller.getSnapshot()
+        const recover = () => {
+          if (controller.getSnapshot() === concealed) setReplaced(true)
         }
-        if (requestLogout && contextSession && !flowBinding) {
-          await requestLogout(async () => {
-            controller.conceal()
-            await exit()
-          }, contextSession)
-        } else await exit()
+        if (current && !current()) return recover()
+        try {
+          if (flowBinding)
+            await apiClient.post(placement.apiBase, {
+              action: 'cancel',
+              operationId: crypto.randomUUID(),
+              flowBinding,
+            })
+          else if (expected)
+            await apiClient.post(placement.logoutPath, undefined, {
+              headers: { 'x-amcore-context-session': expected },
+            })
+        } catch (error) {
+          if (current && !current()) return recover()
+          queryClient.clear()
+          throw error
+        }
+        if (current && !current()) return recover()
+        const restart = placement.loginHref.replace(/\/login$/, '/sign-in-again')
+        router.replace(`${restart}?entryId=${crypto.randomUUID()}`)
+        queryClient.clear()
       }}
       onComplete={() => {
         const view = controller.getSnapshot().view

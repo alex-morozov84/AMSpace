@@ -19,6 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Timestamp } from '@/shared/ui/timestamp'
 
 import { exactMoney } from './exact-money'
+import { calendarFormat } from './finance-calendar'
 import { moscowInstant, moscowMinute } from './journal-api'
 import { JournalFiles } from './journal-files'
 import { journalSurface } from './loading'
@@ -216,7 +217,7 @@ function TripRows({
     <>
       <TableRow className="cursor-pointer bg-selection/5 hover:bg-selection/10" onClick={toggle}>
         <TableCell className="hidden md:table-cell">
-          {new Intl.DateTimeFormat(locale, {
+          {calendarFormat(locale, {
             month: 'short',
             year: 'numeric',
             timeZone: 'UTC',

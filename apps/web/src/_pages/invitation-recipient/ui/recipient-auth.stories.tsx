@@ -3,7 +3,7 @@ import { expect, fn, userEvent, within } from 'storybook/test'
 
 import messages from '../../../../messages/en.json'
 
-import { RecipientAuth } from './recipient-auth'
+import { RecipientAuth } from './recipient-auth-loader'
 
 const meta = {
   title: 'pages/invitation-recipient/Authentication',
@@ -40,7 +40,7 @@ type Story = StoryObj<typeof meta>
 export const SignIn: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByLabelText(messages.auth.email)).toHaveValue(args.email)
+    await expect(await canvas.findByLabelText(messages.auth.email)).toHaveValue(args.email)
     await expect(args.login.submit).not.toHaveBeenCalled()
     await expect(args.register.submit).not.toHaveBeenCalled()
   },
@@ -48,7 +48,7 @@ export const SignIn: Story = {
 export const FixedEmailRegistration: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole('tab', { name: messages.auth.register }))
+    await userEvent.click(await canvas.findByRole('tab', { name: messages.auth.register }))
     const registration = within(canvas.getByRole('tabpanel', { name: messages.auth.register }))
     await expect(registration.getByLabelText(messages.auth.email)).toHaveValue(args.email)
     await expect(registration.getByLabelText(messages.auth.email)).toHaveAttribute('readonly')
@@ -61,7 +61,9 @@ export const FixedEmailRegistration: Story = {
 export const ExplicitOAuth: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole('button', { name: messages.auth.continueWithGoogle }))
+    await userEvent.click(
+      await canvas.findByRole('button', { name: messages.auth.continueWithGoogle })
+    )
     await expect(args.oauth.onChoose).toHaveBeenCalledWith('google')
   },
 }
@@ -69,7 +71,7 @@ export const Busy: Story = {
   args: { busy: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('tab', { name: messages.auth.register })).toHaveAttribute(
+    await expect(await canvas.findByRole('tab', { name: messages.auth.register })).toHaveAttribute(
       'aria-disabled',
       'true'
     )

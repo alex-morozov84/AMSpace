@@ -79,7 +79,7 @@ export async function prepareFinanceParticipants({
       ])
       if (response?.status() !== (allowed ? 200 : 404))
         throw new Error('Unexpected finance route access')
-      if (allowed && !report)
+      if (allowed)
         await guest.getByRole('heading', { name: copy.financePreview.title, exact: true }).waitFor()
       m.financeParticipants = [...new Set([...(m.financeParticipants ?? []), email])]
       if (samples) m.financeSamplesAt ??= new Date().toISOString()
@@ -101,6 +101,13 @@ export async function prepareFinanceParticipants({
         }
         const { checkFinanceReportData } = await import('./amspace-finance-report-check.mjs')
         await checkFinanceReportData(api, reportDataset)
+        await guest.reload()
+        const labels = copy.financePreview
+        await guest.getByRole('tab', { name: labels.reports, exact: true }).click()
+        await guest.getByRole('button', { name: labels.incomeReport.cashFlow, exact: true }).click()
+        await guest
+          .getByRole('heading', { name: labels.incomeReport.detailFilters, exact: true })
+          .waitFor()
         console.log('Finance report sample ' + reportDataset + ': API and private receipt verified')
       }
     } finally {

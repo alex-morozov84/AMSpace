@@ -14,6 +14,7 @@ import { toast } from '@/shared/ui/toast'
 
 import { exactMoney } from './exact-money'
 import { type Filters, periodText } from './filters'
+import { calendarFormat } from './finance-calendar'
 import { JournalTable, Metrics } from './journal'
 import { totals, tripLabel } from './model'
 import { barGroup, monthKeys, monthSlot, ReportLegend, useReportSeries } from './report-chart'
@@ -63,12 +64,12 @@ export function MonthlyReport({
     if (activeRange.right > range.right) viewport.scrollLeft += activeRange.right - range.right
     else if (activeRange.left < range.left) viewport.scrollLeft -= range.left - activeRange.left
   }, [current, keys.length])
-  const labels = new Intl.DateTimeFormat(locale, {
+  const labels = calendarFormat(locale, {
     month: 'short',
     year: keys[0]?.slice(0, 4) !== keys.at(-1)?.slice(0, 4) ? '2-digit' : undefined,
     timeZone: 'UTC',
   })
-  const monthHeading = new Intl.DateTimeFormat(locale, {
+  const monthHeading = calendarFormat(locale, {
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',
@@ -80,7 +81,7 @@ export function MonthlyReport({
     last.setUTCMonth(last.getUTCMonth() + 1, 0)
     const { from, to } = filters.interval
     if (chartOnly && from && to && (first < from || last.toISOString().slice(0, 10) > to)) {
-      return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).formatRange(
+      return calendarFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).formatRange(
         new Date((first < from ? from : first) + 'T00:00Z'),
         last.toISOString().slice(0, 10) > to ? new Date(to + 'T00:00Z') : last
       )

@@ -1,6 +1,7 @@
 import type { FinanceAccountType, FinanceTag } from '@amcore/shared'
 import type { FinanceAttachmentInfo } from '@amcore/shared'
 
+import { calendarFormat } from './finance-calendar'
 import fixture from './fixture.json'
 
 export type Kind = 'expense' | 'income'
@@ -62,10 +63,7 @@ export const initialPoints: Point[] = fixture.points
 export const sampleExpense = initialOperations[0]!
 export const sampleCafe = initialOperations[1]!
 
-export function currentMoment() {
-  const value = new Date()
-  return value.toLocaleDateString('sv-SE') + 'T' + value.toTimeString().slice(0, 5)
-}
+export { currentMoment } from './finance-calendar'
 export function totals(rows: Operation[]) {
   return rows.reduce(
     (result, row) => {
@@ -89,11 +87,11 @@ export const money = (amount: number, locale: string) =>
     minimumFractionDigits: 0,
   }).format(amount / 100)
 export const dateLabel = (date: string, locale: string) =>
-  new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(
+  calendarFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(
     new Date(date + 'T00:00Z')
   )
 export const numericDate = (date: string, locale: string) =>
-  new Intl.DateTimeFormat(locale, {
+  calendarFormat(locale, {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',

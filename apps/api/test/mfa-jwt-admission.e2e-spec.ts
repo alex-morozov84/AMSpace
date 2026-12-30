@@ -56,7 +56,7 @@ describe('JWT authority after credential selection and actual trusted browser no
       [BROWSER_AUTH_HEADERS.generation]: '1',
     }
     const principal: RequestPrincipal = { type: 'jwt', ...f.claims }
-    const guard = new MfaJwtAdmissionService(authorityReader(db), db)
+    const guard = new MfaJwtAdmissionService(authorityReader(db))
     await expect(guard.assert({}, principal)).rejects.toMatchObject({
       errorCode: AuthErrorCode.AUTH_CONTEXT_CHANGED,
     })
@@ -139,10 +139,12 @@ describe('JWT authority after credential selection and actual trusted browser no
     })
 
     const principal: RequestPrincipal = { type: 'jwt', ...f.claims }
-    const guard = new MfaJwtAdmissionService(authorityReader(db), db)
+    const guard = new MfaJwtAdmissionService(authorityReader(db))
     await expect(guard.assert(request, principal)).resolves.toMatchObject({ principal })
     await db.memberRole.delete({ where: { id: grant.id } })
-    await expect(guard.assert(request, principal)).rejects.toMatchObject({ errorCode: 'FORBIDDEN' })
+    await expect(guard.assert(request, principal)).rejects.toMatchObject({
+      errorCode: AuthErrorCode.AUTH_CONTEXT_CHANGED,
+    })
   })
 
   it('preserves only never-protected legacy prepared login and rejects neutral bootstrap on data admission', async () => {
@@ -155,7 +157,7 @@ describe('JWT authority after credential selection and actual trusted browser no
       email: f.user.email,
       systemRole: SystemRole.User,
     }
-    const guard = new MfaJwtAdmissionService(authorityReader(db), db)
+    const guard = new MfaJwtAdmissionService(authorityReader(db))
     await expect(guard.assert({}, principal)).resolves.toMatchObject({
       principal,
       currentRole: principal.systemRole,
@@ -183,7 +185,7 @@ describe('JWT authority after credential selection and actual trusted browser no
       email: f.user.email,
       systemRole: SystemRole.User,
     }
-    const guard = new MfaJwtAdmissionService(authorityReader(db), db)
+    const guard = new MfaJwtAdmissionService(authorityReader(db))
     await db.authSessionFamily.update({
       where: { id: f.family.id },
       data: { revokedAt: await mfaDatabaseClock(db) },

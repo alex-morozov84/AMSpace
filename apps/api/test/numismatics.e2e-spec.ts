@@ -1,27 +1,38 @@
 import { randomUUID } from 'node:crypto'
 
+import { jest } from '@jest/globals'
 import { JwtService } from '@nestjs/jwt'
 import request from 'supertest'
 
+import { SystemRole } from '@amcore/shared'
+
+import { ArchiveService } from '../src/core/numismatics/archive.service'
 import { OrganizationSetupOperations } from '../src/core/organizations/organization-setup-operations'
 import { portalRoleId } from '../src/core/organizations/portal-access.service'
 import { setupPortalRoles } from '../src/core/organizations/portal-setup'
+import { bindStaffForTest } from '../src/core/organizations/staff-principal.test-support'
 
 import { signInFixtureAccount } from './account-fixture'
 import { checkDelay } from './coin-delay.fixture'
 import { checkPages } from './coin-gallery.fixture'
 import { restoreCoins } from './coin-restore.fixture'
+import { checkStaffArchive, transportKey } from './coin-staff.fixture'
 import { checkCleanup } from './coin-worker.fixture'
 import { type E2ETestContext, seedSystemRoles, setupE2ETest, teardownE2ETest } from './helpers'
 
 describe('Private coin archive', () => {
   let ctx: E2ETestContext
   beforeAll(async () => {
+    jest.replaceProperty(process, 'env', { ...process.env, WEB_FRONTEND_CONTEXT_KEY: transportKey })
     ctx = await setupE2ETest()
     await seedSystemRoles(ctx.prisma)
   }, 120000)
   afterAll(async () => {
-    await teardownE2ETest(ctx)
+    try {
+      if (ctx) await teardownE2ETest(ctx)
+    } finally {
+      jest.restoreAllMocks()
+    }
   }, 120000)
   it('preserves originals and history across retries, conflicting moves and access changes', async () => {
     const db = ctx.prisma
@@ -75,6 +86,22 @@ describe('Private coin archive', () => {
     await upload(photo, Buffer.from('bad')).expect(400)
     expect(await db.coinBatch.count()).toBe(0)
     await upload(photo).expect(200)
+    await checkStaffArchive(ctx, photo, 'coins@example.test', 'StrongP@ss123')
+    const staff = bindStaffForTest({
+      type: 'jwt',
+      sub: owner.id,
+      systemRole: SystemRole.User,
+      browserBound: true,
+    })
+    const archive = ctx.app.get(ArchiveService)
+    await expect(async () => archive.read(staff)).rejects.toMatchObject({ status: 403 })
+    await expect(archive.download(staff, photo, 'small')).rejects.toMatchObject({ status: 403 })
+    const copiedStaff = { ...staff }
+    await expect(async () => archive.read(copiedStaff)).rejects.toMatchObject({ status: 403 })
+    await expect(archive.download(copiedStaff, photo, 'small')).rejects.toMatchObject({
+      status: 403,
+    })
+    await read(owner).expect(200)
     await read(guest, '/photos/' + photo + '/small').expect(403)
     await read(owner, '/photos/' + photo + '/small')
       .expect('Content-Type', /image\/webp/)

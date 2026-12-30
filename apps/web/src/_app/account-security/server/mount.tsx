@@ -18,6 +18,8 @@ import { sessionAdmission } from '@/shared/ui/session-admission.server'
 
 import { AccountSecurityClient } from '../ui/load-client'
 
+import { PersonalLogoutMessages } from './personal-logout-messages'
+
 import 'server-only'
 
 export async function AccountSecurityMount({
@@ -52,54 +54,48 @@ export async function AccountSecurityMount({
         }
     }
   }
-  const guardPersonalLogout = frontend === 'site' && !pending
-  const settings = (
-    <AccountSecurityClient
-      key={`${context.audience}:${frontend}`}
-      guardPersonalLogout={guardPersonalLogout}
-      settingsPage={
-        passkeyOwner
-          ? {
-              contextSession: passkeyOwner.contextSession,
-              content: (
-                <ClientMessages namespaces={['passkeys']}>
-                  <PasskeySettings
-                    key={passkeyOwner.contextSession}
-                    base={frontend === 'site' ? '/auth' : '/product-admin/auth'}
-                    owner={passkeyOwner}
-                    loginHref={context.loginPath}
-                    openSetup={openPasskeySetup}
-                    verifyHref={
-                      frontend === 'site'
-                        ? '/resend-verification'
-                        : productAdminPath('/resend-verification')
-                    }
-                    recoveryHref={`${frontend === 'site' ? '/forgot-password' : productAdminPath('/forgot-password')}?recovery=access`}
-                  />
-                </ClientMessages>
-              ),
-            }
-          : undefined
-      }
-      placement={{
-        apiBase: frontend === 'site' ? '/auth/mfa' : '/product-admin/auth/mfa',
-        logoutPath: frontend === 'site' ? '/auth/logout' : '/product-admin/auth/logout',
-        passwordRecoveryHref:
-          frontend === 'site' ? '/forgot-password' : productAdminPath('/forgot-password'),
-        loginHref: context.loginPath,
-        completeHref: frontend === 'site' ? '/' : productAdminPath('/organizations'),
-      }}
-    />
-  )
-  return (
+  const personal = frontend === 'site' && !pending
+  const page = (
     <ClientMessages namespaces={['accountMfa']}>
       <AccountSecurityPage>
-        {guardPersonalLogout ? (
-          <ClientMessages namespaces={['financePreview']}>{settings}</ClientMessages>
-        ) : (
-          settings
-        )}
+        <AccountSecurityClient
+          personal={personal}
+          key={`${context.audience}:${frontend}`}
+          settingsPage={
+            passkeyOwner
+              ? {
+                  contextSession: passkeyOwner.contextSession,
+                  content: (
+                    <ClientMessages namespaces={['passkeys']}>
+                      <PasskeySettings
+                        key={passkeyOwner.contextSession}
+                        base={frontend === 'site' ? '/auth' : '/product-admin/auth'}
+                        owner={passkeyOwner}
+                        loginHref={context.loginPath}
+                        openSetup={openPasskeySetup}
+                        verifyHref={
+                          frontend === 'site'
+                            ? '/resend-verification'
+                            : productAdminPath('/resend-verification')
+                        }
+                        recoveryHref={`${frontend === 'site' ? '/forgot-password' : productAdminPath('/forgot-password')}?recovery=access`}
+                      />
+                    </ClientMessages>
+                  ),
+                }
+              : undefined
+          }
+          placement={{
+            apiBase: frontend === 'site' ? '/auth/mfa' : '/product-admin/auth/mfa',
+            logoutPath: frontend === 'site' ? '/auth/logout' : '/product-admin/auth/logout',
+            passwordRecoveryHref:
+              frontend === 'site' ? '/forgot-password' : productAdminPath('/forgot-password'),
+            loginHref: context.loginPath,
+            completeHref: frontend === 'site' ? '/' : productAdminPath('/organizations'),
+          }}
+        />
       </AccountSecurityPage>
     </ClientMessages>
   )
+  return personal ? <PersonalLogoutMessages>{page}</PersonalLogoutMessages> : page
 }

@@ -2,6 +2,8 @@
 
 [Managed local stands and browser tests](docs/operations/local-stands.md). Agents use managed commands for local DB writes and previews. For reviewer access, see [HTTPS and phone previews](docs/operations/local-stands.md#open-an-https-preview-on-the-mac). For panel links from `pnpm local`, see [local panel hostnames](docs/operations/local-stands.md#local-panel-hostnames).
 
+For a closed product, [choose or connect a stand profile](docs/operations/local-stands.md#choose-a-profile) before preparing a review.
+
 Thanks for your interest in contributing. This document explains how to set up the project and submit changes.
 
 ## Getting Started
@@ -14,6 +16,7 @@ For open signup and invitation-only team access, [check the saved product settin
 
 Use [managed local development](docs/operations/local-stands.md#develop-a-configured-product)
 for day-to-day work. Run `pnpm local` from the project root.
+After an update, [check stand compatibility before reusing data](docs/operations/local-stands.md#reuse-data-after-an-update).
 
 For other tasks:
 
@@ -26,6 +29,7 @@ inline exceptions and paired presets. Run `pnpm lint:fix` for supported autofixe
 ## Development Commands
 
 Use `pnpm resources` to inspect the [shared local build and test queue](docs/operations/local-resources.md).
+If Docker holds a slot after a stop, follow the [queue recovery steps](docs/operations/local-resources.md#recover-after-an-interruption).
 
 | Command                                                           | Description                                                                                                                                                                                                                                          |
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -41,6 +45,10 @@ Use `pnpm resources` to inspect the [shared local build and test queue](docs/ope
 | `pnpm test:observability-contract`                                | Static observability-contract checks (metric references, runbook links/anchors/panel citations, private-path ratchet, image-pin consistency) — no Docker needed                                                                                      |
 | `pnpm test:observability-contract:live`                           | Live observability-contract checks — boots the monitoring harness above and Grafana's old-volume migration smoke, then tears both down; needs Docker                                                                                                 |
 | `pnpm test:scripts`                                               | Script contract tests (init:product with its engine core, product-admin placement, lint, Lighthouse, migrator and deployment tooling); the CI job "Script contracts" runs this command                                                               |
+
+For the [private photo analysis example](docs/ai/photo-analysis.md#run-the-example-locally),
+prepare API E2E and run `pnpm --filter api test:e2e --runTestsByPath test/ai-photo-extraction.e2e-spec.ts`
+with Docker. The test substitutes the provider transport.
 
 `pnpm test:extension-contracts` runs notification/channel/tool/provider registration
 and migration conformance in an isolated copy with PostgreSQL/Redis Testcontainers.
@@ -67,7 +75,7 @@ In a product, check the [UI design choice](docs/frontend/ui-design.md).
 For a new or substantially changed screen, apply the
 [UI/UX checklist](docs/frontend/ux-checklist.md) before development and preview.
 
-For a portal review on Mac and phone, follow the
+For portal and administration reviews on Mac and phone, follow the
 [owner preview procedure](docs/contributing/team-workflow.md#prepare-the-owner-preview)
 and use the same compatible HTTPS stand on both devices.
 
@@ -136,6 +144,8 @@ Email retains Vitest. `test:watch` and `test:cov` apply to API unit tests.
 
 API E2E tests provision their own Postgres/Redis and test JWT secret; no local
 `.env` preparation is required. See [API Testcontainers](docs/operations/local-stands.md#api-testcontainers).
+Use the [API test guide](docs/backend/architecture-and-conventions.md#tests) to prepare data,
+exercise open actions and verify product restrictions independently.
 
 Prepare each fresh checkout with `pnpm install --frozen-lockfile`, then
 `node scripts/api-e2e-ci.mjs --prepare`. The launcher refuses stale prerequisites.
@@ -162,6 +172,9 @@ Pure schema/lib contract tests for `packages/shared` live beside their source
 
 ### Web-specific test commands
 
+For [instant display and input](docs/frontend/shared-ui-and-shadcn.md#timestamps),
+check both account modes across a day boundary and preserve the screen format.
+
 | Command                                       | Description                                                                                                                                                        |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `pnpm --filter web test`                      | All unit/component/integration tests (mocked infra)                                                                                                                |
@@ -182,8 +195,9 @@ When changing a screen or connecting data, check
 and [the catalogue example](docs/frontend/shared-ui-and-shadcn.md#try-the-catalogue).
 
 For file selection, camera access and upload examples, see [Choose files and take photos](docs/frontend/photo-attachments.md).
+For recording permissions, playback checks and file fallback, see [Attach a video from a phone](docs/frontend/video-attachments.md).
 
-For inherited browser scenarios, see [Write a browser test for the product settings](docs/frontend/testing.md#write-a-browser-test-for-the-product-settings).
+For inherited browser scenarios, check the actor, action and expected state against product requirements. See [Write a browser test for the product settings](docs/frontend/testing.md#write-a-browser-test-for-the-product-settings).
 
 On a clean checkout, build the shared package before running Storybook's browser
 test runner directly: `pnpm --filter @amcore/shared build`. The CI `storybook`
@@ -302,7 +316,7 @@ closure or assignment on GitHub requires separate authorization.
   trunk (PR-only; a direct push is rejected). Branch off `main` (`<type>/<name>`)
   and open a PR into `main`. This is **GitHub Flow** — there is no long-lived
   `develop` branch.
-- **`strict` mode merges:** required CI checks must pass before merge. **Merge
+- **`strict` merges except product source updates:** required CI checks must pass. **Merge
   with Squash** (linear history; one commit per PR). The **PR title becomes the
   squash commit message**, so it is linted as a Conventional Commit by CI.
 - **`strict` mode releases:** cut an annotated `vX.Y.Z` tag / GitHub Release from
@@ -315,10 +329,10 @@ closure or assignment on GitHub requires separate authorization.
   or merge rules, but their own contributor docs become authoritative. Source-update
   PRs preserve true merge commits in every mode; never squash/rebase them. Eligible
   strict products run setup with `--fork-updates` on every reconciliation. See the
-  [fork update guide](docs/operations/updating-a-fork.md) and
+  [local checks before a product build](docs/operations/updating-a-fork.md#check-for-losses-during-an-update) and
   [CI after delivery](docs/operations/ci-security.md#ci-after-delivery).
 - First-time `strict` repo-protection setup (these settings do not travel with a
-  fork): `bash scripts/setup-repo-security.sh` — needs `gh` + `jq` and repo
+  fork): AMCore itself uses `bash scripts/setup-repo-security.sh` with `gh`, `jq` and repo
   admin; see
   [`docs/operations/ci-security.md` → What a fork inherits](docs/operations/ci-security.md#what-a-fork-inherits-and-what-it-doesnt). The security
   scripts require a Unix-like shell (macOS/Linux/WSL).
@@ -332,6 +346,8 @@ lost coverage. Do not infer execution from a filename.
 Use the [backend conventions](docs/backend/architecture-and-conventions.md),
 [frontend taxonomy](docs/frontend/testing.md), [verification and retry guidance](docs/frontend/testing.md#verification-plan-not-retries)
 and [CI gate map](docs/operations/ci-security.md#current-gates).
+For product additions, check [process roles](docs/backend/architecture-and-conventions.md#5-register-in-the-correct-process-role),
+[API expectations](docs/backend/architecture-and-conventions.md#tests) and [both message files](docs/frontend/i18n-and-errors.md#recipe-add-a-ui-string).
 
 ## Before Submitting a PR
 
@@ -372,6 +388,7 @@ and [CI gate map](docs/operations/ci-security.md#current-gates).
 
 For product-admin placement changes, validate the physical routes and generated
 edge mapping as described in [placement and sessions](docs/product-admin/placement-and-sessions.md).
+For [access changes](docs/product-admin/placement-and-sessions.md#set-product-access), verify the approved modes and test revocation with existing credentials.
 
 CI selects checks for the pull request. After delivery, CI can credit a
 matching successful PR. See [CI after delivery](docs/operations/ci-security.md#ci-after-delivery).
@@ -421,3 +438,7 @@ When changing a protected page, preserve its access check and use the existing
 for a known rate-limit refusal.
 
 Web server requests must use the [enforced transport boundary](docs/frontend/api-consumption.md#server-request-boundary). Preserve original request headers and exact adapter exceptions.
+
+## AMSpace integration
+
+Review the [product integration points](docs/product/decisions/amcore-integration.md) before updating. Check the original access rules and the [upgrade procedure](docs/product/access.md#обновление-до-amcore-v0160) even after a clean merge.

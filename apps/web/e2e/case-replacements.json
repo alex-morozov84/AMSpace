@@ -11,5 +11,57 @@
       }
     ],
     "guarantees": "Retains the axe scan of the open account menu and scans the account settings page after navigating from the menu. The product now presents the profile form on that page, so there is no profile dialog to scan."
+  },
+  {
+    "source": {
+      "lane": "configured-standard",
+      "id": "faa880d5c6b2f7848c13-f9eaa02b05102d8b06cd"
+    },
+    "successors": [
+      {
+        "lane": "configured-standard",
+        "id": "case-id:closed-signup-containment"
+      }
+    ],
+    "guarantees": "Reject public signup and exercise the same existing user through login, logout, login, credential containment, refresh and direct organization API access."
+  },
+  {
+    "source": {
+      "lane": "configured-standard",
+      "id": "7253cf2c0d9f42adc1df-9095c745b493a7999ee3"
+    },
+    "successors": [
+      {
+        "lane": "configured-standard",
+        "id": "case-id:prepared-organization-selection"
+      }
+    ],
+    "guarantees": "Retain selection of two prepared organizations and return to the first. AMSpace blocks self-service creation. Both direct API and staff BFF denial have separate coverage."
+  },
+  {
+    "source": {
+      "lane": "configured-standard",
+      "id": "7253cf2c0d9f42adc1df-e7531381f98e757c9a89"
+    },
+    "successors": [
+      {
+        "lane": "configured-standard",
+        "id": "case-id:api-issued-key-removal"
+      }
+    ],
+    "guarantees": "Prove staff denial for a colleague, API key use before removal, revocation after removal, audit evidence and last administrator protection."
+  },
+  {
+    "source": {
+      "lane": "configured-standard",
+      "id": "6a9398ea363b124f4b2c-47a2fa222e39891f270c"
+    },
+    "successors": [
+      {
+        "lane": "configured-standard",
+        "id": "case-id:existing-account-logout"
+      }
+    ],
+    "guarantees": "Check the same account identity and protected portal heading across logout, denial and login on the invitation-only build."
   }
 ]

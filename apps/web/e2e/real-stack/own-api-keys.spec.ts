@@ -23,6 +23,7 @@ import {
   TEST_PASSWORD,
   uniqueEmail,
 } from './helpers'
+import { expectConcealedAfterReload } from './key-disclosure'
 
 // Never retain one-time credentials in browser artifacts, including a failed assertion.
 test.use({ trace: 'off', screenshot: 'off', video: 'off' })
@@ -64,14 +65,21 @@ for (const locale of SERVED_LOCALES) {
     await page.goto(`${path}?organizationId=${organization.id}`)
     const create = page.getByRole('button', { name: t.create, exact: true })
     await expect(create).toBeEnabled()
+    if (locale === DEFAULT_LOCALE)
+      await expect(page.locator('a[data-active]')).toHaveAttribute('href', new URL(path).pathname)
     await create.click()
     const dialog = page.locator('[data-slot=dialog-content]')
-    await dialog.locator('button').filter({ hasText: t.selectOrganization }).click()
-    await page
-      .locator(`div[aria-label="${t.selectOrganization}"]`)
-      .getByRole('option')
-      .filter({ hasText: 'Own key browser proof' })
-      .click()
+    async function selectTarget() {
+      const picker = dialog.locator('button').filter({ hasText: t.selectOrganization })
+      await expect(picker).toBeVisible()
+      await picker.click()
+      await page
+        .locator(`div[aria-label="${t.selectOrganization}"]`)
+        .getByRole('option')
+        .filter({ hasText: 'Own key browser proof' })
+        .click()
+    }
+    await selectTarget()
     await dialog.getByLabel(t.name, { exact: true }).fill('Browser export')
     if (locale === DEFAULT_LOCALE) {
       const originalUrl = page.url()
@@ -188,6 +196,14 @@ for (const locale of SERVED_LOCALES) {
     const card = page.getByRole('row').filter({ hasText: 'Browser export' })
     await expect(card).toBeVisible()
     expect(await page.content().then((html) => html.includes(secret))).toBe(false)
+    // The creation target survives reopening the dialog in the same document.
+    await create.click()
+    await expect(
+      dialog.locator('button').filter({ hasText: /Own key browser proof/ })
+    ).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expectConcealedAfterReload(page, 'Browser export', organization.name, secret)
     await card
       .getByRole('button', { name: t.rowActions.replace('{name}', 'Browser export'), exact: true })
       .click()
@@ -210,6 +226,8 @@ for (const locale of SERVED_LOCALES) {
       await route.abort('failed')
     })
     await create.click()
+    // Reload discarded the creation target. The list filter cannot select it.
+    await selectTarget()
     await dialog.getByLabel(t.name, { exact: true }).fill('Uncertain export')
     await dialog
       .getByRole('checkbox', {

@@ -6,8 +6,14 @@ import { PortalAccessForm } from './form'
 import { PortalFormMutation } from './form-mutation'
 import { loadPortalAdministration } from './handlers'
 
-export async function PortalAdministration({ organizationId }: { organizationId: string }) {
-  const result = await loadPortalAdministration(organizationId)
+export async function PortalAdministration({
+  organizationId,
+  expectedSession,
+}: {
+  organizationId: string
+  expectedSession: string
+}) {
+  const result = await loadPortalAdministration(organizationId, expectedSession)
   if (!result) return null
   const t = await getTranslations('portal')
   const { binding, data } = result

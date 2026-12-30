@@ -146,9 +146,9 @@ Run one lane with `node scripts/e2e-ci.mjs path-standard` (also `safety`, `mocke
 `path-disruptive` and `host` when applicable). New ordinary specs automatically join
 `path-standard`; runtime-settings/background-work specs join `path-disruptive`.
 Product-administration specs use declared fixture groups from
-`scripts/product-admin-e2e-plan.mjs`. The required Web E2E aggregate includes
-`staff-oauth` and the applicable retained integration profiles. Each spec belongs
-to one profile; missing declared files fail inventory checks. Signed path OAuth
+`scripts/product-admin-e2e-plan.mjs`. The starter includes `staff-oauth`.
+Configured product CI takes only profiles marked `configured` from this list.
+Each spec belongs to one profile. Missing declared files fail inventory checks. Signed path OAuth
 uses its dedicated fixture, outside ordinary path groups. These fixtures prove
 application transport and verified identity handling, not live provider registration.
 
@@ -158,6 +158,16 @@ OAuth fixture. A UI-only plan adds neither fixture. With Console disabled,
 the ordinary browser group checks that both the page and its API reject an
 authenticated operator with HTTP 404. The runtime plan requires a report
 matching the selected fixture cases before Web E2E can succeed.
+
+For Console on the site, run
+`pnpm stand e2e --lane real-stack --fixture console-summary -- admin-overview.spec.ts -g "summary fixture"`.
+This keeps the staff placement. A separate staff host uses HTTPS. Check the
+operator's summary with partial and unavailable sources, then follow the metrics
+link to the local Grafana dashboard. Verify 11:45–12:15 UTC on 2026-10-25.
+Grafana listens on a separate loopback port. The internal fault source has no published port.
+
+For a separate Console host, verify closed signup with
+`pnpm stand e2e --lane console-real-stack --fixture console-closed-signup-oauth -- invitation-closed-signup.spec.ts`.
 
 The separate `setup-cli` lane proves closed-registration installation with the
 compiled command and an actual captured recovery email. It always applies.
@@ -176,7 +186,50 @@ seven days; inspect retries separately from clean passes. The unchanged mandator
 
 ### Write a browser test for the product settings
 
+During a [release update](../operations/updating-a-fork.md#check-for-losses-during-an-update), check group membership and skip reasons before building.
 When you split a mandatory case, follow [the fork replacement procedure](../operations/ci-security.md#replace-a-mandatory-browser-case-in-a-fork).
+
+For the ordinary stand, record three approved outcomes in
+`apps/web/e2e/support/product-expectations.ts`. Review them against the product
+requirements before resolving a merge. Never select a passing expectation from
+a policy response, a visible button or the implementation. Keep the
+[API build requirements](../product-admin/placement-and-sessions.md#set-product-access)
+separate. A configurable action can be disabled for a particular deployment.
+Special fixture profiles keep their own expectations.
+
+1. Set `publicSignup` for the site's public form. When open, register through
+   the form and check 201, logout and return. When closed, check the closed
+   notice and refusal at browser preparation before credentials are sent.
+   Separately verify a direct registration request with a fresh address returns
+   403 `PUBLIC_SIGNUP_DISABLED` and creates no account. Sign in with an existing
+   account and exercise invited registration separately.
+2. Set `selfServiceCreation` independently. When open, keep the conflict,
+   cancellation and lost-reply journeys in each served language. When closed,
+   use an admitted actor with a valid session binding. Check 403
+   `ORGANIZATION_CREATION_DISABLED` and unchanged organizations, operation
+   results and memberships. Use prepared organizations to test selection.
+3. Set `colleagueCanUseAdmin` in `product-expectations.ts`. It applies to the
+   second ADMIN in `product-admin-adoption.spec.ts`. On a restricted host implement
+   `prepareStaffAccess` for test accounts. `ensureAdministrationSession` already
+   calls it before host login. Do not prepare the same grant twice.
+   Keep the grant independent of the membership under test. Clean up owned data
+   on failure too. Never grant access just to get past a denial.
+   If the second ADMIN lacks panel access, check that this ADMIN's panel login
+   returns 403 before removal and leaves no staff session. Issue the key through
+   the API as that ADMIN with the `read:Organization` scope. Use the issued
+   key to call `GET /api/v1/organizations/{id}` and expect 200. Remove the
+   colleague through the UI. Repeat the same GET with the same key and expect 401.
+   Keep UI issuance by an admitted ADMIN creating their own key in
+   `own-api-keys.spec.ts`.
+
+After each successful one-time disclosure, reload and find the created row
+for the expected organization. Check that the secret
+is absent from HTML and live field values. Report only boolean results. Keep
+credentials out of errors, traces, video and screenshots.
+
+Record each lost guarantee and its tested successor when changing these choices.
+Run the selected cases and compare actual actions and state. A prepared login
+cannot prove registration. An API-issued key cannot prove UI disclosure.
 
 Prepare a test account on the owned E2E stand when account creation is outside
 the scenario. Sign in through the product form. Keep separate browser scenarios
@@ -338,15 +391,26 @@ Other platforms stop with `browser-platform-not-admitted`; admit their binary ha
 and runtime compatibility separately. HTTPS stands use the existing managed relay
 and disposable certificate. No production CSP or authentication bypass is added.
 
-`path-standard` owns the anonymous login page in every composition. It also owns
+For local audits, `path-standard` owns anonymous login. It also owns
 members in product-administration path mode. In product-administration host mode,
 run `pnpm audit:web staff-oauth` for members on the staff origin. That lane uses
-real password/MFA admission; its name does not turn the audit into a provider mock.
+real sign-in. On a restricted host, implement [`prepareStaffAccess`](#write-a-browser-test-for-the-product-settings).
+The audit calls it once for the measured user before staff sign-in. Keep the grant
+separate from organization roles. Stop on failure. Do not grant it to the
+comparison user or the Console operator. The members page uses the staff
+session on its own host and the site session on a path.
 
-The enabled Operations Console Overview belongs to `path-standard` in path mode.
+The audit prepares a `SUPER_ADMIN` operator for the enabled Console.
+The Console Overview belongs to `path-standard` in path mode.
 In host mode, run `pnpm audit:web host` for its separate owning stand. Canonical
-URL helpers resolve the configured locale and slug. Removing Console removes its
-scenario catalogue and fixture contributions; it does not remove product audits.
+URL helpers resolve the configured locale and slug. On the site, the operator
+uses the site session even with a separate staff host. Check HTTP 200 and the
+user ID from `/api/auth/me`, then HTTP 204 from `/api/console/access`.
+On the Console host, require the Console session, MFA and HTTP 204 from `/api/access`.
+Disabling Console keeps product audits.
+
+Configured CI runs login, members and site Console in `configured-standard`.
+A separate Console host uses `configured-console`.
 
 At most three initial scenarios and three existing owning lanes apply. Each owner
 reuses its own production build/stack and runs one audit per assigned scenario.
@@ -469,9 +533,9 @@ accessibility rules. A green94 can therefore fail. A private page must retain no
 a public descriptor must match the product's actual indexing configuration. Do not
 open a private page to improve Lighthouse's raw SEO score.
 
-Each case has a90-second deadline including fixture/sign-in and output. The audit
-phase has15 minutes, with30 seconds reserved for export. Forced child termination
-has30 seconds; cleanup has a separate120-second reserve. The runner preserves
+Each case has a 90-second deadline including fixture setup, sign-in and output.
+The [audit phase](#ci-evidence-and-admission) allows 10 to 15 minutes, including 30 seconds for export.
+Termination gets 30 seconds and cleanup gets 120 seconds. The runner preserves
 all earlier failure causes. On cleanup-incomplete, inspect the exact new stand and
 use the [managed recovery procedure](../operations/local-stands.md); never prune
 unrelated resources. Keep reusable dependency/browser caches. A tool error does
@@ -538,13 +602,17 @@ aggregate independently resolves ownership, retrieves those IDs and checks hashe
 source/config/build identity, coverage and scenario outcomes. Earlier test, report,
 transfer or cleanup failures remain failures.
 
-Job ceilings are40 minutes per owning job,25 per non-owner and5 for the
-aggregate. Both browser job types allow20 minutes for preparation and ordinary
-tests, measured from the enclosing job epoch. Owners additionally allow15 minutes
-for audits. Both reserve30 seconds for termination,120 seconds for cleanup,
+CI starts the clock before checkout. Setup steps still check the 20-minute budget.
+Browser lanes without Lighthouse get 20 minutes for setup and tests combined.
+Lighthouse must start by minute 25. For starts after minute 20, the log shows
+the delay and time left. Audits have up to 15 minutes and must end by minute 35.
+For example, starting at minute 24 leaves 11 minutes for audits.
+
+Job limits are 40 minutes with audits, 25 without and 5 for the aggregate.
+Browser jobs reserve 30 seconds for termination, 120 seconds for cleanup,
 90 seconds for transfer and one minute for status and action post steps.
-These are ceilings, not target durations; an exhausted phase remains a failure. Report pairs allow8MiB. The complete physical upload, including payload, copied HTML
-and index, allows256MiB and200 files, retained seven days.
+Exhausting a phase fails the run. Report pairs allow 8 MiB. The full upload,
+including the payload, HTML and index, allows 256 MiB and 200 files for seven days.
 Transfer and aggregate actions use absolute phase deadlines in addition to GitHub's
 minute-based fallback. No phase spends the owned termination/cleanup reserve.
 Hosted cold/warm cost and real upload/download/hash admission must pass before CI

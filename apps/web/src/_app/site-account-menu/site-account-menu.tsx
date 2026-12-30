@@ -18,11 +18,7 @@ export function SiteAccountMenu() {
   const { request, blocked, feedback } = useFinanceLogoutGuard()
   return (
     <>
-      <AccountMenu
-        settingsHref="/settings"
-        requestLogout={(proceed) => void request(proceed)}
-        logoutDisabled={blocked}
-      />
+      <AccountMenu settingsHref="/settings" requestLogout={request} logoutDisabled={blocked} />
       {feedback}
     </>
   )

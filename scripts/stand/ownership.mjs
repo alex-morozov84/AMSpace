@@ -8,7 +8,7 @@ import { label, validateModel } from './config.mjs'
 import { save } from './state.mjs'
 import { assertNoSurvivors } from './survivors.mjs'
 import { disposeImages } from './image-census.mjs'
-import { acceptBuildRisk, assertBuildsResolved } from './build-intent.mjs'
+import { acceptBuildRisk, assertBuildsResolved, reconcileBuilds } from './build-intent.mjs'
 
 export function owned(m, resource, kind) {
   const tags = resource.Config?.Labels ?? resource.Labels
@@ -72,7 +72,7 @@ export function assertNetworkMembership(service, networks, allowed) {
     )
 }
 
-export async function dataAdmission(m, bootstrap = false) {
+export async function dataAdmission(m, bootstrap = false, verify) {
   return withDockerEngine(m, async (execute) => {
     const rendered = await execute([...composeArguments(m), 'config', '--format', 'json'], {
       capture: true,
@@ -151,7 +151,9 @@ export async function dataAdmission(m, bootstrap = false) {
       ).trim() !== m.uuid
     )
       throw new Error('DB marker mismatch')
-    await save(m)
+    // An admitted fixture must still match its target. It has no reason to rewrite the manifest.
+    if (verify) await verify()
+    else await save(m)
   })
 }
 // Every entry point (down, recover, the e2e finally, the bind-race retry and closeout)
@@ -177,6 +179,7 @@ export async function cleanup(m, purge, { acceptReason } = {}) {
 
 async function removeOwned(m, purge, acceptReason) {
   await assertNoSurvivors(m)
+  await reconcileBuilds(m)
   await discover(m)
   for (const id of m.resources.network) {
     const network = await inspect(m, 'network', id)

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { create } from './create.mjs'
@@ -9,8 +9,9 @@ import { builtServices, configuration, labels, validateModel } from './config.mj
 import { docker } from './docker.mjs'
 import { cleanup } from './ownership.mjs'
 import { closeoutStand } from './closeout.mjs'
+import { closeoutFixture } from './closeout-fixture.mjs'
 import { run } from './process.mjs'
-import { directory, lease, load, root, save } from './state.mjs'
+import { directory, lease, load, save } from './state.mjs'
 
 // Real Docker engine, real Compose rendering, scratch images only: no pulls, no app builds.
 // `image ls` prints one line per reference, so an aliased image appears twice.
@@ -20,13 +21,6 @@ const census = (m) =>
     ['image', 'ls', '-a', '-q', '--no-trunc', '--filter', `label=org.amcore.stand=${m.uuid}`],
     { capture: true }
   ).then((output) => [...new Set(output.split('\n').filter(Boolean))])
-
-async function scratchContext() {
-  const dir = await mkdtemp(join(tmpdir(), 'amcore-image-proof-'))
-  await writeFile(join(dir, 'f'), 'x')
-  await writeFile(join(dir, 'Dockerfile'), 'FROM scratch\nCOPY f /f\n')
-  return dir
-}
 
 async function buildOwned(m, context, services = builtServices) {
   for (const service of services) {
@@ -52,21 +46,25 @@ async function buildShared(m, context, dropServiceLabel) {
 async function withStand(name, body) {
   const id = `${name}-${randomUUID()}`
   const held = await lease(id, 'image-lifecycle-proof')
-  const context = await scratchContext()
   const extra = []
-  let m
+  let m, context
   try {
-    m = await create({ id, purpose: 'e2e', topology: 'path' })
+    m = await create({ id, purpose: 'e2e' })
     await configuration(m)
     await save(m)
+    context = await mkdtemp(join(tmpdir(), 'amcore-image-proof-'))
+    await writeFile(join(context, 'f'), 'x')
+    await writeFile(join(context, 'Dockerfile'), 'FROM scratch\nCOPY f /f\n')
     await body(m, context, extra)
   } finally {
-    // Only this test's own scratch resources, by exact name.
-    for (const [kind, name] of extra) await docker(m, [kind, 'rm', '-f', name]).catch(() => {})
-    for (const service of builtServices)
-      await docker(m, ['image', 'rm', '-f', `${m.project}-${service}`]).catch(() => {})
+    if (m) {
+      // Only this test's own scratch resources, by exact name.
+      for (const [kind, name] of extra) await docker(m, [kind, 'rm', '-f', name]).catch(() => {})
+      for (const service of builtServices)
+        await docker(m, ['image', 'rm', '-f', `${m.project}-${service}`]).catch(() => {})
+    }
     await held.release()
-    await rm(context, { recursive: true, force: true })
+    if (context) await rm(context, { recursive: true, force: true })
     await rm(directory(id), { recursive: true, force: true })
   }
 }
@@ -237,15 +235,7 @@ test('a removal conflict is recorded as failed, replaces a stale purged state an
 })
 
 test('closeout output separates verified absence from accepted unresolved-build risk', async () => {
-  const fixture = await mkdtemp(join(tmpdir(), 'amcore-risk-closeout-'))
-  await mkdir(`${fixture}/scripts/runner-disk`, { recursive: true })
-  await cp(`${root}/scripts/runner-disk/policy.mjs`, `${fixture}/scripts/runner-disk/policy.mjs`)
-  await symlink(`${root}/node_modules`, `${fixture}/node_modules`)
-  await cp(`${root}/scripts/resources`, `${fixture}/scripts/resources`, { recursive: true })
-  await cp(`${root}/scripts/stand`, `${fixture}/scripts/stand`, {
-    recursive: true,
-    filter: (path) => !path.endsWith('.test.mjs'),
-  })
+  const fixture = await closeoutFixture('amcore-risk-closeout-')
   const program = `
     import { randomUUID } from 'node:crypto';
     const { root, save } = await import('./scripts/stand/state.mjs');
@@ -320,15 +310,7 @@ test('a foreign alias or a foreign container refuses removal; retry after cleanu
 })
 
 test('closeout refuses an image labelled for the worktree and passes once it is gone', async () => {
-  const fixture = await mkdtemp(join(tmpdir(), 'amcore-image-closeout-'))
-  await mkdir(`${fixture}/scripts/runner-disk`, { recursive: true })
-  await cp(`${root}/scripts/runner-disk/policy.mjs`, `${fixture}/scripts/runner-disk/policy.mjs`)
-  await symlink(`${root}/node_modules`, `${fixture}/node_modules`)
-  await cp(`${root}/scripts/resources`, `${fixture}/scripts/resources`, { recursive: true })
-  await cp(`${root}/scripts/stand`, `${fixture}/scripts/stand`, {
-    recursive: true,
-    filter: (path) => !path.endsWith('.test.mjs'),
-  })
+  const fixture = await closeoutFixture('amcore-image-closeout-')
   const tag = `amcore-image-closeout-${randomUUID().slice(0, 8)}:proof`
   const program = `
     import assert from 'node:assert/strict';

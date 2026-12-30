@@ -51,19 +51,21 @@ If the command reports a source change during startup, run it again. Each
 launch takes a fresh snapshot. The existing stand retains its URL, database
 and keys when its product settings stay the same.
 
-To upgrade an existing managed stand, keep its checkout and `.amcore` directory.
-Run `pnpm local` from that checkout after updating. Open the same URL and check
-a known record. Use the ordinary stop command if needed, without `--purge`.
+Before updating, stop Watch and run `pnpm local down`. Keep the checkout and
+`.amcore`. Check [whether you can reuse the data](#reuse-data-after-an-update)
+before starting the updated version.
 
 Within a checkout, `pnpm local` selects a local database from these settings:
 
 - The enabled site languages, their order, and the default site language.
 - The mode and alias of the Operations Console and of product administration.
   An alias is a route segment such as `admin` or `manage`.
+- The optional [local profile name](#connect-a-product-profile). Without one, the key stays unchanged.
 
 Changing only the default language selects a separate database. Returning
 to the previous settings reuses the previous database if you retained it.
 Changes to code, themes, or CI keep the same database.
+If access or mail capture changes, restore compatible settings or use a separate checkout.
 
 When using a separate local HTTPS host, follow the browser trust instructions
 below. For native watch mode, see [API development](../backend/api-build.md#development).
@@ -74,6 +76,30 @@ It also clears interrupted startup locks that have no stand record.
 If a stand still has an interrupted per-stand operation, recover its ID with
 the stand recovery procedure below. Recovery preserves datasets unless you
 explicitly request a purge through the stand recovery procedure.
+
+### Reuse data after an update
+
+1. Check `packages/shared/src/config/product-access.json` in the updated checkout.
+   Fix a missing or invalid file there first. Changing the ID cannot repair it.
+2. On restart, the saved snapshot must contain the same signup and organization
+   creation settings, including the reasons for closure. Key order and whitespace
+   between fields do not matter. With compatible settings, repeat the original
+   command. Open the printed URL and verify a known record.
+3. If the checkout file is valid but the saved file is missing (as in v0.15.0),
+   unreadable or different, keep the original stand.
+   Look for `Stand access changed or product-access.json is unreadable`.
+   Stopping it with `down` retains data and does not change compatibility.
+   Never edit the snapshot or manifest, relax access or
+   run `--purge` to get past a refusal.
+4. For independent data, run `pnpm local` in a separate checkout. For a development
+   snapshot use `pnpm stand up --id sandbox-next` with an unused ID. For a review,
+   [choose a compatible profile](#choose-a-profile) and use a new preview ID.
+   New stands do not import your data.
+
+To return to the original data, use the original checkout and compatible
+version, settings and profile. Compare the migrations applied to that database
+with the version's supported schema and [rollback limits](deployment.md#rollback).
+There is no automatic database downgrade. If unsure, leave the old stand stopped.
 
 ### Stop repeated page reloads after a web restart
 
@@ -156,7 +182,9 @@ for the browser view and CLI details.
 
 A new stand uses each panel's configured alias for its separate HTTPS host.
 For example, the Console alias `ops_team` becomes `ops-team` in a hostname
-such as `ops-team.app-<stand-suffix>.localhost`. The stand replaces underscores
+such as `ops-team.app-<stand-suffix>.localhost`. New Wi-Fi previews use
+`ops-team-<stand-suffix>.local`. Reuse the printed address for an older stand.
+The stand replaces underscores
 with hyphens and removes trailing hyphens from the hostname label. In path mode
 the same alias gives `/ops_team`. If two active hostnames would match, choose a
 distinct alias before starting the stand. If the stand reports an invalid HTTPS
@@ -166,9 +194,120 @@ begin with the reserved `xn--` prefix. Path mode supports aliases such as
 `xn__a` because the alias stays in the URL path.
 
 Open the panel HTTPS links printed by `pnpm local`. Follow the
-[Browser trust](#browser-trust) instructions on first use. An existing stand
-keeps its original addresses and data when you update its checkout, keep
-`.amcore` and retain the same product settings. A mobile preview publishes the portal link on the private network.
+[Browser trust](#browser-trust) instructions on first use. A mobile preview publishes the portal and enabled
+panels on the private network.
+
+### Choose a profile
+
+Check [product access](../product-admin/placement-and-sessions.md#set-product-access) first.
+For development, `pnpm local` starts Watch without demo accounts unless the product
+sets a local profile. `pnpm stand up --id sandbox` starts a snapshot without
+profile preparation. Both work with empty data and closed registration.
+For any review, even of a public screen, use a verified `preview` link.
+
+For a review, run `pnpm stand preview --id review --profile <name>`.
+Omitting the name selects `default` for a new ID and the recorded profile on reuse.
+Keep the same name, purpose, settings and network mode. A different profile
+needs a fresh ID. Recheck the running stand with the original command before
+sharing a link. Verify the URL, source, role and intended screen again.
+
+- All standard previews need public registration, even with existing accounts.
+  For a closed product, [connect a product profile](#connect-a-product-profile).
+  If none exists, report the missing preparation. Keep the restriction.
+- `default`, `user`, `organization`, `organization-creation` and `member-api-keys`
+  need self-service creation too. For [passkeys-user](#passkey-preview) that
+  extra requirement applies only on Wi-Fi. Only default, user and passkeys-user
+  support standard phone review. Panel-specific prerequisites still apply.
+- To test [initial setup](#initial-organization-installation-proof) with both
+  actions closed, use the dedicated fresh E2E command. It tests signup refusal
+  and CLI setup. Check self-service creation refusal separately.
+- If the checkout's shared package is stale or lacks `dist/index.cjs`, rebuild
+  it with `pnpm --filter @amcore/shared build` before retrying. E2E prepares
+  its own snapshot. Never change access settings to fix a build.
+
+### Connect a product profile
+
+Use reviewed checkout code. The stand protects against targeting mistakes.
+It cannot isolate the machine from malicious product code.
+
+1. In `scripts/stand/product-preview.mjs`, add a unique lower-case name to
+   `productProfiles`, a Map. Define only the allowed uses on its entry.
+   Set `localProfile` to that name for `pnpm local`. Its `local(m)` runs with
+   Watch. Use `preview(m)` for a separate review. Set `snapshotOnly: true`
+   for a review without Watch or phone access. Each function receives the
+   admitted stand record. Check real sign-in and return `true` only on success.
+   Have `preview(m)` print the verified computer links and sign-in instructions.
+   Use `printMobile(m)` for the phone links after the checks below.
+
+   Import your preparation functions before registering a name.
+
+   ```js
+   productProfiles.set('review-lab', {
+     local: prepareLocal,
+     preview: prepareReview,
+     snapshotOnly: true,
+     e2e: 'product-admin-real-stack',
+     capture: true,
+   })
+   ```
+
+2. For phone access, implement `verifyMobile(m)` and `printMobile(m)`.
+   Verify the portal and every enabled panel, including operator MFA and
+   separate host sessions. Return `true` only after all checks. Print only
+   verified instructions. Keep stand startup, ownership and cleanup in AMCore.
+   An optional `previewUI: true` sets `AMCORE_PRODUCT_PREVIEW=1` only on the
+   preview web server. Never use this display choice to grant access.
+3. For an isolated staff test, set `e2e: 'product-admin-real-stack'` on the entry.
+   With staff on its own host, use that lane and `--fixture <name>`. Select
+   the actual spec in the product Playwright config. In `apps/web/e2e/support/product-setup.ts`,
+   define `ProductSetupCommand` as a tuple for `setupCommand(command, input)`.
+   In `acceptsProductSetup(m, script, request)`, allow only the required fields
+   for `setup-command` or `setup-mail-consume` and the intended fixture.
+4. Enforce each request again in `scripts/stand/product-setup.mjs`.
+   `productSetupRequest(m, use, request, query)` must check the profile, use
+   (local, preview, e2e or mail), exact fields and values. Bind identities
+   to actual rows with a fixed, parameterized `query(m, sql, variables)`.
+   Require the verified administrator of the initial organization for grants.
+   Requests have the form `{ command }`, `{ command, input }` or `{ to }` for mail.
+   Return `true` for a permitted built-in operation or recipient. Return
+   `undefined` to refuse. For your own operation, return a string array with
+   the exact command name first, then fixed options and checked values.
+   Await `executeSetupCommand(m, request)` from `scripts/stand/setup-command.mjs`.
+   Tests call `setupCommand` in `apps/web/e2e/support/organization-setup.ts` synchronously.
+   Both return parsed CLI results. Check the status and IDs.
+   Never forward a command, argument list, SQL or endpoint from input.
+5. `capture: true` applies to the whole entry. Use separate names for different
+   mail needs. It closes both public actions and keeps capture under Watch. Use
+   `consumeSetupMail(m, email)` from `scripts/stand/setup-mail-consume.mjs` or
+   `consumeSetupMail(email)` in the E2E helper for one authorized recipient.
+   For a private link from a verified review with Watch stopped, export
+   `mailCommand` in `scripts/stand/product-preview.mjs` with a unique
+   `name` and `print(m, email)`. Run `pnpm stand <name> --id <id> --email <address>`.
+   Each read returns `{ html, text }` once. The collector accepts addresses like
+   `reviewer@e2e.amcore.test` with 1–180 letters (ASCII), digits or `._+-` before
+   the fixed domain. Allow only the designated inbox. Reject all others, including
+   the owner in any letter case. The domain alone never grants access.
+   Check the link's origin and route. Keep its single-use contents out of logs.
+6. Test each use independently. Check exact IDs, actions and denials on another
+   target. A changed owner or attempt must stop the request without writing to
+   the new record. Inspect the active owner before retrying. To roll back, stop
+   the stand, keep its data and restore compatible profile code and settings.
+
+### Update or roll back a preview
+
+1. Before switching versions, stop the preview with the version running it.
+   Use `pnpm stand down --id <id>` with the printed stand ID, without `--purge`.
+   Check that Watch has stopped and all printed addresses are unreachable.
+   An older version may not recognize the new flat names or stop every publisher.
+2. Keep the worktree and `.amcore`. Repeat the original preview command with
+   the same ID, [compatible settings](#reuse-data-after-an-update), profile and placement. Compatible stands
+   keep their data and addresses, including older nested names.
+3. If you see `Running mobile preview uses different settings`, stop the old
+   process with its original version first. If the settings policy changed
+   (older local `default` or `user` previews used `variant` instead of `preserve`),
+   operator MFA is unavailable, or the version cannot read the record, keep
+   the old stand for a compatible version. Choose a new ID for independent
+   data and sessions. Never edit the record or disable MFA to reuse it.
 
 ## Prerequisites and commands
 
@@ -187,24 +326,24 @@ Test files run sequentially by default because they share the host network:
 Docker network changes can interrupt Chromium's transport checks. Deliberate
 concurrent scenarios within a test retain their own process and stand orchestration.
 
-| Goal                                | Command                                      | Data lifetime                                           |
-| ----------------------------------- | -------------------------------------------- | ------------------------------------------------------- |
-| Start a preview from a snapshot     | `pnpm stand up`                              | Persistent preview data                                 |
-| Prepare accounts and prove login    | `pnpm stand preview`                         | Persistent; repeated preview verifies existing accounts |
-| Browser mocks and server MSW        | `pnpm stand e2e --lane mocked`               | Per-run source/output, no Docker                        |
-| Full product/browser stack          | `pnpm stand e2e --lane real-stack`           | Fresh disposable database                               |
-| HTTPS Console host stack            | `pnpm stand e2e --lane console-real-stack`   | Fresh disposable host-mode database                     |
-| Inspect selected preview            | `pnpm stand status`                          | Read-only                                               |
-| Current operator sign-in code       | `pnpm stand code --id <stand-id>`            | Read-only; prints one code, never the secret            |
-| List records and labelled resources | `pnpm stand list`                            | Read-only, includes missing-source orphans              |
-| Stop preview                        | `pnpm stand down`                            | Retains named volumes                                   |
-| Delete preview data explicitly      | `pnpm stand down --purge`                    | Deletes only proved-owned resources, built images too   |
-| Recover interrupted run             | `pnpm stand recover --id <stand-id> --purge` | Requires stopped children and resource ownership        |
+| Goal                                | Command                                    | Data lifetime                                         |
+| ----------------------------------- | ------------------------------------------ | ----------------------------------------------------- |
+| Start a development snapshot        | `pnpm stand up`                            | Persistent data, no profile preparation               |
+| Prepare accounts and prove login    | `pnpm stand preview`                       | Persistent. A ready Wi-Fi preview reuses its links.   |
+| Browser mocks and server MSW        | `pnpm stand e2e --lane mocked`             | Per-run source/output, no Docker                      |
+| Full product/browser stack          | `pnpm stand e2e --lane real-stack`         | Fresh disposable database                             |
+| HTTPS Console host stack            | `pnpm stand e2e --lane console-real-stack` | Fresh disposable host-mode database                   |
+| Inspect selected preview            | `pnpm stand status`                        | Read-only                                             |
+| Current operator sign-in code       | `pnpm stand code --id <stand-id>`          | Read-only; prints one code, never the secret          |
+| List records and labelled resources | `pnpm stand list`                          | Read-only, includes missing-source orphans            |
+| Stop preview                        | `pnpm stand down`                          | Retains named volumes                                 |
+| Recover interrupted run             | `pnpm stand recover --id <stand-id>`       | Keeps data. Can restart a Wi-Fi preview.              |
+| Delete preview data explicitly      | `pnpm stand down --id <stand-id> --purge`  | Deletes the selected stand's volumes and built images |
 
 `--id <stand-id>` selects a recorded identity, never an arbitrary URL or Compose
 project. Default preview ID is `preview` within this checkout; e2e uses a fresh ID.
-After checking the acceptance scenario, `pnpm stand preview` starts the same
-Watch as `pnpm local`. Use `pnpm stand status --id <stand-id>` to check Watch.
+After checking the scenario, `pnpm stand preview` starts Watch unless the product
+requires a snapshot. Use `pnpm stand status --id <stand-id>` to check Watch.
 For an ordinary foreground preview, press Ctrl+C to stop Watch. Use
 `pnpm stand down --id <stand-id>` to stop the containers. For a Wi-Fi preview,
 use the [managed Wi-Fi commands](#review-a-preview-from-a-phone-on-the-same-wi-fi).
@@ -291,6 +430,11 @@ The production email provider and environment contract contain no capture featur
 Each run owns its database, images and cleanup. It cannot reuse an owner preview.
 
 ### Practice team access
+
+Managed stands keep [closed product actions](../product-admin/placement-and-sessions.md#set-product-access) closed.
+Profiles can further limit access. If a required profile needs open signup, preserve the failure.
+Run its open contract separately and test the product's actual refusal. Follow the
+[replacement procedure](updating-a-fork.md#check-for-losses-during-an-update) for incompatible scenarios.
 
 **Separate panel hostname?** Skip this check. Keep the chosen host and
 [verify the separate sessions](../product-admin/placement-and-sessions.md#session-and-account-behavior)
@@ -388,7 +532,7 @@ pnpm stand preview --id initial-organization --profile organization-establishmen
 
 This preview keeps demo registration available and disables self-service organization creation.
 It prepares the usual two demo accounts and marks only the recorded demo USER mailbox as confirmed.
-This is demo data, not proof of production email delivery. The isolated test above supplies that proof.
+The isolated test above verifies the link through its internal collector. Neither run proves delivery to an external inbox.
 In Console, open **Organizations → First organization**, enter `demo.user@preview.amcore.test`, and select **Continue**.
 The next step explains that this demo account has already confirmed its email. Enter the organization details,
 continue to confirmation, then select **Create organization**. The operator receives no organization membership automatically.
@@ -522,26 +666,34 @@ receives only the certificates and keys for that stand.
 AMSpace finance previews also support the [finance profiles](#review-the-amspace-finance-interface).
 
 On macOS, use OpenSSL and a private Wi-Fi network for phone reviews. Start
-one HTTPS stand for the portal on both devices. Replace the example IPv4
+one HTTPS stand for all enabled screens on both devices. Replace the example IPv4
 address with the address assigned to the Mac's private Wi-Fi interface.
 
 ```sh
-pnpm stand preview --id mobile-review --profile user --mobile-ip 192.168.1.59
+pnpm stand preview --id mobile-review --mobile-ip 192.168.1.59
 ```
 
 This command preserves the product's locales and panel placement. Use the same
-worktree and ID for the same portal. Repeating the command on a healthy stand
-returns the existing URL. To apply dependency changes, run `stand down`,
-then start the same ID again. An existing HTTP-only stand cannot accept Wi-Fi
-under its current settings. If a separate HTTPS rehearsal is needed, explain
-its settings and independent data before using it. Use a separate local
-preview for panel review on the Mac.
+worktree and ID for the same application. Repeating the command on a healthy stand
+returns the existing URL. For dependency or version changes, follow
+[Update or roll back a preview](#update-or-roll-back-a-preview). Keep local and network IDs separate. If the placement
+or preview type changes, [preserve the old data](#reuse-data-after-an-update) and start a fresh ID. A new
+stand has independent data and sessions.
+
+Use a trusted network. Anyone who knows the demo password can change data
+in the demo organization. Operator access still requires MFA. The command
+checks the configured forms and protected pages before sharing the stand.
 
 The managed process runs outside the launching terminal. Wait for the
-**Mobile portal** URL before sharing it. Check the exact screen through
-that URL on the Mac and use the same URL for the phone QR. The listener
-serves the portal and forwards public file reads without credentials.
-The preview log stays in the stand directory.
+printed addresses. Choose **Portal**, **Product administration** or
+**Operations Console** as appropriate. Check the exact screen on the Mac
+and use its full address for the phone QR. The printed Console link opens Users. The listener
+serves the enabled web addresses. Only the portal forwards public file reads without credentials.
+A timeout or Ctrl-C can end the wait while the preview continues to start.
+Check `pnpm resources`, `pnpm stand status --id mobile-review --diagnostics`
+and `.amcore/stands/mobile-review/mobile-preview.log`. Once ready, repeat the
+same preview command to retrieve the links. To stop the running preview,
+use `pnpm stand down --id mobile-review`.
 
 On a Mac that has never used this CA, add `--install-preview-ca` with the
 reviewer's approval. The command checks current trust first. If macOS requests
@@ -567,15 +719,33 @@ directory on the Mac.
   → VPN & Device Management**. Then enable full trust under **Settings →
   General → About → Certificate Trust Settings**.
 
-Confirm that the exact portal URL opens without a certificate warning and
+Confirm that the exact screen URL opens without a certificate warning and
 that sign-in works on the phone.
 
-The Wi-Fi listener serves the portal and relays public file reads, including
-avatars, through the portal URL. The storage API checks the public object
-namespace. Requests to the configured panel
-paths and dedicated panel handlers return HTTP 404 through the Wi-Fi address.
-Use the local preview for panel review. Docker service ports and other web
-hostnames stay local.
+Use the printed **Product administration** address for the demo organization
+and **Operations Console** for Users. A panel can have its own hostname or
+a localized path on the portal. Disabled Console has no link. The direct API
+and Docker services remain local. Verify each hostname on the viewing device.
+If a name fails, check local name resolution and Wi-Fi client isolation.
+Keep the hostname in the URL so the browser can verify its certificate.
+
+The Mac runs the network preview. Windows, another Mac, Android and iPhone
+can be viewing devices. Use the latest **Preview CA SHA-256** in the printed
+log file. On a second Mac, check the public **Android CA** file before importing
+it. Replace the filename with the received path.
+
+```sh
+openssl x509 -in amcore-preview-ca.cer -inform DER -noout -fingerprint -sha256
+```
+
+Stop on any mismatch. With the viewer's approval, use Keychain Access to
+[add the certificate](https://support.apple.com/guide/keychain-access/add-certificates-to-a-keychain-kyca2431/mac)
+to the viewer's login keychain. Double-click the certificate, expand
+[Trust](https://support.apple.com/guide/keychain-access/change-the-trust-settings-of-a-certificate-kyca11871/mac)
+and allow SSL trust. Close the window and confirm the prompt.
+Reopen the exact link without bypassing warnings. For Windows, follow the
+[Chrome steps below](#open-an-https-preview-in-windows-chrome). Remove preview trust on a dedicated
+test device after use. Other stands on the same Mac may share this root.
 
 Use `pnpm stand status --id mobile-review` to check the published name,
 HTTPS response, web container and Compose Watch. A 502 response reaches the
@@ -585,23 +755,47 @@ If the Mac's private address changes while preview is running, repeat
 `stand preview` with the same ID and the new `--mobile-ip`. The old URL
 and data stay the same. Wait for the command to report readiness again.
 
-If the managed process exits, repeat the Wi-Fi `stand preview` command with
-the same ID and current private IP. This starts the same stand after the
-process has released its lock.
+### Diagnose a mobile launch failure
 
-If `preview` reports the stand as busy or interrupted and its process has
-exited, run `pnpm stand recover --id mobile-review`. Recovery uses the lock
-left by the interrupted process. Pass the current private IP if the Mac no
-longer has the recorded address.
+Replace `mobile-review` with the ID from the failed command. Stay in that checkout.
+
+1. Read the first error and the latest attempt in
+   `.amcore/stands/mobile-review/mobile-preview.log`. Keep the log private.
+   A launch can fail before it creates `manifest.json`. With only a log, fix
+   the cause before starting again. There is no stand record to inspect.
+2. With a record, run `pnpm stand status --id mobile-review --diagnostics`.
+   Check [the build queue](local-resources.md#recover-after-an-interruption)
+   separately. A released lock says nothing about Docker image publication.
+3. Check the stand lock in `.amcore/stands/mobile-review/lease`. If it is gone,
+   skip recovery. After resolving the issue, repeat the preview with the same
+   ID and current IP. To stop the containers instead, use `down` below.
+4. On macOS, read only `pid`, `birth` and `worktree` from the lock's `owner.json`.
+   Keep the token private. Check the checkout and compare `birth` with
+   `LC_ALL=C ps -p <pid> -o lstart=` on this Mac. A failed process check
+   alone does not prove exit. The managed command checks again.
+   If the owner is alive, wait or use the normal stop command. If the owner,
+   record or attempt changed, start diagnosis again. Leave an incomplete
+   lock or an uncertain owner untouched. Never remove the lock yourself.
+5. Only if the same owner exited and left its lock, run
+   `pnpm stand recover --id mobile-review`. If the IP changed, use this form
+   with the Mac's current private address instead.
 
 ```sh
 pnpm stand recover --id mobile-review --mobile-ip 192.168.1.60
 ```
 
-For a managed Wi-Fi preview, `recover` stops any remaining Watch and name
-publisher after verifying that they belong to the stand. It keeps the URL and
-data, starts preview, and reports **Mobile portal** when Wi-Fi and Watch are
-ready. If ownership is unclear, stop and inspect the stand.
+Once the Wi-Fi supervisor exits, you can run `recover` even if Watch or
+name publishers remain. Recovery refuses a live supervisor and verifies
+ownership before stopping remaining processes.
+If ownership is unclear, stop and inspect the stand. Never remove the lock by hand.
+
+Recovery keeps the data and restarts a compatible preview on the same URLs.
+If the profile or settings no longer work, or an older stand lacks operator MFA
+for an enabled Console, recovery stops the stand without reopening Wi-Fi. This needs no `--mobile-ip`,
+even if the old IP is gone.
+Check `pnpm stand status --id mobile-review` for a stopped stand and Watch.
+Keep the record and [use a new ID](#update-or-roll-back-a-preview) for the next preview.
+Do not add `--purge` to recovery when you need the data. It deletes the volumes.
 
 Use `pnpm stand down --id mobile-review` to close Wi-Fi access and stop Watch
 and the containers. This keeps the data for the next run.
@@ -615,12 +809,20 @@ the address and error so the agent can diagnose the installed app.
 
 When the process calls for an owner preview or the owner requests one, check
 the computer and phone links for the agreed screen after the stand reports
-readiness. For one portal screen, both links use the same stand. Send both links and open the QR without a separate request.
+readiness. For each screen, both links use the same stand. Send both links and open the QR without a separate request.
 Use the same phone URL
 for the link and the QR, including the locale, path, query and fragment.
-For a screen outside mobile portal access, explain the limit and give the
-checked computer link. If you use a separate mobile HTTPS rehearsal, use its
-checked screen URL for the QR and report any changed settings.
+Prepare and verify the portal and each enabled panel link and QR. Open the
+requested screen's QR again after changes without restarting a healthy stand.
+Keep the demo credentials beside it. Encode only the checked URL. For an
+[operator](#operator-sign-in-on-a-preview), provide the current code separately
+when requested by the form. On Wi-Fi a fresh browser opening a protected
+Console section can receive the normal login page instead of a 404. If sign-in
+returns home, scan the same QR again. If a signed-in user lacks access, the
+screen remains unavailable.
+A path shares the portal session. Use a separate browser or sign out before
+switching roles. A second tab shares that session. Separate panel hosts have
+independent sessions. Stopping the listener does not revoke sessions.
 
 Generate the QR locally with `qrcode` from the web package. Use an installed
 checkout of the same product. If needed, install the checkout's workspace
@@ -874,7 +1076,8 @@ pnpm --filter web test src/widgets/finance-preview/use-income-report.test.tsx
 
 ## What an agent gives the reviewer
 
-The default manual preview profile uses `demo.user@preview.amcore.test` (USER) and
+For [product profiles](#choose-a-profile), use the verified product credentials.
+Standard preview uses `demo.user@preview.amcore.test` (USER) and
 `demo.super-admin@preview.amcore.test` (SUPER_ADMIN when enabled), with the public
 demo password `Demo!AMCore2026`. Recreating the stand preserves these credentials.
 For the AMSpace finance profiles, use the participant and password printed by
@@ -894,7 +1097,7 @@ Run its `--preview` generator only when `locales.json` serves one locale and `ad
 The adapter records provenance before writing and preserves later owner changes.
 It does not introduce a global preview profile.
 
-`--profile user` prepares only USER; `--profile organization` additionally creates
+The default preview and `--profile user` prepare USER and, when enabled, the Console operator. Like `--profile organization`, they create
 an organization owned by USER with its organization ADMIN membership.
 `--profile organization-roles` instead seeds a large reproducible dataset for the role editor: three
 organizations, 55 custom roles (presets, advanced and DENY rules, shared and duplicate rules, one role
@@ -1014,9 +1217,8 @@ instead of silently resetting the reviewer's scenario.
 ### Operator sign-in on a preview
 
 An operator (the `SUPER_ADMIN` role, the person who uses the Operations Console, called the
-Console below) must pass a second factor. A new preview stand whose Console
-runs in **path mode** (the Console is served under the product address, for example `/admin`)
-therefore prepares it in the stand's own disposable database only: an
+Console below) must pass a second factor. A new ordinary preview with an enabled Console
+prepares MFA in the stand's own disposable database in both placements. It uses an
 encryption key for that stand, the active MFA protocol (the same seed the `e2e` stands use),
 and the demo operator's enrollment through the real enrollment screen. Enforcement stays on.
 No application code and no deployment setting changes, and nothing here is activation
@@ -1025,36 +1227,40 @@ evidence for a deployment. Never switch the check off for a preview; create a ne
 To review the Console as the demo operator:
 
 1. Check that the Console is on: `mode` in `packages/shared/src/config/admin-console.json` is
-   `path`. In `disabled` mode `/admin` answers 404.
+   `path` or `host`. In `disabled` mode `/admin` answers 404.
 2. Create a fresh preview stand, for example `pnpm stand preview --id console-review`. The
    default profile is enough for screens that need only accounts; add `--profile <name>` only
    when the screen needs the data of a profile described in this guide. The command prints the
    product URL, the demo accounts and the stop command, for example `URL:
-http://app-<id>.localhost:<port>` and `SUPER_ADMIN: demo.super-admin@preview.amcore.test`.
+https://app-<id>.localhost:<port>` and `SUPER_ADMIN: demo.super-admin@preview.amcore.test`.
    The `localhost` address opens only on the machine that runs the stand.
-3. Open the printed product URL and sign in as `demo.super-admin@preview.amcore.test` with the
+3. Use the portal login for path mode and the Console login for host mode. Sign in as `demo.super-admin@preview.amcore.test` with the
    public demo password. The page asks for a code from an app.
-4. Run `pnpm stand code --id console-review`. It prints one line, for example
+4. Run `pnpm stand code --id console-review`. Use the running stand’s ID instead
+   of `console-review` for another preview. It prints one line, for example
    `Operator demo.super-admin@preview.amcore.test: code 123456 (valid for about 21 s)`.
-   Enter the digits at once. If the page refuses them, run the command again. The owner needs no
+   Enter the digits at once. If the code expired or was used, wait for the next interval before requesting another. The owner needs no
    phone app: whoever has the checkout runs the command, either the owner in a terminal or you,
    who then pass the six digits on in the chat. A code is useless after its seconds run out, so
    share it only for this disposable local demo, never for a production account.
-5. Product sign-in returns to the product home. Open the Console link or its overview
-   (`/<alias>` with one served locale, `/<locale>/<alias>` with several), then the screen under review.
+5. Open the checked Console link again if the login redirects to the home page.
+   If a sensitive action asks for confirmation, check the account and target.
+   Use the operator’s password or a fresh code as requested. Test changes only
+   on disposable data with permission. Reload the record to check the outcome
+   before repeating an interrupted action.
 
 What goes wrong, and what to do:
 
-| What you see                                         | Cause                                                                            | What to do                                                                                                                                                 |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sign-in answers "MFA unavailable"                    | The stand was created before this feature, or it has the Console on its own host | Create a new stand with a new ID; a repeated `preview` cannot add it. Remove the old one with `pnpm stand down --id <old-id> --purge` when nobody needs it |
-| `pnpm stand code` says the stand has no operator MFA | Same as above                                                                    | Same as above                                                                                                                                              |
-| The sign-in page says "Too many attempts"            | The sign-in start limit, see below                                               | Wait about ten minutes, then sign in once                                                                                                                  |
-| The code is refused                                  | It expired while you typed                                                       | Run `pnpm stand code` again                                                                                                                                |
+| What you see                                         | Cause                                                             | What to do                                                                                                             |
+| ---------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Sign-in answers "MFA unavailable"                    | The stand predates operator preparation or uses a special fixture | Keep the old stand and [choose a new ID](#update-or-roll-back-a-preview). Repeating `preview` cannot add operator MFA. |
+| `pnpm stand code` says the stand has no operator MFA | Same as above                                                     | Same as above                                                                                                          |
+| The sign-in page says "Too many attempts"            | The sign-in start limit, see below                                | Wait about ten minutes, then sign in once                                                                              |
+| The code is refused                                  | It expired or was already used                                    | Wait for the next code and run `pnpm stand code` again                                                                 |
 
 Check the stand's creation options, profile and topology, as well as `mode` in
 `admin-console.json`. A command can select a host topology independently of that source file.
-These are common causes, not an exhaustive diagnosis: if a fresh eligible path-mode stand
+These are common causes, not an exhaustive diagnosis: if a fresh eligible stand
 still fails, inspect its API logs before replacing it again.
 
 The first `preview` run enrolls the operator and keeps the factor secret and the backup codes
@@ -1070,13 +1276,11 @@ count too, so several rebuilds plus scripted probes in a row end with "Too many 
 is the limit working, not a broken stand. A new stand starts at zero, so creating one is also a
 valid way to continue at once.
 
-**Every owner walkthrough for a Console screen must include these steps** (sign in, run
-`pnpm stand code`, enter the code). Without them the reviewer cannot reach the screen.
+For the demo operator, include sign-in, `pnpm stand code` and code entry in every Console walkthrough.
+For a product operator, use the product profile's verified MFA instructions. The command prints only the demo operator's code.
 
-Limits: a stand with the Console on its own host (**host topology**: the Console has an address
-separate from the product) and the `account-mfa-ui` profile (which keeps the protocol only
-prepared) do not get this; the `user` profile has no operator. Review a Console screen in path
-mode unless the change is about the host itself; host behavior has its own `e2e` lanes. A bare
+The `account-mfa-ui` fixture simulates enrollment and cannot prove operator access.
+If the saved factor is missing, preserve the old stand and use a new ID.
 A manually started web or API process has no managed database protocol, so operator
 sign-in is unavailable there.
 
@@ -1161,16 +1365,31 @@ step outside the managed commands. Image removal frees the engine's image record
 the disk actually recovered depends on shared layers, and the BuildKit build cache
 (including the pnpm cache mounts below) is a separate store these commands do not touch.
 
-Before `compose build` runs, the stand records the attempt in its manifest. Only a
-successful, unsignalled return of the command (exit 0) settles it; an exit 0 that
-follows a signal this process sent to any managed group while the build ran (for
-example Ctrl-C) does not count. A non-zero exit, a signal such as Ctrl-C, a spawn or
-transport error, or a crash leaves the attempt
-**unresolved**, because a host-side result does not show whether the Docker daemon is
-still exporting an image for this stand. Purge still removes everything it can
-prove, but reports cleanup incomplete, keeps the stand record and its source, and
-`closeout` refuses until the attempt is resolved. A new build for the same stand
-is refused while an attempt is unresolved, and a later successful build never hides
+The stand records its explicit build before sending the command to Docker.
+Managed startup uses the resulting local image IDs. If a required image is
+missing, startup reports an error instead of triggering a new build from
+`compose up` or the seed command.
+
+To stop a foreground stand during its build, press Ctrl-C once. Application
+startup stops and the current build may take minutes to finish. Press Ctrl-C
+again to force interruption. The queue retains the slot if Docker's outcome
+is uncertain. Once Watch is ready, Ctrl-C stops Watch and keeps the stand.
+E2E interruption and configured deadlines can stop the build without waiting
+for its result.
+
+For a detached mobile preview, `pnpm stand down --id <stand-id>` requests the
+same stop. It can wait more than 30 seconds for an active build. Ctrl-C cancels
+the wait and any pending cleanup in that command. The owner still handles
+the stop request. Check `pnpm stand status --id <stand-id>` before restarting
+or recovering the same ID.
+
+The stand accepts a successful Compose return if it sent no signal to the build.
+It also records cases where the command could not have been sent. If the stand
+exits after saving proof but before closing the queue entry, `down` or `recover`
+applies that proof before cleanup. An uncertain error or interruption leaves the
+attempt unresolved. Purge removes what it can prove, reports incomplete cleanup
+and keeps the recovery data. Closeout refuses while an attempt is unresolved.
+A new build is refused while an attempt is unresolved, and a later successful build never hides
 an older one. Resolve it by explicit risk acceptance:
 
 ```sh
@@ -1186,9 +1405,7 @@ as usual and reports every accepted attempt and its reason separately (`ACCEPTED
 lines, the manifest's `closeout.acceptedRisk`, and a final message that says only
 physical absence was verified): acceptance does not prove that no late image export
 remains. It is a maintainer decision: agents must not pass the flag on their own
-authority. Engine-side build status (a Docker build-history record per service)
-could prove that a build finished, but it needs a newer buildx plugin and has short
-retention, so it is not used yet.
+authority. The [queue has a separate recovery decision](local-resources.md#recover-after-an-interruption).
 
 An ordinary removal failure is a different case and is never resolved by accepting
 risk: a foreign tag or alias on a stand image, a foreign container that still uses it,
@@ -1215,8 +1432,8 @@ The wrapper record also names its runner's recovery manifest; wrapper recovery
 or closeout refuses an unfinished runner, including one in an external fixture.
 Active groups retire only after a complete process census proves their absence;
 a bounded count/digest audit records those retirements. Signalling requires a live
-member's recorded PID and birth identity. Recovery refuses surviving recorded
-members and ambiguous group identities. A foreign leader with the same numeric
+member's recorded PID and birth identity. After the [Wi-Fi recovery step](#review-a-preview-from-a-phone-on-the-same-wi-fi),
+recovery refuses any remaining recorded processes and ambiguous group identities. A foreign leader with the same numeric
 ID is distinguishable only with a different recorded leader birth; it is never
 adopted or signalled. New leases also record the supervisor birth. Legacy leases
 with a live numeric occupant but no supervisor birth still refuse recovery.
@@ -1362,16 +1579,13 @@ Before building stand images, the managed runner checks for the digest-pinned
 pnpm image used by the migrator. If the image is missing, the runner pulls it and
 retries transient registry failures before starting the build.
 
-The `apps/api` and `apps/web` Dockerfiles keep the pnpm store (and, for the api
-`deploy` step, pnpm's registry-metadata cache) in BuildKit cache mounts
-(`id=pnpm-store`, `id=pnpm-metadata`), not in image layers. The mounts are shared by
-every build on the machine, so all worktrees and stands reuse one set of downloaded
-packages. A lockfile, manifest or `apps/api/prisma` change that invalidates the
-install layer re-links packages from disk instead of downloading them again; a
-source-only change costs no package traffic. This matters on metered connections:
-a cold api+web build downloads a few hundred MB once, later builds download close
-to nothing. Integrity checking is unchanged — `--frozen-lockfile` still verifies
-every package against the lockfile hashes.
+The API and web builds can reuse the pnpm store on the same builder
+(`pnpm-store`). The API deployment step also caches registry metadata
+(`pnpm-metadata`). The migrator uses separate mounts
+(`migrator-pnpm-store` and `migrator-pnpm-metadata`).
+These caches live outside the images. A builder can evict them between runs.
+Even a source-only edit can then trigger package and Prisma engine downloads.
+The builds still use the frozen lockfile and package integrity checks.
 
 pnpm 12 reads these settings from `pnpm_config_*` variables; `npm_config_*` and
 `PNPM_STORE_DIR` are ignored, which silently disables the cache mount. Check
@@ -1477,13 +1691,19 @@ failed; test setup does not certify a production deployment.
 
 ## Passkey preview
 
-Prepare the owned HTTPS portal fixture on both devices.
+This profile registers an extra probe account even when the demo account exists.
+It requires public signup. A desktop HTTPS preview can run with organization
+creation disabled. With either panel on a separate host, use
+`pnpm stand preview --id passkeys-mac --profile passkeys-user --settings-policy preserve`
+on macOS. Check the printed Portal URL for HTTPS before signing in.
+
+Phone access also requires organization creation. For Wi-Fi, run
 
 ```sh
 pnpm stand preview --id passkeys-review --profile passkeys-user --mobile-ip <private-ip>
 ```
 
-Use the printed Mobile portal address on both devices. Sign in with the printed
+For Wi-Fi, use the same printed Portal address on both devices. Sign in with the printed
 user account, open **Account security**, and add a key. The fixture confirms this
 demo user's email. Chromium first proves registration and revocation with a virtual
 authenticator. Use a physical device to check the platform prompt, synchronization

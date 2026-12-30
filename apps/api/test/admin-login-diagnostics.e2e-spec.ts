@@ -17,7 +17,7 @@ import {
 } from './helpers'
 import { holdLoginSnapshot } from './helpers/login-diagnostics-snapshot'
 import { seedDomainOperatorSession } from './operator-auth.fixture.js'
-import { prepareOrganization } from './organization-fixture'
+import { prepareOrganization } from './organization-fixture.js'
 
 describe('Admin login diagnostics (HTTP and real database)', () => {
   let context: E2ETestContext
@@ -132,7 +132,15 @@ describe('Admin login diagnostics (HTTP and real database)', () => {
       systemRole: 'USER',
     })
     await detail(user.id, regular).expect(403)
-    await prepareOrganization(context.app, regular, { name: 'Diagnostic organization' })
+    const org = await prepareOrganization(context.app, regular, { name: 'Diagnostic organization' })
+    expect(
+      await context.prisma.memberRole.count({
+        where: {
+          member: { organizationId: org.id, userId: user.id },
+          role: { name: 'ADMIN', isSystem: true },
+        },
+      })
+    ).toBe(1)
     await detail(user.id, regular).expect(403)
     await context.prisma.user.update({ where: { id: actorId }, data: { systemRole: 'USER' } })
     await detail(user.id).expect(403)

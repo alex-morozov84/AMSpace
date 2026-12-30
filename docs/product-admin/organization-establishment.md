@@ -14,7 +14,7 @@ First platform SUPER_ADMIN -> separate trusted procedure -> optional Console
 
 ## Choose deployment policies
 
-Both settings belong to the API environment. Restart or roll out every API replica
+[Set product limits](placement-and-sessions.md#set-product-access) before choosing deployment flags. Roll out every API replica
 with consistent values. Hiding a button or changing only a command's environment
 does not change the policy on another replica.
 
@@ -25,8 +25,7 @@ does not change the policy on another replica.
 | `false`       | `true`                | Existing or invited accounts can create companies                 |
 | `false`       | `false`               | Closed installation with trusted initial setup                    |
 
-`AUTH_PUBLIC_SIGNUP_ENABLED` and `ORG_SELF_SERVICE_CREATION_ENABLED` default to
-`true` in the AMCore starter. AMSpace requires both to be `false` and refuses
+`AUTH_PUBLIC_SIGNUP_ENABLED` and `ORG_SELF_SERVICE_CREATION_ENABLED` default to `true` only with configurable access. AMSpace requires both to be `false` and refuses
 to start if either is `true`. Self-service creation in AMCore requires personal bearer admission and its current
 [session/MFA checks](../auth/mfa-foundation.md#session-admission). It adds no
 creation-specific email-verification or fresh-authentication requirement.

@@ -185,7 +185,7 @@ export async function PortalApplication({
     >
       {parsed.data === 'finance' ? (
         <ClientMessages namespaces={['financePreview']}>
-          <FinanceEntry preview={process.env.AMSPACE_FINANCE_PREVIEW === '1'} />
+          <FinanceEntry preview={process.env.AMCORE_PRODUCT_PREVIEW === '1'} />
         </ClientMessages>
       ) : (
         <ClientMessages namespaces={['coins']}>

@@ -1,6 +1,7 @@
 import { Action, type RequestPrincipal, Subject, SystemRole } from '@amcore/shared'
 
 import { assertPortalRoleChanges, portalRoleId, readPortalAccess } from './portal-access.service.js'
+import { bindStaffForTest } from './staff-principal.test-support.js'
 
 const org = 'portal-org'
 const owner = portalRoleId(org, 'owner')
@@ -8,10 +9,11 @@ const finance = portalRoleId(org, 'finance')
 
 const staff: RequestPrincipal = {
   type: 'jwt',
-  staffSession: true,
   sub: 'owner',
   systemRole: SystemRole.User,
 }
+
+bindStaffForTest(staff)
 
 function membership(ids: string[], organizationId = org, withPermissions = true) {
   const subjects = (id: string) => {
@@ -69,21 +71,31 @@ describe('AMSpace application access', () => {
     })
   })
 
-  it.each([
-    { ...staff, staffSession: undefined },
-    { ...staff, type: 'api_key' as const },
-  ])('denies the owner without a personal staff credential', async (actor) => {
-    await expect(
-      assertPortalRoleChanges(membership([owner]), org, actor, [finance])
-    ).rejects.toThrow()
-  })
+  it.each([{ ...staff }, { ...staff, staffSession: true }, { ...staff, type: 'api_key' as const }])(
+    'denies the owner without a personal staff credential',
+    async (actor) => {
+      await expect(
+        assertPortalRoleChanges(membership([owner]), org, actor, [finance])
+      ).rejects.toThrow()
+    }
+  )
 
   it('allows the owner to change applications and protects the ownership grant', async () => {
     await expect(
       assertPortalRoleChanges(membership([owner]), org, staff, [finance])
     ).resolves.toBeUndefined()
     await expect(
-      assertPortalRoleChanges(membership([finance]), org, { ...staff, sub: 'guest' }, [finance])
+      assertPortalRoleChanges(
+        membership([finance]),
+        org,
+        bindStaffForTest({ ...staff, sub: 'guest' }),
+        [finance]
+      )
+    ).rejects.toThrow()
+    await expect(
+      assertPortalRoleChanges(membership([owner]), 'foreign', staff, [
+        portalRoleId('foreign', 'finance'),
+      ])
     ).rejects.toThrow()
     await expect(
       assertPortalRoleChanges(membership([owner]), org, staff, [owner])

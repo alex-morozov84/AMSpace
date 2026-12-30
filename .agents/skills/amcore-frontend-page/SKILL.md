@@ -9,6 +9,9 @@ Read PROJECT_CONTEXT.md and applicable checkout instructions. For screen changes
 label or isolated spacing fix, apply [amcore-ui-design](../amcore-ui-design/SKILL.md)
 before development and before showing the result.
 
+Before displaying or editing instants, read [Account time](../../../docs/frontend/shared-ui-and-shadcn.md#timestamps).
+Separate calendar values from instants and verify the same instant across account modes.
+
 When replacing a fork's portal home page, check the [passkey setup suggestion](../../../docs/auth/passkeys.md#keep-the-setup-suggestion-on-your-home-page).
 Place it after session admission and verify enabled and disabled behavior if the fork uses it.
 
@@ -26,6 +29,9 @@ For photo lists or galleries, propose copies sized to the screen. Check whether
 the photos require a user session and follow [Show photos from private storage](../../../docs/media/private-photos.md)
 for private variants, per-attachment access and cleanup.
 
+For phone attachments, use [photo capture](../../../docs/frontend/photo-attachments.md) or
+[video selection and recording](../../../docs/frontend/video-attachments.md). Check the document permissions and the file fallback before promising in-page recording.
+
 ## Redesign or change interactions on an existing page or card
 
 Read [shared UI](../../../docs/frontend/shared-ui-and-shadcn.md),
@@ -34,7 +40,7 @@ and the [FSD boundaries](../../../docs/frontend/fsd-boundaries-and-guardrails.md
 Reuse existing controls and semantic tokens. Keep the route, FSD slice
 and data ownership in place for appearance-only changes. Preserve import
 boundaries and use public entry points when adding imports. A label-only edit
-uses [focused verification](../../../docs/frontend/testing.md), as does an isolated shared primitive. For a requested preview follow the [handoff guide](../../../docs/operations/local-stands.md#handoff-a-preview-with-a-phone-qr).
+uses [focused verification](../../../docs/frontend/testing.md), as does an isolated shared primitive. For portal and panel previews, verify the requested role and open the exact screen QR. Follow the [handoff guide](../../../docs/operations/local-stands.md#handoff-a-preview-with-a-phone-qr).
 
 Use [component organization](../../../docs/frontend/architecture-and-conventions.md#component-organization)
 before extracting a component. Justify it by independent behavior, state or
@@ -68,7 +74,7 @@ routing, rendering or metadata, read the installed Next docs in the [framework c
    Keep the server boundary unless an interactive leaf needs a client. Use
    data-patterns for data ownership, forms and mutations.
 3. Reuse [shared controls](../../../docs/frontend/shared-ui-and-shadcn.md).
-   Apply localized copy, accessible semantics, focus and recovery. Check
+   Apply [localized copy](../../../docs/frontend/i18n-and-errors.md#recipe-add-a-ui-string), accessible semantics, focus and recovery. Check
    [CSP and rendering](../../../docs/frontend/browser-security-and-csp.md)
    when introducing third-party resources or changing the rendering strategy.
    For list search, read the [search overview](../../../docs/frontend/search/README.md)

@@ -14,6 +14,7 @@ export const productAdminE2ePlans = {
     ],
   },
   'staff-host': {
+    configured: true,
     lane: 'product-admin-real-stack',
     fixture: 'product-admin-three-host',
     files: ['product-admin-host.spec.ts'],

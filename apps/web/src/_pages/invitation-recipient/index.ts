@@ -1,4 +1,5 @@
-export { RecipientAuth, type RecipientAuthProps } from './ui/recipient-auth'
+export type { RecipientAuthProps } from './ui/recipient-auth'
+export { RecipientAuth } from './ui/recipient-auth-loader'
 export { RecipientFrame } from './ui/recipient-frame'
 export { RecipientSkeleton } from './ui/recipient-skeleton'
 export { RecipientStatus, type RecipientStatusProps } from './ui/recipient-status'

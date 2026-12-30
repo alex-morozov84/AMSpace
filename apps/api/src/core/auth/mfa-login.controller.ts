@@ -173,6 +173,9 @@ export class MfaLoginController {
   }
 
   @Post('complete')
+  @ApiForbiddenResponse({
+    description: 'Mixed credentials, invalid private transport or denied staff admission',
+  })
   @ApiResponse({
     status: 200,
     headers: {
@@ -190,7 +193,6 @@ export class MfaLoginController {
   @ApiOperation({
     summary:
       'Issue credentials once from committed proofs; pending publication grants no normal access',
-    description: 'AMSpace returns 403 when a staff session would be issued to a non-owner.',
   })
   @SchemaResponses(
     {

@@ -7,7 +7,8 @@ import { expect, test } from '@playwright/test'
 import { closeCredentialPage } from '../shared/credential-artifacts'
 import { productPath } from '../shared/product-settings'
 import { activeTarget } from '../support/managed-target.mjs'
-import { prepareOrganization, preparePortalOwner } from '../support/organization-fixture'
+import { prepareAdminOrganization } from '../support/organization-account'
+import { prepareStaffAccess } from '../support/product-expectations'
 
 import { directApi } from './credential-containment.helpers'
 import {
@@ -19,10 +20,11 @@ import {
   TEST_PASSWORD,
   uniqueEmail,
 } from './helpers'
+import { expectSecretAbsent } from './key-disclosure'
 
 test.use({ trace: 'off', screenshot: 'off', video: 'off' })
 test.afterEach(({ page }, info) => closeCredentialPage(page, info))
-for (const change of ['same-user-login', 'other-user-login'] as const) {
+for (const change of ['same-user-login', 'other-user-login', 'denied-login'] as const) {
   test(`own keys: delayed 201 cannot reveal after ${change}`, async ({ page, context }) => {
     test.setTimeout(120000)
     const target = activeTarget()
@@ -37,9 +39,8 @@ for (const change of ['same-user-login', 'other-user-login'] as const) {
     }
     expect((await signInPreparedBrowserAccount(context.request, email)).status()).toBe(200)
     const login = await directApi('auth/login', auth.data)
-    const organization = prepareOrganization(login.user.id, 'Session boundary proof')
+    const organization = prepareAdminOrganization(login.user.id, 'Session boundary proof')
     const adminOrigin = productAdministrationOrigin()
-    preparePortalOwner(login.user.id, organization.id)
     await ensureAdministrationSession(context, email)
     const path = new URL(productPath(productAdminPath('/settings/api-keys')), adminOrigin).href
     await page.goto(`${path}?organizationId=${organization.id}`)
@@ -66,6 +67,14 @@ for (const change of ['same-user-login', 'other-user-login'] as const) {
     const ready = new Promise<void>((resolve) => {
       committed = resolve
     })
+    const profileUrl = new URL('/api/auth/me', adminOrigin).href
+    const oldBinding = (await context.request.get(profileUrl)).headers()['x-amcore-context-session']
+    expect(oldBinding).toBeTruthy()
+    const delivered = page.waitForResponse(
+      (r) =>
+        r.request().method() === 'POST' &&
+        r.url() === new URL('/api/own-api-keys', adminOrigin).href
+    )
     await page.route('**/api/own-api-keys', async (route) => {
       if (route.request().method() !== 'POST') return route.continue()
       const response = await route.fetch()
@@ -78,27 +87,44 @@ for (const change of ['same-user-login', 'other-user-login'] as const) {
     await ready
     const separate = adminOrigin !== target.origins.product
     const replacement = change === 'same-user-login' ? email : uniqueEmail('new-owner')
-    if (change === 'other-user-login') {
+    const denied = change === 'denied-login'
+    if (change !== 'same-user-login') {
       await logoutViaApi(context.request, target.origins.product)
-      const signedIn = await signInPreparedBrowserAccount(context.request, replacement)
-      expect(signedIn.status()).toBe(200)
+      const prepared = await signInPreparedBrowserAccount(context.request, replacement)
+      expect(prepared.status()).toBe(200)
     }
-    const deniedStaffLogin = separate && change === 'other-user-login'
     if (separate || change === 'same-user-login') {
       await logoutViaApi(
         context.request,
         adminOrigin,
         separate ? '/api/product-admin/auth/logout' : '/api/auth/logout'
       )
+      if (separate && change === 'other-user-login') prepareStaffAccess(replacement)
       const loginPath = separate ? '/api/product-admin/auth/login' : '/api/auth/login'
       const replaced = await browserCredentialRequest(context.request, loginPath, {
         headers: { origin: adminOrigin },
         data: { ...auth.data, email: replacement },
       })
-      expect(replaced.status()).toBe(deniedStaffLogin ? 403 : 200)
+      expect(replaced.status()).toBe(denied ? 403 : 200)
+    }
+    const identity = await context.request.get(profileUrl)
+    if (denied) expect(identity.status()).toBe(401)
+    else {
+      expect(identity.status()).toBe(200)
+      expect((await identity.json()).user.email).toBe(replacement)
+      const binding = identity.headers()['x-amcore-context-session']
+      expect(binding).toBeTruthy()
+      expect(binding === oldBinding).toBe(false)
     }
     release()
+    const response = await delivered
+    expect(response.status()).toBe(201)
+    expect(await response.finished()).toBeNull()
+    const { binding: issuedFor, data } = await response.json()
+    expect(issuedFor === oldBinding).toBe(true)
+    expect(typeof data?.key === 'string' && data.key.startsWith('amcore_live_')).toBe(true)
     await expect(page.getByText(t.sessionChanged, { exact: true })).toBeVisible()
+    await expectSecretAbsent(page, data.key)
     expect(
       await page
         .locator('input')

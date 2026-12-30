@@ -1,4 +1,3 @@
-import { amspaceProfiles } from './amspace-profiles.mjs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { join } from 'node:path'
 import { compose } from './docker.mjs'
@@ -11,7 +10,7 @@ const web = [
 ]
 const api = [['apps/api/src', ['ts', 'tsx', 'json']]]
 const shared = ['packages/shared/src', ['ts', 'tsx', 'json']]
-const settings = ['locales', 'admin-console', 'product-admin']
+const settings = ['locales', 'admin-console', 'product-admin', 'product-access']
 
 export function watchDefinition(stand, service) {
   const inputs = service === 'web' ? web : api
@@ -36,10 +35,10 @@ export function watchDefinition(stand, service) {
           '**/*.test.*',
           '**/*.spec.*',
           '**/*-spec.*',
-          ...(path === shared[0] ? settings.map((name) => `config/${name}.json`) : []),
-          ...(path === api[0][0] && amspaceProfiles.includes(stand.fixtureProfile)
+          ...(path === api[0][0] && stand.productStand?.capture
             ? ['infrastructure/email/providers/mock.provider.ts']
             : []),
+          ...(path === shared[0] ? settings.map((name) => `config/${name}.json`) : []),
           ...(path === web[0][0] && stand.fixtureProfile === 'account-mfa-ui'
             ? ['_app/account-security/ui/client.tsx', '_app/account-security/ui/preview-adapter.ts']
             : []),
@@ -69,7 +68,8 @@ export async function watchStand(stand, onReady) {
   ])
   if ((await snapshot(stand.worktree)) !== stand.sourceHash)
     throw new Error('Source changed during startup. Rerun the same command to include the changes.')
-  await onReady?.()
+  // Check the source before opening Wi-Fi or starting the name publishers.
+  const mobile = await onReady?.()
   console.log('Auto-update ready. Press Ctrl+C to stop watching and keep the stand running.')
-  await watch
+  await (mobile ? Promise.race([watch, mobile.failed]) : watch)
 }

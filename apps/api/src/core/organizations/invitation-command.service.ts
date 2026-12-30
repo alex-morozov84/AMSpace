@@ -23,7 +23,11 @@ import {
 } from '../invitations/invitation-role-intent.js'
 import { rejectManagedInvitation } from '../invitations/provisioning-settlement.js'
 
-import { assertInvitationActor, type InvitationActor } from './invitation-actor.js'
+import {
+  assertInvitationActor,
+  type InvitationActor,
+  invitationBrowserPrincipal,
+} from './invitation-actor.js'
 import { InvitationAuthorization } from './invitation-authorization.js'
 import { InvitationEmailService, type InvitationMailSnapshot } from './invitation-email.service.js'
 import { invitationClock, lockInvitation, lockInvitationOrg } from './invitation-locks.js'
@@ -167,7 +171,7 @@ export class InvitationCommandService {
       dto.roleIds ?? [(await invitationDefaultRole(tx)).id],
       orgId
     )
-    await this.assertPortalIntent(tx, orgId, actor.principal, frontend, roles)
+    await this.assertPortalIntent(tx, orgId, invitationBrowserPrincipal(actor), frontend, roles)
     await this.limiter.consume(orgId, canonical, actor.principal.sub)
     const target = await tx.user.findUnique({
       where: { emailCanonical: canonical },
@@ -264,7 +268,7 @@ export class InvitationCommandService {
       throw invitationConflict(InviteErrorCode.INVITE_GENERATION_CONFLICT)
     const frontend =
       invite.frontendDestination === 'site' && invite.placementFingerprint ? 'site' : 'admin'
-    await this.assertPortalIntent(tx, orgId, actor.principal, frontend, roles)
+    await this.assertPortalIntent(tx, orgId, invitationBrowserPrincipal(actor), frontend, roles)
     await this.limiter.consume(orgId, invite.emailCanonical, actor.principal.sub)
     const { token } = await issueInvitation(tx, {
       frontend: this.email.destination(frontend),

@@ -10,7 +10,7 @@ import { PrismaService } from '../../prisma/index.js'
 import { AuditLogService } from '../audit/index.js'
 import { rejectManagedInvitation } from '../invitations/provisioning-settlement.js'
 
-import type { InvitationActor } from './invitation-actor.js'
+import { type InvitationActor, invitationBrowserPrincipal } from './invitation-actor.js'
 import { InvitationAuthorization } from './invitation-authorization.js'
 import { invitationClock, lockInvitation, lockInvitationOrg } from './invitation-locks.js'
 import {
@@ -58,7 +58,7 @@ export class InviteRevokeService {
       const invite = await lockInvitation(tx, inviteId, orgId)
       if (!invite) throw new NotFoundException('Invitation')
       if (invite.frontendDestination === 'site' && invite.placementFingerprint)
-        await assertPortalAdministrationActor(tx, orgId, actor.principal)
+        await assertPortalAdministrationActor(tx, orgId, invitationBrowserPrincipal(actor))
       if (invite.generation !== generation)
         throw invitationConflict(InviteErrorCode.INVITE_GENERATION_CONFLICT)
       if (invite.acceptedAt) throw invitationConflict(InviteErrorCode.INVITE_SETTLED)

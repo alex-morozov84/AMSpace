@@ -154,7 +154,8 @@ Add a check before showing only when a concrete risk prevents safe inspection.
 1. Before starting the stand, check that the working copy and commit match
    the version the owner agreed to review. Use the task's working version
    when that is the agreed target. Use the latest `main` only when the owner
-   agreed to review that version. Start the
+   agreed to review that version. [Check the profile and product restrictions](../operations/local-stands.md#choose-a-profile).
+   If a closed product lacks a compatible profile, report the gap. Keep the restrictions. Start the
    [managed preview](../operations/local-stands.md#what-an-agent-gives-the-reviewer)
    from the matching working copy. Use separate stand IDs for parallel tasks.
 2. The stand's `preview-verified` status records managed checks. For HTTPS,
@@ -166,8 +167,8 @@ Add a check before showing only when a concrete risk prevents safe inspection.
    any operating system prompt. For every preview, verify sign-in for the
    required role and check the agreed screen before handoff.
 3. When the agreed screen supports phone access, prepare the
-   [private Wi-Fi portal](../operations/local-stands.md#review-a-preview-from-a-phone-on-the-same-wi-fi).
-   Use one HTTPS stand for the same portal screen on both devices. Reuse an
+   [private Wi-Fi preview](../operations/local-stands.md#review-a-preview-from-a-phone-on-the-same-wi-fi).
+   Use one HTTPS stand for the same screen, including enabled panels, on both devices. Reuse an
    existing compatible stand for the task. Reuse trust from earlier previews
    on the same Mac. On a new phone, provide
    the public certificate or profile and the steps the owner needs.
@@ -213,6 +214,27 @@ version and say how to open it. Otherwise record the agreed design and how to
 check it. Before asking the owner to choose a design, check that they can open
 each option you present. If publication is deferred, use an authorized way to
 share the materials locally.
+
+### Transfer the next action
+
+When another contributor must act, send the owner a copyable prompt with
+the task, recipient, accessible references, authority and next action.
+Use the team's existing task record. Check where you may write before
+saving the handoff. If only the owner needs to decide, ask in the current
+session.
+
+For a review handoff, identify the exact candidate and evidence revision.
+The reviewer saves separate product and documentation verdicts in the
+agreed place outside the candidate. Before sending the prompt, reconcile
+open findings with decisions and evidence added since the last summary.
+Return every open finding to the author after a refusal. On repeat review,
+show the changes to the candidate and evidence separately. Carry forward
+checks that still apply.
+
+If the reviewer cannot write anywhere, include the full verdict, findings
+and evidence needed to continue in the prompt itself. Explain the result
+and limits to the owner, then stop writing after the transfer. See the
+[review refusal example](examples/plan-and-review.md#return-a-review-refusal).
 
 ## Verify the result and the instructions
 

@@ -13,25 +13,16 @@ import {
 import { apiClient } from '@/shared/api'
 import { personalKey, type QueryOwner } from '@/shared/api/query-session'
 
+import { moscowMinute } from './finance-calendar'
 import type { Operation } from './model'
 
 import 'client-only'
 
 const path = '/finance/operations'
 export const financeKey = (owner: QueryOwner) => [...personalKey(owner), 'finance'] as const
-const timeZone = 'Europe/Moscow'
 type Cursor = FinanceOperationList['next']
 
-const wallClock = new Intl.DateTimeFormat('sv-SE', {
-  timeZone,
-  dateStyle: 'short',
-  timeStyle: 'short',
-})
-
-export function moscowMinute(date: Date) {
-  return wallClock.format(date).replace(' ', 'T')
-}
-
+export { moscowMinute } from './finance-calendar'
 export function asJournalRow(row: FinanceOperation): Operation {
   return {
     id: row.id,

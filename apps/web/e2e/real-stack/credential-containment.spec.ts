@@ -1,11 +1,19 @@
-import { expect, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 
-import { isProductHome, productPath } from '../shared/product-settings'
-import { prepareOrganization } from '../support/organization-fixture'
+import { isProductHome, messages, productPath } from '../shared/product-settings'
+import { prepareAdminOrganization } from '../support/organization-account'
+import { publicSignup } from '../support/product-expectations'
 
 import { directApi, proveOwnedRefresh, rawWebRequest } from './credential-containment.helpers'
-import { postBrowserCredentials } from './helpers'
-import { loginViaUi, prepareAndSignIn, signOutViaUi, TEST_PASSWORD, uniqueEmail } from './helpers'
+import {
+  loginViaUi,
+  postBrowserCredentials,
+  prepareAndSignIn,
+  registerViaUi,
+  signOutViaUi,
+  TEST_PASSWORD,
+  uniqueEmail,
+} from './helpers'
 
 const METHODS = ['GET', 'HEAD', 'OPTIONS', 'POST', 'PUT', 'PATCH', 'DELETE']
 const DENIED = [
@@ -85,30 +93,72 @@ test('raw dot and malformed encoding cannot bypass the boundary', async ({ baseU
   }
 })
 
-test('user-only auth, authenticated denial, internal refresh and direct org API survive', async ({
-  browser,
-  baseURL,
-}) => {
+async function registerAndSignOut(page: Page, email: string) {
+  const pendingRegistration = page.waitForResponse(
+    (r) => r.url().endsWith('/api/auth/register') && r.request().method() === 'POST'
+  )
+  await registerViaUi(page, email, { name: 'Credential fixture' })
+  const registration = await pendingRegistration
+  expect(registration.status()).toBe(201)
+  const registered = await safeJson(registration)
+  await expect(page).toHaveURL(isProductHome)
+  await signOutViaUi(page)
+  await expect(page).toHaveURL((url) => url.pathname === productPath('/login'))
+  return (registered.user as { id: string }).id
+}
+
+async function existingAccount(page: Page, email: string) {
+  const id = await prepareAndSignIn(page, email, { name: 'Credential fixture' })
+  await expect(page).toHaveURL(isProductHome)
+  await signOutViaUi(page)
+  await expect(page).toHaveURL((url) => url.pathname === productPath('/login'))
+  return id
+}
+
+const title = publicSignup
+  ? 'user-only auth, authenticated denial, internal refresh and direct org API survive'
+  : 'closed signup refuses browser preparation and preserves existing login, refresh and direct org API'
+const details = publicSignup
+  ? {}
+  : { annotation: { type: 'case-id', description: 'closed-signup-containment' } }
+test(title, details, async ({ browser, baseURL }) => {
   if (!baseURL) throw new Error('Credential test requires configured web baseURL')
   const context = await browser.newContext({ baseURL })
   const email = uniqueEmail('credential-containment')
   try {
     const page = await context.newPage()
-    const publicSignup = await postBrowserCredentials(
-      context.request,
-      baseURL,
-      '/api/auth/register',
-      {
-        email,
-        password: TEST_PASSWORD,
-      }
-    )
-    expect(publicSignup.status()).toBe(403)
-    expect((await safeJson(publicSignup)).errorCode).toBe('PUBLIC_SIGNUP_DISABLED')
-    await prepareAndSignIn(page, email, { name: 'Credential fixture' })
-    await expect(page).toHaveURL(isProductHome)
-    await signOutViaUi(page)
-    await expect(page).toHaveURL((url) => url.pathname === productPath('/login'))
+    if (!publicSignup) {
+      const refusedRegistration = await postBrowserCredentials(
+        context.request,
+        baseURL,
+        '/api/auth/register',
+        { email, password: TEST_PASSWORD }
+      )
+      expect(refusedRegistration.status()).toBe(403)
+      expect((await safeJson(refusedRegistration)).errorCode).toBe('PUBLIC_SIGNUP_DISABLED')
+      await page.goto(productPath('/register'))
+      await expect(
+        page.getByRole('status').filter({ hasText: messages.auth.publicSignupClosed })
+      ).toBeVisible()
+      await expect(
+        page.getByRole('button', { name: messages.auth.register, exact: true })
+      ).toHaveCount(0)
+      const refused = await context.request.post('/api/auth/browser-context', {
+        headers: { origin: baseURL },
+        maxRedirects: 0,
+        data: { intent: 'register' },
+      })
+      expect(refused.status()).toBe(403)
+      expect((await safeJson(refused)).errorCode).toBe('PUBLIC_SIGNUP_DISABLED')
+      expect((await context.cookies()).some((c) => c.name === 'amcore_session')).toBe(false)
+      expect((await context.request.get('/api/auth/me')).status()).toBe(401)
+      await page.goto(productPath('/login'))
+      await expect(page.getByLabel(messages.auth.password, { exact: true })).toBeVisible()
+      await expect(page.locator('a[href$="/register"]')).toHaveCount(0)
+    }
+    const expectedId = publicSignup
+      ? await registerAndSignOut(page, email)
+      : await existingAccount(page, email)
     const pendingLogin = page.waitForResponse(
       (r) => r.url().endsWith('/api/auth/login') && r.request().method() === 'POST'
     )
@@ -116,7 +166,7 @@ test('user-only auth, authenticated denial, internal refresh and direct org API 
     const login = await pendingLogin
     expect(login.status()).toBe(200)
     const { user } = (await safeJson(login)) as { user: { id: string; email: string } }
-    expect(user.email).toBe(email)
+    expect(user.id).toBe(expectedId)
     await expect(page).toHaveURL(isProductHome)
     await page.close() // No background browser requests during the owned vault CAS.
     const cookie = (await context.cookies()).find(
@@ -134,7 +184,7 @@ test('user-only auth, authenticated denial, internal refresh and direct org API 
     await safeJson(alias)
     // Node fetch keeps direct API JWT fixtures out of browser traces.
     const auth = await directApi('auth/login', { email, password: TEST_PASSWORD })
-    const org = prepareOrganization(auth.user.id, 'Containment fixture')
+    const org = prepareAdminOrganization(user.id, 'Containment fixture')
     const switched = await directApi(`organizations/${org.id}/switch`, {}, auth.accessToken)
     const read = await directApi(`organizations/${org.id}`, undefined, switched.accessToken)
     expect(read.id).toBe(org.id)

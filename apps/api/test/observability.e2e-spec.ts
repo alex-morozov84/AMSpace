@@ -1,27 +1,22 @@
 import type { INestApplication } from '@nestjs/common'
 import request from 'supertest'
 
-import { DEFAULT_LOCALE } from '@amcore/shared'
-
-import { EmailService } from '../src/infrastructure/email/index.js'
-
-import { signInFixtureAccount } from './account-fixture'
 import {
   cleanDatabase,
   cleanOrgData,
   type E2ETestContext,
   seedSystemRoles,
-  setupE2ETest,
   teardownE2ETest,
 } from './helpers'
-import { prepareOrganization } from './organization-fixture'
+import { setupWithOpenSignup } from './open-signup.fixture.js'
+import { prepareOrganization } from './organization-fixture.js'
 
 describe('Observability metrics (e2e)', () => {
   let context: E2ETestContext
   let app: INestApplication
 
   beforeAll(async () => {
-    context = await setupE2ETest()
+    context = await setupWithOpenSignup()
     app = context.app
     await seedSystemRoles(context.prisma)
   }, 120000)
@@ -36,20 +31,16 @@ describe('Observability metrics (e2e)', () => {
   })
 
   it('exports metrics and records HTTP RED for 401, 404, and 429 without raw IDs', async () => {
-    const registered = await signInFixtureAccount(app, {
-      email: 'metrics@example.com',
-      password: 'StrongP@ss123',
-    })
+    const registered = await request(app.getHttpServer())
+      .post('/auth/register')
+      .send({ email: 'metrics@example.com', password: 'StrongP@ss123' })
+      .expect(201)
     const accessToken = registered.body.accessToken as string
-    await app.get(EmailService).sendWelcomeEmail({
-      email: 'metrics@example.com',
-      name: 'Metrics user',
-      locale: DEFAULT_LOCALE,
-    })
 
     // The personal check reads the primary database and records no cache metric. An
     // organization-scoped token reads the permissions cache: the first read falls back to
-    // the database and fills it, the next is a hit.
+    // the database and fills it, the next is a hit. Registration also queues the bounded
+    // welcome template.
     await request(app.getHttpServer())
       .get('/auth/me')
       .set('Authorization', `Bearer ${accessToken}`)

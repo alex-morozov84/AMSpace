@@ -2,9 +2,10 @@ import { desktopTlsDirectory, isDesktopTlsMount } from './desktop-preview-tls.mj
 import { standHostnames } from './hostnames.mjs'
 import { watchDefinition } from './watch.mjs'
 import { managedReadiness } from '../runner-disk/policy.mjs'
+import { readProductAccess } from '../lib/settings-files.mjs'
 import { mfaE2EEnvironment } from './mfa-e2e.mjs'
 import { operatorMfaEnvironment } from './operator-mfa.mjs'
-import { consoleSummaryServices } from './console-summary-fixture.mjs'
+import { assertSummaryPlacement, consoleSummaryServices } from './console-summary-fixture.mjs'
 import { isDeepStrictEqual } from 'node:util'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -74,7 +75,10 @@ export function sharesWatchTypeCheck(watchExpected, services, nest) {
 
 export async function configuration(m) {
   assertOrganizationSetupFixture(m)
+  const access = readProductAccess(m.snapshot)
   const db = `postgresql://amcore:${m.dbPassword}@postgres:5432/amcore`
+  const closedCreationProfiles = ['organization-shop']
+  closedCreationProfiles.push('organization-establishment')
   // Optional SEO scenarios (docs/frontend/seo.md): set these in the shell that runs the stand
   // command to start the web service open to search engines. Empty means the default closed site.
   // The site origin must be https and trusted, so it is added to the trusted origins below.
@@ -92,14 +96,26 @@ export async function configuration(m) {
     GEOIP_ENABLED: 'false',
     STORAGE_DRIVER: 'local',
     STORAGE_LOCAL_ROOT: '/app/uploads',
-    // Mobile previews relay public file reads through the Wi-Fi portal origin.
     ...(m.origins.api && {
       STORAGE_PUBLIC_BASE_URL: `${m.mobileNames ? m.origins.product : m.origins.api}/api/v1/storage/public`,
     }),
     EMAIL_PROVIDER: 'mock',
-    AUTH_PUBLIC_SIGNUP_ENABLED: 'false',
-    ORG_SELF_SERVICE_CREATION_ENABLED: 'false',
+    AUTH_PUBLIC_SIGNUP_ENABLED:
+      access.signup.mode === 'closed' ||
+      (isOrganizationMailFixture(m) &&
+        !['product-admin-oauth-path', 'organization-access'].includes(m.fixtureProfile)) ||
+      m.fixtureProfile === closedSignupOAuthProfile
+        ? 'false'
+        : 'true',
+    ORG_SELF_SERVICE_CREATION_ENABLED:
+      access.organizationCreation.mode === 'closed' ||
+      (isOrganizationMailFixture(m) && m.fixtureProfile !== 'product-admin-oauth-path') ||
+      m.fixtureProfile === closedSignupOAuthProfile ||
+      closedCreationProfiles.includes(m.fixtureProfile)
+        ? 'false'
+        : 'true',
     ...(isOrganizationMailFixture(m) ? { AMCORE_SETUP_MAIL_CAPTURE_KEY: m.mailCaptureKey } : {}),
+    ...(m.fixtureProfile === 'passkeys-user' && { PASSKEYS_CONFIGURED: 'true' }),
     FRONTEND_URL: m.origins.product,
     PRODUCT_ADMIN_ORIGIN: m.origins.staff ?? '',
     WEB_FRONTEND_CONTEXT_KEY: createHmac('sha256', m.jwtSecret)
@@ -137,10 +153,9 @@ export async function configuration(m) {
       ...(workerUsesApiTypeCheck && { AMCORE_MANAGED_WORKER_SKIP_TYPE_CHECK: '1' }),
     },
     web: {
+      ...(m.productStand?.web && { AMCORE_PRODUCT_PREVIEW: '1' }),
+      ...(m.fixtureProfile === 'passkeys-user' && { PASSKEYS_CONFIGURED: 'true' }),
       FRONTEND_URL: m.origins.product,
-      ...(m.purpose === 'preview' && m.fixtureProfile === 'amspace-t004'
-        ? { AMSPACE_FINANCE_PREVIEW: '1' }
-        : {}),
       PRODUCT_ADMIN_ORIGIN: m.origins.staff ?? '',
       WEB_FRONTEND_CONTEXT_KEY: app.WEB_FRONTEND_CONTEXT_KEY,
       NODE_ENV: m.watchExpected ? 'development' : 'production',
@@ -168,7 +183,12 @@ export async function configuration(m) {
   }
   if (m.mobileNames) {
     environments.web.AMCORE_PREVIEW_DEV_HOSTS = Object.entries(m.origins)
-      .filter(([surface]) => ['product', 'staff', 'console'].includes(surface))
+      .filter(
+        ([surface]) =>
+          surface === 'product' ||
+          (surface === 'staff' && m.productAdminHost) ||
+          (surface === 'console' && m.consoleEnabled && m.consoleTopology === 'host')
+      )
       .map(([, origin]) => new URL(origin).hostname)
       .join(',')
   }
@@ -230,7 +250,7 @@ export async function configuration(m) {
         `      context: ${JSON.stringify(m.snapshot)}\n      dockerfile: apps/api/Dockerfile\n      target: build\n` +
         `    working_dir: /app/apps/api\n    user: node\n    init: true\n    restart: 'no'\n` +
         `    command: ['./node_modules/.bin/tsx', 'prisma/seed.ts']\n`
-    if (m.images?.[service]) yaml += `    image: ${m.images[service]}\n`
+    if (m.images?.[service]) yaml += `    image: ${m.images[service]}\n    pull_policy: never\n`
     if (service === 'notification-provider')
       yaml += stringify({ services: { [service]: fixtureService } })
         .replace(/^services:\n/, '')
@@ -292,6 +312,17 @@ export async function configuration(m) {
 export function validateModel(m) {
   assertOrganizationSetupFixture(m)
   assertAppleOAuthFixture(m)
+  const access = readProductAccess(m.snapshot)
+  for (const name of ['api', 'worker']) {
+    const env = m.model.services[name].environment
+    if (access.signup.mode === 'closed' && env.AUTH_PUBLIC_SIGNUP_ENABLED !== 'false')
+      throw new Error('Public signup closed by product-access.json')
+    if (
+      access.organizationCreation.mode === 'closed' &&
+      env.ORG_SELF_SERVICE_CREATION_ENABLED !== 'false'
+    )
+      throw new Error('Organization creation closed by product-access.json')
+  }
   if (m.fixtureProfile === closedSignupOAuthProfile) {
     for (const name of ['api', 'worker']) {
       if (
@@ -307,6 +338,11 @@ export function validateModel(m) {
       managedReadiness.threshold
     )
       throw new Error('Managed disk readiness setting changed')
+  for (const [service, spec] of Object.entries(m.model.services)) {
+    const flag = service === 'web' && m.productStand?.use === 'preview' && m.productStand.web
+    if (spec.environment?.AMCORE_PRODUCT_PREVIEW !== (flag ? '1' : undefined))
+      throw new Error('Product preview flag escaped its web profile')
+  }
   const collector = m.model.services['mail-capture']
   if (isOrganizationMailFixture(m)) {
     if (
@@ -328,15 +364,27 @@ export function validateModel(m) {
           environment.RESEND_API_KEY !== '<fake-e2e-provider-key>')
       )
         throw new Error('Provisioning fixture mail policy changed')
+      const enabled = m.fixtureProfile === 'product-admin-oauth-path' ? 'true' : 'false'
       if (
-        environment.AUTH_PUBLIC_SIGNUP_ENABLED !== 'false' ||
+        environment.AUTH_PUBLIC_SIGNUP_ENABLED !==
+          (m.fixtureProfile === 'organization-access' ? 'true' : enabled) ||
         (!usesResendMailFixture(m) && environment.EMAIL_PROVIDER !== 'mock') ||
-        environment.ORG_SELF_SERVICE_CREATION_ENABLED !== 'false' ||
+        environment.ORG_SELF_SERVICE_CREATION_ENABLED !== enabled ||
         environment.AMCORE_SETUP_MAIL_CAPTURE_KEY !== m.mailCaptureKey
       )
         throw new Error('Setup fixture policy changed')
     }
   } else if (collector) throw new Error('Unexpected setup mail collector')
+  if (m.fixtureProfile === 'organization-shop') {
+    for (const name of ['api', 'worker']) {
+      const environment = m.model.services[name].environment
+      if (
+        environment.AUTH_PUBLIC_SIGNUP_ENABLED !== 'true' ||
+        environment.ORG_SELF_SERVICE_CREATION_ENABLED !== 'false'
+      )
+        throw new Error('Shop fixture policy changed')
+    }
+  }
   if (!/^[0-9a-f]{48}$/.test(m.dbPassword) || !/^[0-9a-f]{64}$/.test(m.jwtSecret))
     throw new Error('Invalid local credential encoding')
   const ports = Object.values(m.ports)
@@ -347,7 +395,7 @@ export function validateModel(m) {
     throw new Error('Invalid managed ports')
   if (
     m.mobileNames !== undefined &&
-    (m.mobileNames !== true || m.purpose !== 'preview' || m.topology !== 'host')
+    (![true, 'flat'].includes(m.mobileNames) || m.purpose !== 'preview' || m.topology !== 'host')
   )
     throw new Error('Invalid mobile hostname configuration')
   if (
@@ -371,8 +419,18 @@ export function validateModel(m) {
           product: `http://${m.hostnames.product}:${m.ports.web}`,
           api: `http://127.0.0.1:${m.ports.api}`,
         }
-  if (m.fixtureProfile === 'console-summary')
-    wantedOrigins.metrics = `http://127.0.0.1:${m.ports.tls}`
+  const summary = m.fixtureProfile === 'console-summary'
+  const metricsPort = m.topology === 'host' ? 'metrics' : 'tls'
+  if (summary) {
+    assertSummaryPlacement(m)
+    wantedOrigins.metrics = `http://127.0.0.1:${m.ports[metricsPort]}`
+    if (
+      m.model.services['summary-source'].ports?.length ||
+      m.model.services.web.environment.ADMIN_CONSOLE_METRICS_GRAFANA_URL !==
+        `${wantedOrigins.metrics}/d/console-summary/fixture`
+    )
+      throw new Error('Invalid Console summary endpoint')
+  }
   if (m.productAdminHost && (!m.consoleEnabled || m.consoleTopology !== 'host'))
     delete wantedOrigins.console
   if (JSON.stringify(m.origins) !== JSON.stringify(wantedOrigins))
@@ -382,6 +440,7 @@ export function validateModel(m) {
     ['api', 'api', 5002],
     ['redis', 'redis', 6379],
     ...(m.topology === 'host' ? [['caddy', 'tls', 443]] : []),
+    ...(summary ? [['summary-grafana', metricsPort, 3000]] : []),
   ]) {
     const published = m.model.services[name].ports
     if (

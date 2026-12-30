@@ -10,6 +10,7 @@ import { AccountGroups, pointAccounts } from './account-groups'
 import { AccountIcon } from './account-summary'
 import { FieldSelect } from './controls'
 import { exactMoney } from './exact-money'
+import { calendarFormat } from './finance-calendar'
 import { type Account, type AccountGroup, momentLabel, money, type Point } from './model'
 import { includedTotal, partial } from './reconciliation'
 
@@ -33,7 +34,7 @@ export function SnapshotHistory({
   const ordered = [...points].reverse()
   const months = [...new Set(ordered.map((p) => p.at.slice(0, 7)))]
   const period = months.includes(selection) ? selection : 'all'
-  const formatter = new Intl.DateTimeFormat(locale, {
+  const formatter = calendarFormat(locale, {
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',

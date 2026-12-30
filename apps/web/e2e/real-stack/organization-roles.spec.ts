@@ -101,13 +101,35 @@ test('roles: create, edit, protect an unsaved draft, confirm full control and de
   // Delete the empty role through the real transport; then the list is empty again.
   await page.getByRole('button', { name: t.delete }).click()
   const dialog = page.getByRole('dialog', { name: t.deleteTitle })
+  const listUrl = (await created).url()
+  const readList = () =>
+    page.waitForResponse((r) => r.request().method() === 'GET' && r.url().split('?')[0] === listUrl)
+  let deletions = 0
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/deletion')) deletions++
+  })
   const deleted = page.waitForResponse(
     (r) => r.request().method() === 'POST' && r.url().endsWith('/deletion')
   )
+  const refreshed = readList()
   await dialog.getByRole('button', { name: t.deleteConfirm }).click()
   expect((await deleted).status()).toBe(200)
   await expect(page).toHaveURL(/\/roles$/)
+  let list = await refreshed
+  // Rate-limited reads require explicit recovery. Never replay the deletion.
+  if (list.status() === 429) {
+    expect(list.headers()['retry-after']).toMatch(/^[1-9]\d*$/)
+    await expect(page.getByText(t.readUnavailable, { exact: true })).toBeVisible()
+    await expect(page.getByText(t.customEmpty)).toHaveCount(0)
+    const retry = page.getByRole('button', { name: t.retry, exact: true })
+    await expect(retry).toBeEnabled()
+    const recovered = readList()
+    await retry.click()
+    list = await recovered
+  }
+  expect(list.status()).toBe(200)
   await expect(page.getByText(t.customEmpty)).toBeVisible()
+  expect(deletions).toBe(1)
 
   expect(failures).toEqual([])
   expect(authorization).toEqual([])

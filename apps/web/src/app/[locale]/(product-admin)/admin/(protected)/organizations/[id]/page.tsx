@@ -1,7 +1,7 @@
 import { OrganizationAccessMount } from '@/_app/organization-access/index.server'
 import {
-  PortalAdministration,
   ProductAdminRecovery,
+  renderOrganizationPanel,
   requireProductAdmin,
 } from '@/_app/product-admin'
 import { sessionAdmission } from '@/shared/ui/session-admission.server'
@@ -20,13 +20,11 @@ export default async function SelectedOrganization({
   )
   if (!access.admitted) return access.fallback
   return (
-    <>
-      <PortalAdministration organizationId={id} />
-      <OrganizationAccessMount
-        deniedContent={<ProductAdminRecovery />}
-        id={id}
-        searchParams={searchParams}
-      />
-    </>
+    <OrganizationAccessMount
+      deniedContent={<ProductAdminRecovery />}
+      renderPanel={renderOrganizationPanel}
+      id={id}
+      searchParams={searchParams}
+    />
   )
 }

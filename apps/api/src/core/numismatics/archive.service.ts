@@ -20,6 +20,7 @@ import {
 } from '../../infrastructure/media/index.js'
 import { StorageService } from '../../infrastructure/storage/index.js'
 import { PrismaService } from '../../prisma/index.js'
+import { principalBrowserBinding } from '../auth/mfa/mfa-principal-binding.js'
 import { PortalAccessService } from '../organizations/portal-access.service.js'
 
 import { apply, conflict, missing, reserve } from './archive.js'
@@ -44,7 +45,10 @@ export class ArchiveService {
     mode: 'open' | 'create' | 'existing' | 'upload' = 'existing',
     batchId?: string
   ): Promise<T> {
-    if (actor.type !== 'jwt' || actor.staffSession) deny()
+    if (actor.type !== 'jwt') deny()
+    // A copy loses its private browser binding but retains the signed browserBound claim.
+    const binding = principalBrowserBinding(actor)
+    if (binding ? binding.audience !== 'product' : actor.browserBound) deny()
     const ownerId = actor.sub
     return this.prisma.$transaction(
       async (db) => {

@@ -19,12 +19,12 @@ import { backupCodeHash, generateBackupCodes } from '../src/core/auth/mfa/mfa-se
 import { createTotpSecret } from '../src/core/auth/mfa/mfa-totp.js'
 import { mfaDatabaseClock } from '../src/core/auth/mfa/mfa-transaction.js'
 import { prunePasskeyIntents } from '../src/core/auth/passkeys/passkey-retention.js'
-import { EnvService } from '../src/env/env.service.js'
 import type { SendEmailParams } from '../src/infrastructure/email/email.types.js'
 import { acquireXactLock } from '../src/prisma/advisory-lock.js'
 
 import { virtualPasskey } from './fixtures/passkey-authenticator.js'
 import { type E2ETestContext, setupE2ETest, teardownE2ETest } from './helpers.js'
+import { selectOpenSignup } from './open-signup.fixture.js'
 
 const origin = 'https://app.example.test'
 const staff = PRODUCT_ADMIN_CONFIG.mode === 'host' ? 'https://staff.example.test' : origin
@@ -50,7 +50,7 @@ const environment = {
   MFA_ENCRYPTION_KEYS: JSON.stringify({
     'passkey-fixture': Buffer.alloc(32, 7).toString('base64'),
   }),
-  AUTH_PUBLIC_SIGNUP_ENABLED: 'false',
+  AUTH_PUBLIC_SIGNUP_ENABLED: 'true',
 }
 
 const rpId = new URL(origin).hostname
@@ -75,6 +75,7 @@ describe('Passkey mail intent through public auth transport', () => {
   beforeAll(async () => {
     saved = process.env
     process.env = { ...saved, ...environment }
+    selectOpenSignup()
     context = await setupE2ETest((builder) =>
       builder.overrideProvider('EmailProvider').useValue({
         send: jest.fn(async ({ to, html }: SendEmailParams) => {
@@ -83,18 +84,11 @@ describe('Passkey mail intent through public auth transport', () => {
         }),
       })
     )
-    // Exercise the upstream public-signup contract inside this isolated fixture.
-    const envService = context.app.get(EnvService)
-    const get = envService.get.bind(envService)
-    jest
-      .spyOn(envService, 'get')
-      .mockImplementation((name) =>
-        name === 'AUTH_PUBLIC_SIGNUP_ENABLED' ? (true as never) : get(name)
-      )
   }, 120000)
 
   afterAll(async () => {
     try {
+      jest.unstable_unmockModule('@amcore/shared')
       if (context) await teardownE2ETest(context)
     } finally {
       process.env = saved

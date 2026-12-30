@@ -2,6 +2,7 @@ import { closedSignupOAuthProfile, prepareAppleOAuthFixture } from './apple-oaut
 import { readMockTls } from './mock-tls.mjs'
 import { assertPreserveRequest, recordSettings, sourceSettings } from './settings-policy.mjs'
 import { prepareProductAdminSource, productAdminProfiles } from './product-admin-source.mjs'
+import { assertSummaryPlacement } from './console-summary-fixture.mjs'
 import { setConsoleMode } from './console-mode.mjs'
 import { operatorMfaWanted } from './operator-mfa.mjs'
 import { prepareAccountMfaPreview } from './account-mfa-source.mjs'
@@ -25,6 +26,7 @@ export async function create({
   topology,
   mocked = false,
   fixtureProfile,
+  productStand,
   onAllocated,
   settingsPolicy = 'variant',
   mobileNames = false,
@@ -32,11 +34,16 @@ export async function create({
   const choices = await projectChoices(root)
   if (fixtureProfile === 'organization-access' && choices.productAdminHost)
     throw new Error('Organization access requires the ready panel on the product site')
-  const mobilePreserve = mobileNames && settingsPolicy === 'preserve'
+  const previewTls =
+    settingsPolicy === 'preserve' &&
+    (mobileNames ||
+      (process.platform === 'darwin' &&
+        purpose === 'preview' &&
+        ['default', 'user'].includes(fixtureProfile)))
   assertPreserveRequest(
     settingsPolicy,
-    fixtureProfile,
-    mobilePreserve ? choices.topology : topology,
+    productStand ? undefined : fixtureProfile,
+    previewTls ? choices.topology : topology,
     choices
   )
   if (
@@ -54,18 +61,19 @@ export async function create({
   if (pathOAuth && !choices.consoleEnabled)
     throw new Error('Path OAuth HTTPS fixture requires the enabled Console rehearsal')
   const productAdminHost =
-    !pathOAuth &&
-    !consoleSummary &&
-    (choices.productAdminHost || productAdminProfiles.includes(fixtureProfile))
+    !pathOAuth && (choices.productAdminHost || productAdminProfiles.includes(fixtureProfile))
   let consoleTopology =
     fixtureProfile === 'product-admin-three-host' ? 'host' : choices.consoleTopology
   if (['support-mail-path', 'support-mail-host'].includes(fixtureProfile)) {
     if (!choices.consoleEnabled) throw new Error('Support mail E2E requires enabled Console')
     consoleTopology = fixtureProfile === 'support-mail-host' ? 'host' : 'path'
   }
-  if (consoleSummary) consoleTopology = 'path'
-  if (mobilePreserve) topology = 'host'
-  topology ??= consoleSummary ? 'path' : pathOAuth || productAdminHost ? 'host' : choices.topology
+  if (consoleSummary) {
+    consoleTopology = 'path'
+    topology ??= productAdminHost ? 'host' : 'path'
+  }
+  if (previewTls) topology = 'host'
+  topology ??= pathOAuth || productAdminHost ? 'host' : choices.topology
   if (productAdminHost && topology !== 'host')
     throw new Error('Staff rehearsal requires HTTPS transport')
   const forceConsoleHost =
@@ -73,6 +81,8 @@ export async function create({
     topology === 'host' &&
     (!productAdminHost || (choices.consoleEnabled && consoleTopology === 'host'))
   if (forceConsoleHost) consoleTopology = 'host'
+  const placement = { ...choices, topology, productAdminHost, consoleTopology }
+  if (consoleSummary) assertSummaryPlacement({ ...placement, purpose, mocked })
   const mockTls =
     mocked && topology === 'host' ? await readMockTls(process.env.AMCORE_MOCK_TLS_DIR) : undefined
   const uuid = randomUUID()
@@ -97,12 +107,7 @@ export async function create({
     consoleEnabled: choices.consoleEnabled,
     consoleTopology,
   })
-  if (
-    consoleSummary &&
-    (purpose !== 'e2e' || mocked || topology !== 'path' || !choices.consoleEnabled)
-  )
-    throw new Error('Console summary fixture requires isolated path E2E')
-  const ports = await allocate(uuid)
+  const ports = await allocate(uuid, consoleSummary && productAdminHost)
   const origins =
     topology === 'host'
       ? Object.fromEntries(
@@ -116,7 +121,7 @@ export async function create({
         }
   if (productAdminHost && (consoleTopology !== 'host' || !choices.consoleEnabled))
     delete origins.console
-  if (consoleSummary) origins.metrics = `http://127.0.0.1:${ports.tls}`
+  if (consoleSummary) origins.metrics = `http://127.0.0.1:${ports.metrics ?? ports.tls}`
   if (mockTls) {
     hostnames.product = 'app.mocked.localhost'
     origins.product = `https://${hostnames.product}:${ports.web}`
@@ -137,10 +142,9 @@ export async function create({
     version: 1,
     settingsPolicy,
     sourceSettings: originalSettings,
-    ...choices,
-    productAdminHost,
-    consoleTopology,
+    ...placement,
     fixtureVersion: 2,
+    productStand,
     fixtureProfile,
     operatorMfa: operatorMfaWanted({
       purpose,
@@ -149,7 +153,7 @@ export async function create({
       consoleTopology,
       fixtureProfile,
     }),
-    ...(isOrganizationMailFixture({ fixtureProfile })
+    ...(isOrganizationMailFixture({ fixtureProfile, productStand })
       ? { mailCaptureKey: randomBytes(32).toString('hex') }
       : {}),
     mocked,
@@ -159,7 +163,6 @@ export async function create({
     uuid,
     attempt,
     purpose,
-    topology,
     worktree: root,
     project: `amcore-${createHash('sha256').update(root).digest('hex').slice(0, 8)}-${purpose}-${suffix}`,
     engine: mocked ? undefined : await engine(),

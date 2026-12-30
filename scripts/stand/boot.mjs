@@ -1,6 +1,8 @@
 import { start } from './start.mjs'
 import { create } from './create.mjs'
 import { cleanup } from './ownership.mjs'
+import { standCancellationSignal } from './process.mjs'
+import { unresolvedBuilds } from './build-intent.mjs'
 
 const defaults = { start, create, cleanup }
 
@@ -16,6 +18,8 @@ export async function boot(m, fresh, steps = defaults) {
       return
     } catch (error) {
       if (
+        standCancellationSignal().aborted ||
+        unresolvedBuilds(m).length ||
         !fresh ||
         !/port is already allocated|address already in use|Bind for .* failed/i.test(
           error.stderr ?? ''
@@ -33,16 +37,11 @@ export async function boot(m, fresh, steps = defaults) {
       // identity rebuilds (from the build cache) instead of inheriting images that
       // carry the old stand's ownership labels.
       await steps.cleanup(m, true)
-      const next = await steps.create({
-        id: m.id,
-        purpose: m.purpose,
-        topology: m.topology,
-        mocked: m.mocked,
-        fixtureProfile: m.fixtureProfile,
-        onAllocated: adopt,
-        settingsPolicy: m.settingsPolicy,
-        mobileNames: m.mobileNames,
-      })
+      standCancellationSignal().throwIfAborted()
+      const { id, purpose, topology, mocked, mobileNames } = m
+      const { fixtureProfile, settingsPolicy, productStand } = m
+      const stand = { id, purpose, topology, mocked, mobileNames, onAllocated: adopt }
+      const next = await steps.create({ ...stand, fixtureProfile, settingsPolicy, productStand })
       if (hash !== next.sourceHash)
         throw new Error('Source changed during bind recovery; start a fresh review iteration')
       adopt(next)
