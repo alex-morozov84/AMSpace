@@ -353,10 +353,15 @@ test('audit preparation and browser checks honor each page across panel placemen
     export function watchMeasuredPage() {}
     export const calls=[], TEST_PASSWORD='fixture'
     export const preparePasswordAccount = email => email.startsWith('audit-other-') ? 'other-subject' : 'fixture-subject'
-    export function prepareAdminOrganization(id) {calls.push(['member',id]);return {id:'org'}}
+    export function prepareOrganization(id,name) {calls.push(['member',id]);return {id:'org',name}}
+    export const preparePortalOwner = (id,org) => calls.push(['owner',id,org])
     export const prepareStaffAccess = email => { if(calls[0]==='deny')throw Error('denied');calls.push(['grant',email]) }
     export const setSystemRole = (email,role) => calls.push([role,email])
-    export const loginViaUi = (_,email,options) => calls.push(['login',email,options])
+    export function loginViaUi(_,email,options) {
+      calls.push(['login',email,options])
+      if (calls[0] === 'refuse') return 403
+      return options?.mfa === 'required' ? 202 : 200
+    }
   `)
   const hooks = registerHooks({
     resolve(name, ctx, next) {
@@ -413,7 +418,11 @@ test('audit preparation and browser checks honor each page across panel placemen
       const result = await prepare(members)
       const { email, otherSubject } = result.fixture
       assert.equal(otherSubject, 'other-subject')
-      assert.deepEqual(calls.splice(0), [['member', subject], ...expectedLogin(email)])
+      assert.deepEqual(calls.splice(0), [
+        ['member', subject],
+        ...(productAdminHost ? [['owner', subject, 'org']] : []),
+        ...expectedLogin(email),
+      ])
       assert.equal(sessionAudience({ ...members, scope: 'product' }, result.fixture), 'product')
       await checkLogout(restoreAcceptance, dir, members, result, staff)
 
@@ -450,7 +459,12 @@ test('audit preparation and browser checks honor each page across panel placemen
     prepareFixture(context, { origins, productAdminHost: true }, members),
     /denied/
   )
-  assert.deepEqual(calls, ['deny', ['member', subject]])
+  assert.deepEqual(calls.splice(0), ['deny', ['member', subject], ['owner', subject, 'org']])
+  calls.push('refuse')
+  await assert.rejects(
+    prepareFixture(context, { origins, productAdminHost: true }, home, 'manage'),
+    /fixture-audience-login-refused/
+  )
 })
 
 async function checkLogout(restore, dir, scenario, { fixture: state, url }, audience) {
